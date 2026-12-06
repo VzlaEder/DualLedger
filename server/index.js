@@ -35,7 +35,7 @@ app.use(express.json({ limit: '10mb' }))
 
 const PORT = process.env.PORT || 8787
 const SERVE_STATIC = String(process.env.SERVE_STATIC || '') === '1'
-const SENIAT_BASE = 'http://contribuyente.seniat.gob.ve'
+const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
 const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
 const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
 const SENIAT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -149,6 +149,24 @@ function arrayBufferToBase64(buf) {
   return Buffer.from(binary, 'binary').toString('base64')
 }
 
+// Verifica por "magic bytes" que el contenido sea realmente una imagen
+// (JPEG, PNG, GIF o BMP). Devuelve false para HTML/texto de error (p. ej. 502).
+function isLikelyImage(buf) {
+  if (!buf || buf.length < 4) return false
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true
+  // PNG: 89 50 4E 47
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true
+  // GIF: "GIF8"
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true
+  // BMP: "BM"
+  if (buf[0] === 0x42 && buf[1] === 0x4d) return true
+  // WEBP: "RIFF"...."WEBP"
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+      buf.length > 12 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return true
+  return false
+}
+
 async function lookupCache(rif) {
   if (!pool) return null
   try {
@@ -222,8 +240,21 @@ router.post('/captcha', async (req, res) => {
         return acc
       }, [])]
 
+      // Un 502/503 del SENIAT no lanza excepción en fetch: hay que validar
+      // el status y el content-type para no devolver texto como si fuera imagen.
+      if (!captchaRes.ok) {
+        throw new Error(`SENIAT respondió HTTP ${captchaRes.status} en el captcha`)
+      }
+      const ctype = String(captchaRes.headers.get('content-type') || '')
+      if (!/^image\//i.test(ctype)) {
+        throw new Error(`SENIAT no devolvió una imagen de captcha (content-type: ${ctype || 'desconocido'})`)
+      }
+
       const buf = await captchaRes.arrayBuffer()
       if (!buf || buf.byteLength === 0) throw new Error('SENIAT no devolvió imagen de captcha')
+      if (!isLikelyImage(Buffer.from(buf))) {
+        throw new Error('SENIAT devolvió contenido que no es una imagen de captcha')
+      }
       return { cookies, imageBase64: arrayBufferToBase64(buf) }
     })
 
@@ -245,11 +276,21 @@ router.post('/lookup', async (req, res) => {
   res.json({ ok: false, hit: false })
 })
 
+// Cookies pueden llegar como array, string u objeto (payload malformado o
+// cliente externo). Normalizar evita que `.join()` lance y tumbe el servidor.
+function normalizeCookieList(value) {
+  if (Array.isArray(value)) return value.filter((c) => typeof c === 'string' && c.includes('='))
+  if (typeof value === 'string') {
+    return value.split(/[;,]/).map((c) => c.trim()).filter((c) => c.includes('='))
+  }
+  return []
+}
+
 router.post('/verify', async (req, res) => {
-  const rif = String(req.body.rif || '').replace(/[\s-]/g, '').toUpperCase().trim()
-  const codigo = String(req.body.codigo || '').trim()
-  const cookieHeader = (req.body.cookies || []).join('; ')
-  const forceRefresh = !!req.body.forceRefresh
+  const rif = String((req.body && req.body.rif) || '').replace(/[\s-]/g, '').toUpperCase().trim()
+  const codigo = String((req.body && req.body.codigo) || '').trim()
+  const cookieHeader = normalizeCookieList(req.body && req.body.cookies).join('; ')
+  const forceRefresh = !!(req.body && req.body.forceRefresh)
 
   if (!rif || !codigo) return res.status(400).json({ ok: false, error: 'Faltan rif o codigo' })
 
@@ -1343,6 +1384,22 @@ if (SERVE_STATIC) {
 export { app }
 
 if (isDirectRun) {
+  // Un error no manejado no debe tumbar la API: se loguea y el proceso sigue.
+  process.on('unhandledRejection', (reason) => {
+    console.error('[DualLedger API] unhandledRejection:', errText(reason))
+  })
+  process.on('uncaughtException', (err) => {
+    console.error('[DualLedger API] uncaughtException:', errText(err))
+  })
+
+  // Última línea de defensa: cualquier error Express responde 500 en vez de
+  // dejar la petición colgada o matar el proceso.
+  app.use((err, req, res, next) => {
+    console.error('[DualLedger API] Error no manejado:', errText(err))
+    if (res.headersSent) return next(err)
+    res.status(500).json({ ok: false, error: 'Error interno del servidor', detail: errText(err) })
+  })
+
   app.listen(PORT, () => {
     console.log(`[DualLedger API] Corriendo en http://127.0.0.1:${PORT}`)
     console.log(`[DualLedger API] PostgreSQL: ${pool ? 'Conectado' : 'Deshabilitado'}`)

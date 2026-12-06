@@ -2,9 +2,20 @@
   <div class="captcha-overlay">
     <div class="captcha-modal">
       <h3>&#127760; Verificación del SENIAT</h3>
-      <p>No se pudo leer el captcha automáticamente. Escribe el código que ves en la imagen:</p>
-      <img class="captcha-img" :src="captchaSrc" alt="Captcha del SENIAT" />
+      <p v-if="!imageBroken">No se pudo leer el captcha automáticamente. Escribe el código que ves en la imagen:</p>
+      <p v-else class="captcha-broken-msg">
+        &#9888; La imagen del captcha no es válida. El SENIAT puede estar fuera de servicio.
+      </p>
+      <img
+        v-show="!imageBroken"
+        class="captcha-img"
+        :src="captchaSrc"
+        alt="Captcha del SENIAT"
+        @error="onImageError"
+        @load="onImageLoad"
+      />
       <input
+        v-show="!imageBroken"
         ref="codeInput"
         v-model="code"
         type="text"
@@ -16,8 +27,9 @@
         @keyup.enter="submit"
       />
       <div class="captcha-actions">
-        <button class="btn-cancel" @click="cancel">Cancelar</button>
-        <button class="btn-submit" :disabled="!code.trim()" @click="submit">
+        <button class="btn-cancel" @click="cancel">{{ imageBroken ? 'Cerrar' : 'Cancelar' }}</button>
+        <button v-if="imageBroken" class="btn-submit" @click="retry">Reintentar</button>
+        <button v-else class="btn-submit" :disabled="!code.trim()" @click="submit">
           Verificar
         </button>
       </div>
@@ -32,10 +44,11 @@ export default {
     visible: { type: Boolean, default: false },
     imageBase64: { type: String, default: '' }
   },
-  emits: ['submit', 'cancel'],
+  emits: ['submit', 'cancel', 'retry'],
   data() {
     return {
-      code: ''
+      code: '',
+      imageBroken: false
     }
   },
   computed: {
@@ -47,14 +60,29 @@ export default {
     visible(val) {
       if (val) {
         this.code = ''
+        this.imageBroken = !this.imageBase64
         this.$nextTick(() => {
           const el = this.$refs.codeInput
           if (el) el.focus()
         })
       }
+    },
+    // Si llega una imagen nueva (reintento), resetea el estado roto.
+    imageBase64(val) {
+      if (val) this.imageBroken = false
     }
   },
   methods: {
+    onImageError() {
+      this.imageBroken = true
+    },
+    onImageLoad() {
+      this.imageBroken = false
+    },
+    retry() {
+      this.imageBroken = false
+      this.$emit('retry')
+    },
     submit() {
       const clean = this.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 10)
       if (!clean) return
@@ -109,6 +137,16 @@ export default {
   border-radius: 8px;
   margin-bottom: 12px;
   background: #fff;
+}
+
+.captcha-broken-msg {
+  background: rgba(220, 38, 38, 0.12);
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  color: #dc2626;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 0.85rem !important;
+  line-height: 1.4;
 }
 
 .captcha-input {

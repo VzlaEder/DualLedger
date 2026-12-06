@@ -1,4 +1,4 @@
-const SENIAT_BASE = 'http://contribuyente.seniat.gob.ve'
+const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
 const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
 const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
 const SENIAT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -159,6 +159,20 @@ function decodeHtml(bytes) {
   return new TextDecoder('windows-1252').decode(bytes)
 }
 
+// Verifica por "magic bytes" que el contenido sea realmente una imagen
+// (JPEG, PNG, GIF, BMP o WEBP). Devuelve false para HTML/texto de error (p. ej. 502).
+function isLikelyImage(buffer) {
+  const b = new Uint8Array(buffer)
+  if (!b || b.length < 4) return false
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return true
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return true
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return true
+  if (b[0] === 0x42 && b[1] === 0x4d) return true
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b.length > 12 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return true
+  return false
+}
+
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer)
   const chunkSize = 0x8000
@@ -304,8 +318,20 @@ export default {
             acc.push(c)
             return acc
           }, [])]
+          // fetch no lanza excepción en respuestas HTTP 5xx: validar status,
+          // content-type y magic bytes para no devolver texto como imagen.
+          if (!captchaRes.ok) {
+            throw new Error(`SENIAT respondió HTTP ${captchaRes.status} en el captcha`)
+          }
+          const ctype = String(captchaRes.headers.get('content-type') || '')
+          if (!/^image\//i.test(ctype)) {
+            throw new Error(`SENIAT no devolvió una imagen de captcha (content-type: ${ctype || 'desconocido'})`)
+          }
           const buf = await captchaRes.arrayBuffer()
           if (!buf || buf.byteLength === 0) throw new Error('SENIAT no devolvi\u00f3 imagen de captcha')
+          if (!isLikelyImage(buf)) {
+            throw new Error('SENIAT devolvi\u00f3 contenido que no es una imagen de captcha')
+          }
           return { cookies, imageBase64: arrayBufferToBase64(buf) }
         })
         return json({ ok: true, imageBase64, cookies })

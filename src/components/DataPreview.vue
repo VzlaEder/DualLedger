@@ -360,6 +360,7 @@
       :image-base64="captchaImage"
       @submit="onCaptchaSubmit"
       @cancel="onCaptchaCancel"
+      @retry="onCaptchaRetry"
     />
   </div>
 </template>
@@ -398,6 +399,8 @@ export default {
       captchaImage: '',
       captchaPromiseResolve: null,
       captchaPromiseReject: null,
+      captchaPromiseCleanup: null,
+      captchaPromiseState: null,
       autoLookupPending: new Set(),
       proveedores: [],
       guardando: false,
@@ -688,16 +691,44 @@ export default {
 
     requestManualCaptcha(signal, captcha) {
       return new Promise((resolve, reject) => {
+        // Si ya había una promesa pendiente (cierre inesperado), la cerramos
+        // primero para no dejarla colgada: eso bloqueaba seniatBusy para siempre.
+        this.closeCaptchaModal('Reemplazada por una nueva verificación')
+
+        const state = { settled: false }
+        const cleanup = () => {
+          if (signal) signal.removeEventListener('abort', onAbort)
+        }
+        const doResolve = (value) => {
+          if (state.settled) return
+          state.settled = true
+          cleanup()
+          resolve(value)
+        }
+        const doReject = (err) => {
+          if (state.settled) return
+          state.settled = true
+          cleanup()
+          reject(err)
+        }
+        const onAbort = () => {
+          const err = new Error('Verificación cancelada')
+          err.name = 'AbortError'
+          this.closeCaptchaModal()
+          doReject(err)
+        }
+
         this.captchaImage = captcha.imageBase64
         this.captchaModalVisible = true
-        this.captchaPromiseResolve = resolve
-        this.captchaPromiseReject = reject
+        this.captchaPromiseResolve = doResolve
+        this.captchaPromiseReject = doReject
+        this.captchaPromiseCleanup = cleanup
+        this.captchaPromiseState = state
+
         if (signal) {
-          const onAbort = () => {
-            this.closeCaptchaModal()
-            const err = new Error('Verificación cancelada')
-            err.name = 'AbortError'
-            reject(err)
+          if (signal.aborted) {
+            onAbort()
+            return
           }
           signal.addEventListener('abort', onAbort, { once: true })
         }
@@ -705,26 +736,53 @@ export default {
     },
 
     onCaptchaSubmit(codigo) {
+      // Primero se resuelve (marca la promesa como resuelta) y luego se cierra:
+      // si se hiciera al revés, closeCaptchaModal la rechazaría antes.
       const resolve = this.captchaPromiseResolve
-      this.closeCaptchaModal()
       if (resolve) resolve(codigo)
+      this.closeCaptchaModal()
     },
 
     onCaptchaCancel() {
       const reject = this.captchaPromiseReject
-      this.closeCaptchaModal()
       if (reject) {
         const err = new Error('Verificación cancelada por el usuario')
         err.name = 'AbortError'
         reject(err)
       }
+      this.closeCaptchaModal()
     },
 
-    closeCaptchaModal() {
+    // Imagen inválida (p. ej. SENIAT devolvió 502): se rechaza sin AbortError
+    // para que verificarRifEnSeniat vuelva a pedir un captcha nuevo.
+    onCaptchaRetry() {
+      const reject = this.captchaPromiseReject
+      if (reject) {
+        reject(new Error('La imagen del captcha no era válida. Solicitando una nueva...'))
+      }
+      this.closeCaptchaModal()
+    },
+
+    // Cierra el modal y garantiza que la promesa pendiente quede SIEMPRE
+    // resuelta o rechazada (si no, verificarSENIAT queda colgado para siempre
+    // y solo un Ctrl+F5 lo recupera). No toca la promesa si ya se resolvió.
+    closeCaptchaModal(reason) {
+      const state = this.captchaPromiseState
+      const reject = this.captchaPromiseReject
+      const cleanup = this.captchaPromiseCleanup
+      const alreadySettled = !!(state && state.settled)
       this.captchaModalVisible = false
       this.captchaImage = ''
       this.captchaPromiseResolve = null
       this.captchaPromiseReject = null
+      this.captchaPromiseCleanup = null
+      this.captchaPromiseState = null
+      if (cleanup) cleanup()
+      if (!alreadySettled && reject) {
+        const err = new Error(reason || 'Verificación cancelada')
+        err.name = 'AbortError'
+        reject(err)
+      }
     },
 
     cancelarSENIAT(index) {

@@ -47,18 +47,88 @@ function writeCache(rif, data) {
   } catch (e) { /* sin espacio / privacidad */ }
 }
 
-async function postJson(path, body, signal) {
+async function postJson(path, body, signal, timeoutMs = 20000) {
   const base = workerUrl()
   if (!base) throw new Error('El servicio SENIAT no está configurado. Usa el botón \u2699 Herramientas.')
-  const res = await fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal
-  })
-  if (!res.ok) throw new Error(`Worker respondió HTTP ${res.status}`)
+  // Timeout propio: sin esto una llamada colgada deja el spinner activo para siempre.
+  const composed = composeSignals(signal, timeoutMs)
+  let res
+  try {
+    res = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: composed.signal
+    })
+  } catch (e) {
+    if (composed.timedOut) {
+      const err = new Error('El SENIAT no responde. Intenta de nuevo en unos minutos.')
+      err.name = 'TimeoutError'
+      throw err
+    }
+    throw e
+  } finally {
+    composed.dispose()
+  }
+  if (!res.ok) {
+    // Leer el cuerpo del error para mostrar un mensaje útil (p. ej. SENIAT caído).
+    let detail = ''
+    try {
+      const errBody = await res.json()
+      detail = errBody.detail || errBody.error || ''
+    } catch (e) { /* cuerpo no JSON */ }
+    const err = new Error(detail || `Worker respondió HTTP ${res.status}`)
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
+
+// Combina un AbortSignal externo con un timeout propio, devolviendo también
+// un flag `timedOut` para poder distinguir timeout de cancelación del usuario.
+function composeSignals(externalSignal, timeoutMs) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timers = []
+  const onExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  if (timeoutMs && timeoutMs > 0) {
+    const t = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+    timers.push(t)
+  }
+  return {
+    signal: controller.signal,
+    get timedOut() { return timedOut },
+    dispose() {
+      timers.forEach(clearTimeout)
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
+    }
+  }
+}
+
+// Garantiza que una promesa (p. ej. el modal de captcha manual) SIEMPRE se
+// resuelva o rechace. Sin esto, un cierre inesperado deja la verificación
+// colgada para siempre y solo un Ctrl+F5 la recupera.
+function withTimeout(promise, ms, message) {
+  let timer = null
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(message)
+      err.name = 'TimeoutError'
+      reject(err)
+    }, ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+const CAPTCHA_WAIT_TIMEOUT_MS = 120000 // 2 min para que el usuario escriba el código
+const TESSERACT_TIMEOUT_MS = 45000
 
 async function solveCaptchaWithGemini(base64Image, signal) {
   const text = await transcribeCaptchaWithGemini(base64Image, { signal })
@@ -69,10 +139,16 @@ async function solveCaptchaWithGemini(base64Image, signal) {
 
 async function solveCaptchaWithTesseract(base64Image) {
   const dataUrl = `data:image/jpeg;base64,${base64Image}`
-  const result = await Tesseract.recognize(dataUrl, 'eng', {
-    tessedit_pageseg_mode: '7',
-    tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-  })
+  // Tesseract no acepta AbortSignal: lo protegemos con un timeout propio
+  // para que un worker colgado no deje la verificación pendiente para siempre.
+  const result = await withTimeout(
+    Tesseract.recognize(dataUrl, 'eng', {
+      tessedit_pageseg_mode: '7',
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    }),
+    TESSERACT_TIMEOUT_MS,
+    'Tesseract tardó demasiado en leer el captcha'
+  )
   const clean = sanitizeCaptcha(result.data.text)
   if (!clean) throw new Error('Tesseract no pudo leer el captcha')
   return clean
@@ -169,7 +245,12 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
     let codigo = null
     if (typeof onCaptchaNeeded === 'function') {
       try {
-        const manual = await onCaptchaNeeded(captcha)
+        // Watchdog: si el modal no se cierra (promesa huérfana), cortamos igual.
+        const manual = await withTimeout(
+          onCaptchaNeeded(captcha),
+          CAPTCHA_WAIT_TIMEOUT_MS,
+          'Se agotó el tiempo de espera del captcha. Intenta de nuevo.'
+        )
         codigo = sanitizeCaptcha(manual)
       } catch (e) {
         if (e && e.name === 'AbortError') throw e
@@ -184,6 +265,7 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
         try {
           codigo = await solveCaptchaWithTesseract(captcha.imageBase64)
         } catch (e2) {
+          if (e2 && e2.name === 'AbortError') throw e2
           lastErr = e2
         }
       }
