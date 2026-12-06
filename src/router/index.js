@@ -11,6 +11,7 @@ import DocumentosNoFiscalesView from '../components/DocumentosNoFiscalesView.vue
 import RelacionGastosView from '../components/RelacionGastosView.vue'
 import CxpView from '../components/CxpView.vue'
 import ActivosFijosView from '../components/ActivosFijosView.vue'
+import RetencionesView from '../components/RetencionesView.vue'
 import PlaceholderView from '../components/PlaceholderView.vue'
 import ConfigUsuariosView from '../components/ConfigUsuariosView.vue'
 import ConfigRolesView from '../components/ConfigRolesView.vue'
@@ -71,6 +72,14 @@ const comprasSubs = [
     icon: '&#127970;',
     desc: 'Registro y depreciación del activo fijo de la empresa.',
     component: ActivosFijosView
+  },
+  {
+    path: 'retenciones',
+    name: 'compras-retenciones',
+    title: 'Retenciones',
+    icon: '&#128203;',
+    desc: 'Reporte de retenciones IVA e ISLR con generación de TXT/XML para el SENIAT.',
+    component: RetencionesView
   },
   {
     path: 'retenciones-trabajadores',

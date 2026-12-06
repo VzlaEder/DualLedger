@@ -193,6 +193,7 @@ export default {
             { id: 'relacion-gastos', label: 'Relación de gastos', icon: '&#128184;', path: '/compras/relacion-gastos' },
             { id: 'cxp', label: 'CxP', icon: '&#128179;', path: '/compras/cxp' },
             { id: 'activos-fijos', label: 'Activos Fijos', icon: '&#127970;', path: '/compras/activos-fijos' },
+            { id: 'retenciones', label: 'Retenciones', icon: '&#128203;', path: '/compras/retenciones' },
             { id: 'retenciones-trabajadores', label: 'Retenciones (Trabajadores)', icon: '&#128101;', path: '/compras/retenciones-trabajadores' }
           ]
         },
