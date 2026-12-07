@@ -2,6 +2,14 @@ name = "dual-ledger-seniat"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
+# Seguridad (P0):
+#  - CORS_ORIGIN: orígenes permitidos para el navegador (separados por
+#    coma). Sin valor NO se envían cabeceras CORS (las llamadas
+#    server-to-server no las necesitan). Ej: CORS_ORIGIN="https://app.com"
+#    Se define como secreto: npx wrangler secret put CORS_ORIGIN
+#  - WORKER_DEPLOY_TOKEN: token obligatorio para POST /deploy
+#    (sin él la ruta queda cerrada). npx wrangler secret put WORKER_DEPLOY_TOKEN
+
 # Caché compartida de RIF entre usuarios.
 # Rellenar `id` tras ejecutar:
 #   npx wrangler kv namespace create RIF_CACHE

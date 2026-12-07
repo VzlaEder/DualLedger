@@ -1,5 +1,7 @@
 import express from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
 import pg from 'pg'
 import { config } from 'dotenv'
 import { fileURLToPath } from 'url'
@@ -8,6 +10,7 @@ import { existsSync } from 'fs'
 import * as dbAdmin from './dbAdmin.mjs'
 import * as ed from './exportData.mjs'
 import { createComprasRouter } from './routes/compras.js'
+import { resolverTokenAdmin, middlewareAdmin, resolverOrigenCors } from './security.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -20,17 +23,36 @@ config({ path: join(__dirname, '..', '.env') })
 const app = express()
 const router = express.Router()
 
-// CORS: por cualquier origen; en produccion se restringe con CORS_ORIGIN.
-const corsOrigins = String(process.env.CORS_ORIGIN || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean)
+// CORS (P0): por defecto SIN cabeceras CORS, porque las llamadas
+// de mismo origen no las necesitan. Los orígenes externos se
+// habilitan de forma explícita con CORS_ORIGIN (o "*" si se
+// quiere abierto a propósito).
+const corsOrigins = resolverOrigenCors(process.env.CORS_ORIGIN)
 app.use(cors({
-  origin: corsOrigins.length ? corsOrigins : '*',
+  origin: corsOrigins,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
   maxAge: 86400
 }))
+
+// Cabeceras de seguridad (helmet). CSP deshabilitada: si la API
+// sirve el build de la PWA (SERVE_STATIC) la CSP del front la
+// gestiona el propio build de Vite.
+app.use(helmet({ contentSecurityPolicy: false }))
+
+// Limita el abuso general de la API (600 req / 15 min por IP).
+// Detrás de un proxy (nginx/Cloudflare) declara TRUST_PROXY=1
+// para que el límite use el IP real en lugar del del proxy.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1)
+app.use(rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // Los estáticos del build (SERVE_STATIC) no consumen cuota.
+  skip: (req) => !req.path.startsWith('/api')
+}))
+
 app.use(express.json({ limit: '10mb' }))
 
 const PORT = process.env.PORT || 8787
@@ -1089,6 +1111,24 @@ function maskUrl(url) {
 async function poolReady(p) {
   await p.query('SELECT 1')
 }
+
+// ============================================================
+// Rutas /api/admin/* (P0): requieren token de administración.
+// El frontend NO usa estas rutas; son herramientas de operación
+// (importar SQL, cambiar DATABASE_URL, CRUD de tablas, exportar).
+// ============================================================
+const { token: adminToken, generado: adminTokenGenerado } = resolverTokenAdmin()
+if (adminTokenGenerado) {
+  console.log('[seguridad] ADMIN_TOKEN no definido; token de este arranque:', adminToken)
+}
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Demasiadas peticiones administrativas; intenta más tarde.' }
+})
+router.use('/admin', adminLimiter, middlewareAdmin(adminToken))
 
 router.get('/admin/status', async (req, res) => {
   let docker = false
