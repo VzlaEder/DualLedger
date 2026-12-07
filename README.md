@@ -184,16 +184,23 @@ producción puedes desplegar el mismo Express en tu propio dominio y el cliente 
 
 4. Inicia la app con `npm run dev`. El cliente usará el proxy local automáticamente.
 
-#### Seguridad (P0)
+#### Seguridad
 
+- **Login server-side (JWT):** `POST /api/auth/login` valida contra `server/usuarios.json`
+  (contraseñas con hash bcrypt; el archivo se crea en el primer arranque y está en
+  `.gitignore`). La sesión es un JWT firmado (`JWT_SECRET`, expiración `JWT_EXPIRA_MIN`,
+  por defecto 12 h) que viaja en `Authorization: Bearer` en **todas** las rutas de negocio;
+  sin token válido la API responde `401`. Rutas públicas: `/api/`, `/api/health`,
+  `/api/auth/login` y `/api/admin/*` (estas últimas con su propio token, ver abajo).
 - **`/api/admin/*`** (import SQL, `db/connect`, CRUD de tablas, export) exige el header
   `X-Admin-Token` (o `Authorization: Bearer`) con el valor de **`ADMIN_TOKEN`**. Si no está
   definido, el servidor genera uno aleatorio por arranque y lo imprime en el log. Sin token
   válido la ruta responde `403`.
 - **CORS** está cerrado por defecto (sin cabeceras CORS; mismo origen no las necesita).
   Habilita orígenes externos con `CORS_ORIGIN=https://app.midominio.com` (o `*` a propósito).
-- **Rate-limit** general: 600 req / 15 min por IP (60 para `/api/admin/*`) y cabeceras
-  `helmet` en todas las respuestas. Detrás de un proxy declara `TRUST_PROXY=1`.
+- **Rate-limit** general: 600 req / 15 min por IP (60 para `/api/admin/*`, 30 intentos de
+  login) y cabeceras `helmet` en todas las respuestas. Detrás de un proxy declara
+  `TRUST_PROXY=1`.
 - **Worker SENIAT**: `POST /deploy` requiere `WORKER_DEPLOY_TOKEN`
   (`npx wrangler secret put WORKER_DEPLOY_TOKEN`) y su CORS se configura con
   `CORS_ORIGIN` como secreto; sin ambos, el despliegue queda cerrado y el cruce desde el

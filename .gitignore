@@ -10,6 +10,8 @@ devweb.log
 devweb.err.log
 worker/.wrangler/
 worker/e2e.json
+# Usuarios del API (contraseñas hasheadas; se crea en el primer arranque)
+server/usuarios.json
 *.xls
 *.xlsx
 MANUAL DE PROCEDIMINETO MODULO COMPRAS.pdf

@@ -1,6 +1,7 @@
 import Tesseract from 'tesseract.js'
 import { transcribeCaptchaWithGemini } from './gemini'
 import { resolveApiBase } from './api.js'
+import { leerToken } from './session.js'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
@@ -52,11 +53,16 @@ async function postJson(path, body, signal, timeoutMs = 20000) {
   if (!base) throw new Error('El servicio SENIAT no está configurado. Usa el botón \u2699 Herramientas.')
   // Timeout propio: sin esto una llamada colgada deja el spinner activo para siempre.
   const composed = composeSignals(signal, timeoutMs)
+  // JWT de la sesión: las rutas SENIAT de la API lo exigen (el
+  // Worker externo lo ignora, solo lo recibe de extra).
+  const token = leerToken()
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers['Authorization'] = `Bearer ${token}`
   let res
   try {
     res = await fetch(`${base}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
       signal: composed.signal
     })

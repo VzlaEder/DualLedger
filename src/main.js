@@ -8,6 +8,17 @@ const app = createApp(App)
 app.use(router)
 app.mount('#app')
 
+// Sesión rechazada por el servidor (JWT vencido o inválido):
+// api.js limpia la sesión y avisa aquí para volver al login.
+window.addEventListener('dualledger:sesion-expirada', () => {
+  if (router.currentRoute.value.path !== '/login') {
+    router.push({
+      path: '/login',
+      query: { redirect: router.currentRoute.value.fullPath }
+    })
+  }
+})
+
 // Vacía la cola de sincronización offline: al cargar, al volver
 // la conexión y periódicamente mientras la app esté abierta.
 iniciarAutoSync()
