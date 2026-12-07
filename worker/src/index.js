@@ -1,3 +1,5 @@
+import { corsParaOrigen, deployAutorizado } from './security.mjs'
+
 const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
 const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
 const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
@@ -8,11 +10,9 @@ const WORKER_NAME = 'dual-ledger-seniat'
 const KV_BINDING = 'RIF_CACHE'
 const DEPLOY_COMPATIBILITY_DATE = '2025-06-01'
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type'
-}
+// CORS (P0): las cabeceras se calculan por petición en fetch()
+// con corsParaOrigen() (solo orígenes de CORS_ORIGIN); ver
+// src/security.mjs.
 
 const MAX_RETRY_HINT = 3
 const FETCH_ATTEMPTS = 2
@@ -124,10 +124,10 @@ async function resolveSubdomain(token, accountId) {
   }
 }
 
-function json(data, status = 200) {
+function json(data, status = 200, cors = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+    headers: { ...cors, 'Content-Type': 'application/json' }
   })
 }
 
@@ -298,8 +298,18 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
 
+    // CORS (P0): solo orígenes listados en CORS_ORIGIN (separados
+    // por coma). Sin lista no hay cabeceras CORS y el navegador
+    // bloquea el cruce; las llamadas server-to-server (sin Origin)
+    // no están sujetas a CORS y siguen funcionando.
+    const cors = corsParaOrigen(request.headers.get('Origin'), env.CORS_ORIGIN)
+    const responder = (data, status = 200) => json(data, status, cors)
+
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS })
+      if (!cors['Access-Control-Allow-Origin']) {
+        return new Response(null, { status: 403 })
+      }
+      return new Response(null, { status: 204, headers: cors })
     }
 
     if (url.pathname === '/captcha' && request.method === 'POST') {
@@ -334,9 +344,9 @@ export default {
           }
           return { cookies, imageBase64: arrayBufferToBase64(buf) }
         })
-        return json({ ok: true, imageBase64, cookies })
+        return responder({ ok: true, imageBase64, cookies })
       } catch (e) {
-        return json({ ok: false, error: 'No se pudo contactar el SENIAT', detail: String((e && e.message) || e) }, 502)
+        return responder({ ok: false, error: 'No se pudo contactar el SENIAT', detail: String((e && e.message) || e) }, 502)
       }
     }
 
@@ -345,18 +355,18 @@ export default {
       try {
         body = await request.json()
       } catch (e) {
-        return json({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
+        return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
       const rif = String(body.rif || '').replace(/\s+/g, '').replace(/-/g, '').toUpperCase()
-      if (!rif) return json({ ok: false, error: 'Falta rif' }, 400)
-      if (!env.RIF_CACHE) return json({ ok: false, hit: false })
+      if (!rif) return responder({ ok: false, error: 'Falta rif' }, 400)
+      if (!env.RIF_CACHE) return responder({ ok: false, hit: false })
 
       const cached = await env.RIF_CACHE.get(rif)
-      if (!cached) return json({ ok: false, hit: false })
+      if (!cached) return responder({ ok: false, hit: false })
       try {
-        return json({ ...JSON.parse(cached), ok: true, hit: true, fromCache: true })
+        return responder({ ...JSON.parse(cached), ok: true, hit: true, fromCache: true })
       } catch (e) {
-        return json({ ok: false, hit: false })
+        return responder({ ok: false, hit: false })
       }
     }
 
@@ -365,7 +375,7 @@ export default {
       try {
         body = await request.json()
       } catch (e) {
-        return json({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
+        return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
 
       const rif = String(body.rif || '').replace(/\s+/g, '').replace(/-/g, '').toUpperCase()
@@ -375,7 +385,7 @@ export default {
       const debug = !!body.debug
 
       if (!rif || !codigo) {
-        return json({ ok: false, error: 'Faltan rif o codigo' }, 400)
+        return responder({ ok: false, error: 'Faltan rif o codigo' }, 400)
       }
 
       try {
@@ -384,9 +394,9 @@ export default {
           if (cached) {
             const data = JSON.parse(cached)
             if (debug) {
-              return json({ ...data, ok: true, fromCache: true, rawHtml: '(en cache)', rawLength: 0 })
+              return responder({ ...data, ok: true, fromCache: true, rawHtml: '(en cache)', rawLength: 0 })
             }
-            return json({ ...data, ok: true, fromCache: true })
+            return responder({ ...data, ok: true, fromCache: true })
           }
         }
 
@@ -428,7 +438,7 @@ export default {
               headers: Object.fromEntries(postRes.headers.entries())
             }
           }
-          return json(resp)
+          return responder(resp)
         }
 
         if (!name && !pct) {
@@ -441,7 +451,7 @@ export default {
               headers: Object.fromEntries(postRes.headers.entries())
             }
           }
-          return json(resp)
+          return responder(resp)
         }
 
         const data = {
@@ -456,16 +466,16 @@ export default {
         }
 
         if (debug) {
-          return json({ ...data, ok: true, fromCache: false, rawHtml: html.slice(0, 4000), rawLength: html.length, meta: { status: postRes.status, headers: Object.fromEntries(postRes.headers.entries()) } })
+          return responder({ ...data, ok: true, fromCache: false, rawHtml: html.slice(0, 4000), rawLength: html.length, meta: { status: postRes.status, headers: Object.fromEntries(postRes.headers.entries()) } })
         }
-        return json({ ...data, ok: true, fromCache: false })
+        return responder({ ...data, ok: true, fromCache: false })
       } catch (e) {
-        return json({ ok: false, error: 'Fall\u00f3 la consulta al SENIAT', detail: String((e && e.message) || e) }, 502)
+        return responder({ ok: false, error: 'Fall\u00f3 la consulta al SENIAT', detail: String((e && e.message) || e) }, 502)
       }
     }
 
     if (url.pathname === '/' && request.method === 'GET') {
-      return json(
+      return responder(
         {
           ok: true,
           service: 'dual-ledger-seniat',
@@ -476,21 +486,29 @@ export default {
     }
 
     if (url.pathname === '/deploy' && request.method === 'POST') {
+      // P0: el despliegue exige WORKER_DEPLOY_TOKEN (fail-closed:
+      // sin token configurado la ruta queda cerrada).
+      if (!deployAutorizado(request, env.WORKER_DEPLOY_TOKEN)) {
+        return responder(
+          { ok: false, error: 'Despliegue no autorizado: falta X-Deploy-Token (WORKER_DEPLOY_TOKEN).' },
+          403
+        )
+      }
       let body
       try {
         body = await request.json()
       } catch (e) {
-        return json({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
+        return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
       const token = String(body.token || '').trim()
       const accountId = String(body.accountId || '').trim()
       const script = String(body.script || '')
-      if (!token) return json({ ok: false, error: 'Falta el API Token de Cloudflare' }, 400)
-      if (!script) return json({ ok: false, error: 'Falta el c\u00f3digo del Worker' }, 400)
+      if (!token) return responder({ ok: false, error: 'Falta el API Token de Cloudflare' }, 400)
+      if (!script) return responder({ ok: false, error: 'Falta el c\u00f3digo del Worker' }, 400)
 
       try {
         const valid = await verifyCfToken(token)
-        if (!valid) return json({ ok: false, error: 'El API Token no es v\u00e1lido o est\u00e1 inactivo' }, 401)
+        if (!valid) return responder({ ok: false, error: 'El API Token no es v\u00e1lido o est\u00e1 inactivo' }, 401)
 
         const resolvedAccount = accountId || (await resolveAccount(token))
         const kvId = await ensureNamespace(token, resolvedAccount)
@@ -500,15 +518,15 @@ export default {
           ? `https://${scriptName}.${subdomain}.workers.dev`
           : `https://${scriptName}.workers.dev`
 
-        return json({ ok: true, workerUrl, accountId: resolvedAccount })
+        return responder({ ok: true, workerUrl, accountId: resolvedAccount })
       } catch (e) {
-        return json(
+        return responder(
           { ok: false, error: 'Fall\u00f3 el despliegue: ' + String((e && e.message) || e) },
           502
         )
       }
     }
 
-    return json({ ok: false, error: 'Ruta no encontrada' }, 404)
+    return responder({ ok: false, error: 'Ruta no encontrada' }, 404)
   }
 }

@@ -178,9 +178,26 @@ producción puedes desplegar el mismo Express en tu propio dominio y el cliente 
    DATABASE_URL=postgres://dualledger:dualledger@localhost:5432/dualledger
    VITE_SENIAT_WORKER_URL=        # Vacío: se usa el proxy local /api
    PORT=8787                      # Opcional (por defecto 8787)
+   ADMIN_TOKEN=                   # Opcional: token de /api/admin/* (ver abajo)
+   CORS_ORIGIN=                   # Opcional: orígenes CORS externos (ver abajo)
    ```
 
 4. Inicia la app con `npm run dev`. El cliente usará el proxy local automáticamente.
+
+#### Seguridad (P0)
+
+- **`/api/admin/*`** (import SQL, `db/connect`, CRUD de tablas, export) exige el header
+  `X-Admin-Token` (o `Authorization: Bearer`) con el valor de **`ADMIN_TOKEN`**. Si no está
+  definido, el servidor genera uno aleatorio por arranque y lo imprime en el log. Sin token
+  válido la ruta responde `403`.
+- **CORS** está cerrado por defecto (sin cabeceras CORS; mismo origen no las necesita).
+  Habilita orígenes externos con `CORS_ORIGIN=https://app.midominio.com` (o `*` a propósito).
+- **Rate-limit** general: 600 req / 15 min por IP (60 para `/api/admin/*`) y cabeceras
+  `helmet` en todas las respuestas. Detrás de un proxy declara `TRUST_PROXY=1`.
+- **Worker SENIAT**: `POST /deploy` requiere `WORKER_DEPLOY_TOKEN`
+  (`npx wrangler secret put WORKER_DEPLOY_TOKEN`) y su CORS se configura con
+  `CORS_ORIGIN` como secreto; sin ambos, el despliegue queda cerrado y el cruce desde el
+  navegador, bloqueado (las llamadas server-to-server no se ven afectadas).
 
 > [!NOTE]
 > El RIF se normaliza sin guiones (por ejemplo, `J-508125843` → `J508125843`). Los RIF que **no
