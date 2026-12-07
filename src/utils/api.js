@@ -1,4 +1,9 @@
 import { getApiUrl } from './settings.js'
+import { leerToken, limpiarSesion } from './session.js'
+
+// Evento global: la API rechazó la sesión (token vencido o
+// inválido). main.js lo escucha y devuelve al login.
+export const EVENTO_SESION_EXPIRADA = 'dualledger:sesion-expirada'
 
 // Base de la API. Prioridad:
 //  1) override manual en localStorage
@@ -16,12 +21,25 @@ export function resolveApiBase() {
 
 async function request(path, { method = 'GET', body, signal, base } = {}) {
   const url = `${base || resolveApiBase()}${path}`
+  // JWT de la sesión: todas las rutas de negocio lo exigen.
+  const token = leerToken()
+  const headers = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers['Authorization'] = `Bearer ${token}`
   const res = await fetch(url, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal
   })
+  // Sesión rechazada por el servidor: limpiar y volver al login.
+  // (El propio login recibe 401 con credenciales malas: no cuenta.)
+  if (res.status === 401 && !path.startsWith('/auth/login')) {
+    limpiarSesion()
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(EVENTO_SESION_EXPIRADA))
+    }
+  }
   if (!res.ok) {
     let message = `El servidor respondió HTTP ${res.status}`
     try {

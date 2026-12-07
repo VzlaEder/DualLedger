@@ -1,4 +1,17 @@
 import { reactive } from 'vue'
+import { postJson } from './api.js'
+import { guardarSesion, leerSesion, limpiarSesion } from './session.js'
+
+// ============================================================
+// DualLedger - Sesión de usuario
+// ============================================================
+// Antes el login era 100% client-side con contraseñas en el
+// bundle (hallazgo crítico del análisis). Ahora:
+//  - las credenciales se validan en el SERVIDOR (POST /auth/login),
+//  - el servidor devuelve un JWT firmado que se guarda en la
+//    sesión (session.js) y viaja en cada petición (api.js),
+//  - ninguna contraseña vive en el frontend.
+// ============================================================
 
 export const ROLES = [
   {
@@ -17,10 +30,12 @@ export const ROLES = [
   }
 ]
 
+// Perfiles de referencia para la vista de Usuarios (demo de solo
+// lectura). NO son credenciales: las contraseñas se guardan en el
+// servidor (server/usuarios.json, con hash bcrypt).
 export const USERS = [
   {
     username: 'admin',
-    password: 'admin123',
     nombre: 'Administrador Principal',
     correo: 'admin@dualledger.local',
     rol: 'Administrador',
@@ -28,7 +43,6 @@ export const USERS = [
   },
   {
     username: 'consultor',
-    password: 'consultor123',
     nombre: 'Consultor de Prueba',
     correo: 'consultor@dualledger.local',
     rol: 'Consultor',
@@ -36,27 +50,27 @@ export const USERS = [
   }
 ]
 
+const sesionInicial = leerSesion()
+
 const state = reactive({
-  currentUser: null
+  currentUser: sesionInicial ? sesionInicial.user : null
 })
 
-export function login(username, password) {
-  const name = String(username || '').trim().toLowerCase()
-  const user = USERS.find(
-    (u) => u.username.toLowerCase() === name && u.password === String(password || '')
-  )
-  if (!user) return { ok: false, error: 'Usuario o contraseña incorrectos' }
-  if (!user.activo) return { ok: false, error: 'El usuario está desactivado' }
-  state.currentUser = {
-    username: user.username,
-    nombre: user.nombre,
-    correo: user.correo,
-    rol: user.rol
+// Login server-side: valida contra la API y guarda el JWT.
+// Devuelve { ok, user } o { ok: false, error }.
+export async function login(username, password) {
+  try {
+    const res = await postJson('/auth/login', { username, password })
+    guardarSesion({ token: res.token, user: res.user, expiraEn: res.expiraEn })
+    state.currentUser = res.user
+    return { ok: true, user: res.user }
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || 'No se pudo iniciar sesión' }
   }
-  return { ok: true, user: state.currentUser }
 }
 
 export function logout() {
+  limpiarSesion()
   state.currentUser = null
 }
 

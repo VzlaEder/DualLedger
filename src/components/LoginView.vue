@@ -39,9 +39,8 @@
       </form>
 
       <div class="login-hint">
-        <p class="hint-title">Cuentas de prueba</p>
-        <p><b>admin</b> / admin123 <span class="badge badge-admin">Administrador</span></p>
-        <p><b>consultor</b> / consultor123 <span class="badge badge-consultor">Consultor</span></p>
+        <p class="hint-title">Acceso</p>
+        <p>Usa el usuario y la contraseña que te asignó el administrador del sistema.</p>
       </div>
     </div>
   </div>
@@ -63,7 +62,7 @@ export default {
     }
   },
   methods: {
-    doLogin() {
+    async doLogin() {
       if (this.loading) return
       this.error = ''
       if (!this.username || !this.password) {
@@ -71,9 +70,9 @@ export default {
         return
       }
       this.loading = true
-      setTimeout(() => {
-        const result = login(this.username, this.password)
-        this.loading = false
+      try {
+        // Validación server-side: el servidor devuelve un JWT.
+        const result = await login(this.username, this.password)
         if (!result.ok) {
           this.error = result.error
           return
@@ -82,7 +81,9 @@ export default {
         this.password = ''
         const redirect = this.$route.query.redirect
         this.$router.push(redirect || { name: 'dashboard' })
-      }, 300)
+      } finally {
+        this.loading = false
+      }
     }
   }
 }

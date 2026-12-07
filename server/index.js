@@ -11,6 +11,14 @@ import * as dbAdmin from './dbAdmin.mjs'
 import * as ed from './exportData.mjs'
 import { createComprasRouter } from './routes/compras.js'
 import { resolverTokenAdmin, middlewareAdmin, resolverOrigenCors } from './security.mjs'
+import {
+  resolverJwtSecret,
+  firmarJwt,
+  verificarPassword,
+  middlewareAuth,
+  esRutaExenta
+} from './auth.mjs'
+import * as usuariosStore from './usuarios.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -57,6 +65,34 @@ app.use(express.json({ limit: '10mb' }))
 
 const PORT = process.env.PORT || 8787
 const SERVE_STATIC = String(process.env.SERVE_STATIC || '') === '1'
+
+// === Autenticación server-side (JWT) ===
+// Secreto de firma: JWT_SECRET si existe; si no, uno aleatorio
+// por arranque (las sesiones se invalidan al reiniciar).
+const jwt = resolverJwtSecret()
+if (jwt.generado) {
+  console.log(
+    '[auth] JWT_SECRET no definido; se generó uno para este arranque ' +
+      '(define JWT_SECRET para mantener las sesiones entre reinicios).'
+  )
+}
+const JWT_EXPIRA_SEG = (Number(process.env.JWT_EXPIRA_MIN) || 720) * 60
+
+// Usuarios (archivo con hashes bcrypt): crea las cuentas por
+// defecto en el primer arranque si no existe el archivo.
+usuariosStore
+  .asegurarUsuarios()
+  .then((r) => {
+    if (r.creado) {
+      const defaultPass = !process.env.DUALLEDGER_ADMIN_PASSWORD
+      console.log(
+        '[auth] Cuentas de acceso creadas en',
+        r.ruta,
+        defaultPass ? '(contraseña admin por defecto: ajústala con DUALLEDGER_ADMIN_PASSWORD)' : ''
+      )
+    }
+  })
+  .catch((e) => console.error('[auth] No se pudieron preparar los usuarios:', e.message))
 const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
 const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
 const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
@@ -235,6 +271,54 @@ router.get('/', (req, res) => {
     service: 'dualledger-proxy',
     message: 'Proxy local DualLedger. Usa /verify, /lookup, /captcha.',
     postgres: !!pool
+  })
+})
+
+// === Autenticación (JWT) ===
+
+// Límite propio del login para frenar fuerza bruta.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Demasiados intentos de inicio de sesión; intenta en unos minutos.' }
+})
+
+router.post('/auth/login', authLimiter, async (req, res) => {
+  try {
+    const { username, password } = req.body || {}
+    if (!username || !password) {
+      return res.status(400).json({ ok: false, error: 'Falta usuario o contraseña' })
+    }
+    const user = usuariosStore.buscarUsuario(username)
+    const okPass = user ? await verificarPassword(user.passwordHash, password) : false
+    if (!okPass) {
+      // Mismo mensaje para usuario inexistente y contraseña mala.
+      return res.status(401).json({ ok: false, error: 'Usuario o contraseña incorrectos' })
+    }
+    const { token, expiraEn } = firmarJwt(
+      { sub: user.username, nombre: user.nombre, correo: user.correo, rol: user.rol },
+      jwt.secreto,
+      { expiraSeg: JWT_EXPIRA_SEG }
+    )
+    return res.json({
+      ok: true,
+      token,
+      expiraEn,
+      user: { username: user.username, nombre: user.nombre, correo: user.correo, rol: user.rol }
+    })
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: 'No se pudo iniciar sesión' })
+  }
+})
+
+// Devuelve la sesión del token adjunto (ya validado por el middleware).
+router.get('/auth/me', (req, res) => {
+  const u = req.usuario || {}
+  res.json({
+    ok: true,
+    user: { username: u.sub, nombre: u.nombre, correo: u.correo, rol: u.rol }
   })
 })
 
@@ -1082,6 +1166,16 @@ router.get('/health', async (req, res) => {
   })
 })
 
+// Autenticación server-side: toda ruta /api exige JWT, salvo el
+// health, el login y /admin/* (que usa su propio token de
+// administración). Va ANTES que los routers para cubrir también
+// server/routes/compras.js.
+const requerirAuth = middlewareAuth(jwt.secreto)
+app.use('/api', (req, res, next) => {
+  if (esRutaExenta(req.path)) return next()
+  return requerirAuth(req, res, next)
+})
+
 app.use('/api', router)
 
 // Libro de Compras (módulo de compras)
@@ -1443,7 +1537,15 @@ if (isDirectRun) {
   app.listen(PORT, () => {
     console.log(`[DualLedger API] Corriendo en http://127.0.0.1:${PORT}`)
     console.log(`[DualLedger API] PostgreSQL: ${pool ? 'Conectado' : 'Deshabilitado'}`)
-    console.log(`[DualLedger API] CORS: ${corsOrigins.length ? corsOrigins.join(', ') : '*'}`)
+    console.log(
+      `[DualLedger API] CORS: ${
+        corsOrigins === false
+          ? 'cerrado (solo mismo origen; usa CORS_ORIGIN para abrir)'
+          : corsOrigins === '*'
+            ? '* (abierto a propósito)'
+            : corsOrigins.join(', ')
+      }`
+    )
     console.log(`[DualLedger API] Front estatico: ${SERVE_STATIC ? 'si (SERVE_STATIC=1)' : 'no (desplegar aparte)'}`)
   })
 }
