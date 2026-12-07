@@ -6,7 +6,7 @@ import {
   eliminarDocumentoLocal,
   generarUid
 } from '../stores/comprasDb.js'
-import { agregarPendiente, listPendientes, borrarPendiente, getProveedores } from '../stores/maestrosDb.js'
+import { agregarPendiente, getProveedores } from '../stores/maestrosDb.js'
 
 // ============================================================
 // Servicio del Libro de Compras (front <-> API)
@@ -187,18 +187,9 @@ export async function guardarDocumentos(records) {
   }
 }
 
-export async function sincronizarPendientes() {
-  const pendientes = await listPendientes(TIPO_SYNC_COMPRAS)
-  if (!pendientes.length) return { sincronizados: 0, errores: [] }
-  const docs = pendientes.map((p) => p.payload).filter(Boolean)
-  const res = await postJson('/compras/documentos/sync', { documentos: docs })
-  for (const d of res.documentos || []) {
-    await marcarSincronizado(d.uid, d)
-    const entrada = pendientes.find((p) => p.payload && p.payload.uid === d.uid)
-    if (entrada) await borrarPendiente(entrada.id)
-  }
-  return { sincronizados: res.guardados || 0, errores: res.errores || [] }
-}
+// El reintento de la cola vive en src/services/sync.js
+// (sincronizarCola/sincronizarAhora), que además cubre los
+// demás módulos y se dispara solo al volver la conexión.
 
 // Lista los documentos. Si la API no responde, devuelve los locales.
 export async function listarDocumentos(filtros = {}) {

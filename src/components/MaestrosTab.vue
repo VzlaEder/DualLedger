@@ -306,10 +306,9 @@ import {
   saveProveedores,
   getProveedores,
   borrarProveedor,
-  agregarPendiente,
-  listPendientes,
-  borrarPendiente
+  agregarPendiente
 } from '../stores/maestrosDb'
+import { sincronizarAhora } from '../services/sync.js'
 import { postJson } from '../utils/api'
 import { hasApiKey } from '../utils/apiKey'
 import { validarRif, formatearRif } from '../services/rif'
@@ -319,13 +318,8 @@ import { sanearCuentasConGemini, auditarConceptosConGemini } from '../services/s
 import * as parametrosSvc from '../services/parametros'
 import AccountSelector from './AccountSelector.vue'
 
-const SYNC_HANDLERS = {
-  accounts: '/accounts/sync',
-  conceptos_islr: '/conceptos_islr/sync',
-  parametros: '/parametros/sync',
-  proveedores: '/proveedores/sync',
-  proveedores_delete: '/proveedores/delete'
-}
+// La cola de reintentos es global: ver src/services/sync.js
+// (vacía todos los tipos, maestros incluidos).
 
 function ordenarCuentas(list) {
   return [...list].sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
@@ -448,19 +442,9 @@ export default {
       }
     },
     async reintentarPendientes() {
-      const tipos = Object.keys(SYNC_HANDLERS)
-      for (const tipo of tipos) {
-        const pendientes = await listPendientes(tipo)
-        if (!pendientes.length) continue
-        for (const p of pendientes) {
-          try {
-            await postJson(SYNC_HANDLERS[tipo], p.payload)
-            await borrarPendiente(p.id)
-          } catch (e) {
-            // sigue pendiente para el próximo intento
-          }
-        }
-      }
+      // Delegado en el servicio global: reintenta TODOS los tipos
+      // de la cola (antes solo reintentaba los maestros).
+      await sincronizarAhora()
     },
     async cargarLocales() {
       const total = await countCuentas()

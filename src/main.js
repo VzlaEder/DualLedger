@@ -2,10 +2,15 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router/index.js'
 import { showToast } from './utils/dialog.js'
+import { iniciarAutoSync } from './services/sync.js'
 
 const app = createApp(App)
 app.use(router)
 app.mount('#app')
+
+// Vacía la cola de sincronización offline: al cargar, al volver
+// la conexión y periódicamente mientras la app esté abierta.
+iniciarAutoSync()
 
 if (import.meta.env.PROD) {
   import('virtual:pwa-register')

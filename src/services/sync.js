@@ -1,0 +1,189 @@
+// ============================================================
+// DualLedger - Cola de sincronización offline (global)
+// ============================================================
+// Cuando la API no responde, cada módulo encola su operación en
+// el object store `syncQueue` de IndexedDB (maestrosDb). Este
+// módulo es el ÚNICO punto que vacía esa cola: se ejecuta al
+// abrir la app, al recuperar la conexión (evento `online`) y de
+// forma periódica.
+//
+// Contexto (deuda técnica corregida): antes solo MaestrosTab
+// reintentaba y solo para maestros (accounts, conceptos, ...),
+// así que los documentos de Compras, Artículos, Activos fijos y
+// Documentos no fiscales quedaban huérfanos en la cola. Ahora
+// todos los tipos tienen destino y se reintentan igual.
+//
+// La cola, la API y la confirmación se inyectan como
+// dependencias para poder probar el ciclo de reintentos en Node
+// sin IndexedDB ni red.
+// ============================================================
+
+import { listPendientes, borrarPendiente } from '../stores/maestrosDb.js'
+import { marcarSincronizado } from '../stores/comprasDb.js'
+import { postJson, deleteJson } from '../utils/api.js'
+
+// Tipos de la cola y su destino en la API, en orden de envío.
+// Si un módulo encola un tipo nuevo, debe agregarse aquí.
+export const TIPOS_SYNC = [
+  // Maestros
+  'accounts',
+  'conceptos_islr',
+  'parametros',
+  'proveedores',
+  'proveedores_delete',
+  // Módulos operativos
+  'articulos',
+  'articulos_delete',
+  'activosFijos',
+  'activosFijos_delete',
+  'documentos_no_fiscales',
+  'documentos_no_fiscales_delete',
+  // Libro de Compras
+  'compras_documento',
+  'compras_documento_delete'
+]
+
+// Mapa tipo -> envío. Los payloads viajan tal cual fueron
+// encolados; `compras_documento` es el único caso especial (se
+// agrupa en un solo request y por eso no está aquí).
+export function crearEnvios({ post = postJson, del = deleteJson } = {}) {
+  return {
+    accounts: (payload) => post('/accounts/sync', payload),
+    conceptos_islr: (payload) => post('/conceptos_islr/sync', payload),
+    parametros: (payload) => post('/parametros/sync', payload),
+    proveedores: (payload) => post('/proveedores/sync', payload),
+    proveedores_delete: (payload) => post('/proveedores/delete', payload),
+    articulos: (payload) => post('/articulos/sync', payload),
+    articulos_delete: (payload) => post('/articulos/delete', payload),
+    activosFijos: (payload) => post('/activos-fijos/sync', payload),
+    activosFijos_delete: (payload) => post('/activos-fijos/delete', payload),
+    documentos_no_fiscales: (payload) => post('/documentos-no-fiscales/sync', payload),
+    documentos_no_fiscales_delete: (payload) => post('/documentos-no-fiscales/delete', payload),
+    compras_documento_delete: (payload) =>
+      del('/compras/documentos/' + encodeURIComponent((payload && payload.uid) || ''))
+  }
+}
+
+// Los documentos de Compras se reenvían agrupados: un solo POST
+// con todos los pendientes en lugar de uno por documento.
+async function enviarComprasPorDefecto(documentos) {
+  return postJson('/compras/documentos/sync', { documentos })
+}
+
+function mensajeDe(e) {
+  return (e && e.message) || String(e)
+}
+
+// Recorre la cola entera y reintenta cada operación pendiente.
+// - Una entrada que falla se conserva en la cola (se reintentará
+//   en la próxima pasada) y no bloquea a las demás.
+// - `compras_documento` se envía en lote y solo se borran los
+//   documentos que el servidor confirmó.
+// Devuelve { sincronizados, errores }.
+export async function sincronizarCola(deps = {}) {
+  const listar = deps.listar || listPendientes
+  const borrar = deps.borrar || borrarPendiente
+  const envios = deps.enviar || crearEnvios()
+  const enviarCompras = deps.enviarCompras || enviarComprasPorDefecto
+  const registrar = deps.registrar || marcarSincronizado
+  const tipos = deps.tipos || TIPOS_SYNC
+
+  let sincronizados = 0
+  const errores = []
+
+  for (const tipo of tipos) {
+    let pendientes = []
+    try {
+      pendientes = await listar(tipo)
+    } catch (e) {
+      errores.push({ tipo, error: mensajeDe(e) })
+      continue
+    }
+    if (!pendientes.length) continue
+
+    if (tipo === 'compras_documento') {
+      // Lote: se agrupa por uid (el último encolado gana) y se
+      // confirma en un solo request.
+      try {
+        const porUid = new Map()
+        for (const p of pendientes) {
+          if (p && p.payload && p.payload.uid) porUid.set(p.payload.uid, p)
+        }
+        const docs = [...porUid.values()].map((p) => p.payload)
+        const res = await enviarCompras(docs)
+        const guardados = (res && res.documentos) || []
+        const uids = new Set(guardados.map((d) => d && d.uid))
+        for (const d of guardados) {
+          if (d && d.uid) await registrar(d.uid, d)
+        }
+        for (const p of pendientes) {
+          if (p && p.payload && uids.has(p.payload.uid)) {
+            await borrar(p.id)
+          }
+        }
+        // Cuenta documentos confirmados (los duplicados de uid
+        // resuelven en un solo documento).
+        sincronizados += uids.size
+      } catch (e) {
+        // El servidor sigue inaccesible: todo sigue pendiente.
+        errores.push({ tipo, error: mensajeDe(e) })
+      }
+      continue
+    }
+
+    const enviar = envios[tipo]
+    if (!enviar) continue
+    for (const p of pendientes) {
+      try {
+        await enviar(p.payload, p)
+        await borrar(p.id)
+        sincronizados += 1
+      } catch (e) {
+        // Una entrada tóxica no detiene el resto del tipo.
+        errores.push({ tipo, error: mensajeDe(e) })
+      }
+    }
+  }
+
+  return { sincronizados, errores }
+}
+
+// Evita pasadas superpuestas (evento online + intervalo + carga).
+let corriendo = false
+
+export async function sincronizarAhora() {
+  if (corriendo) return null
+  corriendo = true
+  try {
+    return await sincronizarCola()
+  } catch (e) {
+    return null
+  } finally {
+    corriendo = false
+  }
+}
+
+let detenerAuto = null
+
+// Reintentos automáticos:
+//  - al cargar la app (recupera la cola de la sesión anterior),
+//  - al volver la conexión (evento `online`),
+//  - cada `intervaloMs` (por si la API cae con la red activa,
+//    caso en el que el evento `online` no llega).
+// Devuelve una función para detenerlo (útil en tests/HMR).
+export function iniciarAutoSync({ intervaloMs = 120000, retrasoInicialMs = 3000 } = {}) {
+  if (typeof window === 'undefined' || detenerAuto) return () => {}
+  const alVolver = () => {
+    sincronizarAhora()
+  }
+  window.addEventListener('online', alVolver)
+  const timer = setInterval(alVolver, intervaloMs)
+  const inicial = setTimeout(alVolver, retrasoInicialMs)
+  detenerAuto = () => {
+    window.removeEventListener('online', alVolver)
+    clearInterval(timer)
+    clearTimeout(inicial)
+    detenerAuto = null
+  }
+  return detenerAuto
+}
