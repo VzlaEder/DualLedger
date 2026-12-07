@@ -3,14 +3,18 @@ import App from './App.vue'
 import router from './router/index.js'
 import { showToast } from './utils/dialog.js'
 import { iniciarAutoSync } from './services/sync.js'
+import { logout } from './utils/auth.js'
 
 const app = createApp(App)
 app.use(router)
 app.mount('#app')
 
 // Sesión rechazada por el servidor (JWT vencido o inválido):
-// api.js limpia la sesión y avisa aquí para volver al login.
+// api.js limpia el storage y avisa aquí. logout() además reinicia
+// el estado en memoria, si no el guard seguiría viendo al usuario
+// como autenticado y rebotaría el redirect al login.
 window.addEventListener('dualledger:sesion-expirada', () => {
+  logout()
   if (router.currentRoute.value.path !== '/login') {
     router.push({
       path: '/login',
