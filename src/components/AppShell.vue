@@ -107,10 +107,12 @@
         </nav>
         <div class="sidebar-footer">
           <div class="user-box">
-            <span class="user-avatar">{{ state.currentUser.username.charAt(0).toUpperCase() }}</span>
+            <!-- currentUser es null mientras la sesión expirada redirige al login:
+                 sin este guard la plantilla crashea (username de null). -->
+            <span class="user-avatar">{{ ((state.currentUser && state.currentUser.username) || '?').charAt(0).toUpperCase() }}</span>
             <div class="user-info">
-              <span class="user-name">{{ state.currentUser.nombre }}</span>
-              <span class="user-role">{{ state.currentUser.rol }}</span>
+              <span class="user-name">{{ (state.currentUser && state.currentUser.nombre) || '' }}</span>
+              <span class="user-role">{{ (state.currentUser && state.currentUser.rol) || '' }}</span>
             </div>
             <button class="logout-btn" @click="doLogout" title="Cerrar sesión">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
