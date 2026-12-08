@@ -16,6 +16,12 @@ app.mount('#app')
 window.addEventListener('dualledger:sesion-expirada', () => {
   logout()
   if (router.currentRoute.value.path !== '/login') {
+    // Aviso explícito: sin esto la app "desaparece" al login sin
+    // decir por qué (se veía como un bug de la vista).
+    showToast('Sesión expirada o inválida: vuelve a iniciar sesión.', {
+      type: 'warning',
+      duration: 4500
+    })
     router.push({
       path: '/login',
       query: { redirect: router.currentRoute.value.fullPath }
