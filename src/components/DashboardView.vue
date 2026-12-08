@@ -3,8 +3,16 @@
     <div class="section-header">
       <div>
         <h2>Dashboard</h2>
-        <p class="section-sub">Resumen general de la actividad del negocio</p>
+        <p class="section-sub">
+          Resumen general de la actividad del negocio
+          <span v-if="origen === 'local'" class="aviso-local"> · Modo local: datos guardados en este equipo</span>
+        </p>
       </div>
+    </div>
+
+    <div v-if="cargando" class="estado-dashboard">Cargando datos del Libro de Compras…</div>
+    <div v-else-if="!documentos.length" class="estado-dashboard">
+      Aún no hay documentos registrados. Las cifras aparecerán cuando registres compras.
     </div>
 
     <div class="kpi-grid">
@@ -22,8 +30,8 @@
 
     <div class="chart-grid">
       <section class="panel chart-panel">
-        <h3 class="panel-title">Compras vs Ventas (últimos 6 meses)</h3>
-        <svg class="chart-svg" viewBox="0 0 560 210" role="img" aria-label="Compras vs ventas por mes">
+        <h3 class="panel-title">Compras vs Retenciones IVA (últimos 6 meses)</h3>
+        <svg class="chart-svg" viewBox="0 0 560 210" role="img" aria-label="Compras y retenciones por mes">
           <line
             v-for="t in barGrid"
             :key="t.y"
@@ -50,7 +58,7 @@
         </svg>
         <div class="chart-legend">
           <span><i class="dot dot-primary"></i> Compras</span>
-          <span><i class="dot dot-accent"></i> Ventas</span>
+          <span><i class="dot dot-accent"></i> Retenciones IVA</span>
         </div>
       </section>
 
@@ -147,42 +155,42 @@
 </template>
 
 <script>
+import { listarDocumentos, obtenerResumen } from '../services/compras.js'
+import { construirGraficos, kpisDeResumen } from '../utils/dashboard.js'
+
 export default {
   name: 'DashboardView',
   data() {
     return {
-      kpis: [
-        { label: 'Compras procesadas (mes)', value: '124', icon: '&#128722;', delta: '+12%', up: true },
-        { label: 'Ventas registradas (mes)', value: '86', icon: '&#128176;', delta: '+8%', up: true },
-        { label: 'Monto procesado (mes)', value: 'Bs 45.320,00', icon: '&#128200;', delta: '-3%', up: false },
-        { label: 'Proveedores activos', value: '32', icon: '&#127981;', delta: '+2', up: true }
-      ],
-      barMonths: ['Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep'],
-      barCompras: [12, 18, 14, 20, 16, 24],
-      barVentas: [9, 12, 15, 11, 14, 18],
-      donutData: [
-        { label: 'Facturas', percent: 70 },
-        { label: 'Notas de crédito', percent: 15 },
-        { label: 'Notas de débito', percent: 5 },
-        { label: 'Reportes Z', percent: 10 }
-      ],
-      donutColors: ['var(--primary)', 'var(--accent)', '#10b981', '#8b5cf6'],
-      lineMonths: ['Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep'],
-      lineValues: [32000, 45000, 28000, 51000, 48000, 62000]
+      cargando: true,
+      origen: 'api',
+      documentos: [],
+      kpis: [],
+      barMonths: [],
+      barCompras: [],
+      barRetenciones: [],
+      donutData: [],
+      donutColors: ['var(--primary)', 'var(--accent)', '#10b981', '#8b5cf6', '#f59e0b'],
+      lineMonths: [],
+      lineValues: []
     }
+  },
+  mounted() {
+    this.cargar()
   },
   computed: {
     donutTotal() {
-      return this.donutData.reduce((s, d) => s + d.percent, 0)
+      return this.donutData.reduce((s, d) => s + d.count, 0)
     },
     donutSegments() {
       const C = 2 * Math.PI * 66
+      const total = this.donutTotal || 1
       let cum = 0
       return this.donutData.map((d, i) => {
-        const frac = d.percent / this.donutTotal
+        const frac = d.count / total
         const seg = {
           label: d.label,
-          percent: d.percent,
+          percent: Math.round(frac * 100),
           color: this.donutColors[i % this.donutColors.length],
           dash: `${frac * C} ${C}`,
           offset: -cum * C
@@ -192,14 +200,16 @@ export default {
       })
     },
     barMax() {
-      return Math.max(...this.barCompras, ...this.barVentas)
+      return Math.max(1, ...this.barCompras, ...this.barRetenciones)
     },
     barGrid() {
       const plotH = 210 - 30 - 14
       const top = 14
+      const max = this.barMax || 1
+      const etiqueta = (v) => (v >= 1 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
       return [
-        { y: top, label: String(Math.ceil(this.barMax / 25) * 25) },
-        { y: top + plotH / 2, label: String(Math.ceil(this.barMax / 25) * 12.5) },
+        { y: top, label: etiqueta(max) },
+        { y: top + plotH / 2, label: etiqueta(max / 2) },
         { y: top + plotH, label: '0' }
       ]
     },
@@ -214,7 +224,7 @@ export default {
       return this.barMonths.map((label, i) => {
         const cx = padL + i * groupW + groupW / 2
         const v1 = this.barCompras[i]
-        const v2 = this.barVentas[i]
+        const v2 = this.barRetenciones[i]
         const h1 = (v1 / max) * plotH
         const h2 = (v2 / max) * plotH
         return {
@@ -231,7 +241,7 @@ export default {
       })
     },
     lineMax() {
-      return Math.ceil(Math.max(...this.lineValues) / 10000) * 10000
+      return Math.max(10000, Math.ceil(Math.max(1, ...this.lineValues) / 10000) * 10000)
     },
     lineGrid() {
       const plotH = 210 - 28 - 14
@@ -249,6 +259,7 @@ export default {
     },
     lineArea() {
       const coords = this.lineCoords
+      if (!coords.length) return ''
       const bottom = 14 + (210 - 28 - 14)
       return `${coords[0].x},${bottom} ${coords.map((p) => `${p.x},${p.y}`).join(' ')} ${coords[coords.length - 1].x},${bottom}`
     },
@@ -267,7 +278,7 @@ export default {
       const plotW = 560 - padL - 20
       const plotH = 210 - 28 - 14
       const n = this.lineValues.length
-      const stepX = plotW / (n - 1)
+      const stepX = n > 1 ? plotW / (n - 1) : 0
       return this.lineValues.map((v, i) => ({
         x: padL + i * stepX,
         y: 14 + plotH - (v / this.lineMax) * plotH
@@ -276,7 +287,30 @@ export default {
   },
   methods: {
     fmt(v) {
-      return 'Bs ' + v.toLocaleString('es-VE')
+      return 'Bs ' + (Number(v) || 0).toLocaleString('es-VE', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2
+      })
+    },
+    async cargar() {
+      this.cargando = true
+      try {
+        const [resumen, lista] = await Promise.all([
+          obtenerResumen({}).catch(() => null),
+          listarDocumentos({}).catch(() => null)
+        ])
+        this.origen = lista && lista.origen === 'local' ? 'local' : 'api'
+        this.documentos = (lista && lista.documentos) || []
+        const series = construirGraficos(this.documentos)
+        this.barMonths = series.barMonths
+        this.barCompras = series.barCompras
+        this.barRetenciones = series.barRetenciones
+        this.lineMonths = series.lineMonths
+        this.lineValues = series.lineValues
+        this.donutData = series.donutData
+        this.kpis = kpisDeResumen(resumen, this.documentos, this.fmt)
+      } finally {
+        this.cargando = false
+      }
     }
   }
 }
@@ -306,6 +340,20 @@ export default {
   font-size: 0.8rem;
   color: var(--text-secondary);
   margin: 2px 0 0;
+}
+
+.aviso-local {
+  color: var(--warning, #b45309);
+  font-weight: 600;
+}
+
+.estado-dashboard {
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }
 
 .kpi-grid {
