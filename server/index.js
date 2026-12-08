@@ -19,6 +19,26 @@ import {
   esRutaExenta
 } from './auth.mjs'
 import * as usuariosStore from './usuarios.mjs'
+// Módulo SENIAT compartido con el Worker de Cloudflare
+// (shared/seniat.mjs: antes duplicado en server y worker).
+import {
+  SENIAT_BASE,
+  FORM_URL,
+  CAPTCHA_URL,
+  SENIAT_UA,
+  readCookies,
+  normalizeCookies,
+  stripCookieParts,
+  decodeHtml,
+  isLikelyImage,
+  arrayBufferToBase64,
+  fetchWithTimeout,
+  fetchWithRetry,
+  parseResult,
+  looksLikeRetry,
+  isErrorMessageLike,
+  isNotFoundLike
+} from '../shared/seniat.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -93,10 +113,6 @@ usuariosStore
     }
   })
   .catch((e) => console.error('[auth] No se pudieron preparar los usuarios:', e.message))
-const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
-const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
-const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
-const SENIAT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 // Algunos errores de red (p. ej. ECONNREFUSED de pg) tienen message vacío;
 // sin esto la API responde `{ error: "" }` y no se entiende qué pasó.
@@ -114,115 +130,6 @@ if (databaseUrl) {
   console.log('[Postgres] Configurado (DATABASE_URL presente) - conexión bajo demanda')
 } else {
   console.warn('[Postgres] No configurado (falta DATABASE_URL) - cache deshabilitado')
-}
-
-function decodeHtml(buf) {
-  const bytes = new Uint8Array(buf)
-  let text = ''
-  for (let i = 0; i < bytes.length; i++) {
-    text += String.fromCharCode(bytes[i])
-  }
-  return text
-}
-
-function stripCookieParts(cookies) {
-  return cookies
-    .map(c => c.split(';')[0].trim())
-    .filter(c => c && c.includes('=') && !c.startsWith('HttpOnly') && !c.startsWith('Secure'))
-}
-
-function readCookies(headers) {
-  const raw = headers.getSetCookie ? headers.getSetCookie() : []
-  if (raw.length > 0) return raw
-  const single = headers.get('set-cookie')
-  return single ? [single] : []
-}
-
-function parseResult(html) {
-  // Pattern 1: "J070080752 SIDERURGICA ZULIANA, C.A. (SIDERURGICA ZULIANA, C.A.  )"
-  const nameMatch = html.match(/<b><font[^>]*>[A-Z0-9]\d{9}&nbsp;([^<]+)<\/b><\/font>/i)
-    || html.match(/Raz[oó]n\s+Social[:\s]*<\/[^>]+>\s*<[^>]+>\s*<[^>]+>([^<]+)/i)
-    || html.match(/ Raz[oó]n Social\s*<\/b>\s*<\/td>\s*<td[^>]*>\s*([^<]+)/i)
-    || html.match(/<b>\s*Raz[oó]n\s+Social\s*<\/b>\s*<\/td>\s*<td[^>]*>\s*([^<]+)/i)
-  let name = nameMatch ? nameMatch[1].trim() : null
-  if (name) {
-    name = name.replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
-    const openParens = (name.match(/\(/g) || []).length
-    const closeParens = (name.match(/\)/g) || []).length
-    if (openParens > closeParens) name += ')'
-  }
-
-  // Pattern: "retención del 75%" or "retencion del 75%"
-  const pctMatch = html.match(/retenci[oó]n\s+del\s+(\d{1,3})\s*%/i)
-    || html.match(/(\d{1,3})\s*%\s*de\s*contribuci[oó]n/i)
-    || html.match(/contribuci[oó]n[:\s]*(\d{1,3})\s*%/i)
-    || html.match(/porcentaje[:\s]*(\d{1,3})\s*%/i)
-  const pct = pctMatch ? parseInt(pctMatch[1], 10) : null
-
-  // Pattern: "Condición: Contribuyente Ordinario del IVA..."
-  const condMatch = html.match(/Condici[oó]n:\s*([^<\n]+)/i)
-    || html.match(/Condici[oó]n[:\s]*<\/[^>]+>\s*<[^>]+>\s*<[^>]+>([^<]+)/i)
-    || html.match(/ Condici[oó]n\s*<\/b>\s*<\/td>\s*<td[^>]*>\s*([^<]+)/i)
-  const condicion = condMatch ? condMatch[1].replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : null
-
-  return { name, pct, condicion }
-}
-
-function looksLikeRetry(html) {
-  const ERROR_PATTERNS = /(no\s+coincide|rechazad|intento|no\s+es\s+correcto)/i
-  return ERROR_PATTERNS.test(html)
-}
-
-function isErrorMessageLike(value) {
-  return /no\s+coincide|el\s+c[dó]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i.test(String(value || ''))
-}
-
-function isNotFoundLike(value) {
-  return /no\s+existe|no\s+se\s+encontr/i.test(String(value || ''))
-}
-
-async function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
-  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) })
-}
-
-async function fetchWithRetry(fn, attempts = 2, delayMs = 2000) {
-  let lastErr
-  for (let i = 0; i < attempts; i++) {
-    try {
-      return await fn()
-    } catch (e) {
-      lastErr = e
-      if (i < attempts - 1) await new Promise(r => setTimeout(r, delayMs))
-    }
-  }
-  throw lastErr
-}
-
-function arrayBufferToBase64(buf) {
-  const bytes = new Uint8Array(buf)
-  let binary = ''
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i])
-  }
-  return Buffer.from(binary, 'binary').toString('base64')
-}
-
-// Verifica por "magic bytes" que el contenido sea realmente una imagen
-// (JPEG, PNG, GIF o BMP). Devuelve false para HTML/texto de error (p. ej. 502).
-function isLikelyImage(buf) {
-  if (!buf || buf.length < 4) return false
-  // JPEG: FF D8 FF
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true
-  // PNG: 89 50 4E 47
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true
-  // GIF: "GIF8"
-  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true
-  // BMP: "BM"
-  if (buf[0] === 0x42 && buf[1] === 0x4d) return true
-  // WEBP: "RIFF"...."WEBP"
-  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-      buf.length > 12 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return true
-  return false
 }
 
 async function lookupCache(rif) {
@@ -383,19 +290,13 @@ router.post('/lookup', async (req, res) => {
 })
 
 // Cookies pueden llegar como array, string u objeto (payload malformado o
-// cliente externo). Normalizar evita que `.join()` lance y tumbe el servidor.
-function normalizeCookieList(value) {
-  if (Array.isArray(value)) return value.filter((c) => typeof c === 'string' && c.includes('='))
-  if (typeof value === 'string') {
-    return value.split(/[;,]/).map((c) => c.trim()).filter((c) => c.includes('='))
-  }
-  return []
-}
+// cliente externo). normalizeCookies (shared/seniat.mjs) evita que .join()
+// lance y tumbe el servidor.
 
 router.post('/verify', async (req, res) => {
   const rif = String((req.body && req.body.rif) || '').replace(/[\s-]/g, '').toUpperCase().trim()
   const codigo = String((req.body && req.body.codigo) || '').trim()
-  const cookieHeader = normalizeCookieList(req.body && req.body.cookies).join('; ')
+  const cookieHeader = normalizeCookies(req.body && req.body.cookies).join('; ')
   const forceRefresh = !!(req.body && req.body.forceRefresh)
 
   if (!rif || !codigo) return res.status(400).json({ ok: false, error: 'Faltan rif o codigo' })
