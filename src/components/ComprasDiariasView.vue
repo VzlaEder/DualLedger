@@ -75,7 +75,7 @@
             </thead>
             <tbody>
               <tr
-                v-for="(d, i) in filtrados"
+                v-for="d in filtrados"
                 :key="d.uid"
                 :class="{ selected: seleccionado && seleccionado.uid === d.uid }"
                 @click="seleccionado = d"
@@ -555,7 +555,6 @@
 </template>
 
 <script>
-import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
@@ -592,7 +591,7 @@ function esc(v) {
 
 export default {
   name: 'ComprasDiariasView',
-  components: { AccountSelector, ReportHeader },
+  components: { ReportHeader },
   data() {
     return {
       documentos: [],
@@ -743,7 +742,7 @@ export default {
     payloadDe(d) {
       const p = d && d.payload
       if (!p) return {}
-      return typeof p === 'string' ? (() => { try { return JSON.parse(p) } catch (e) { return {} } })() : p
+      return typeof p === 'string' ? (() => { try { return JSON.parse(p) } catch { return {} } })() : p
     },
     serie(d) {
       const t = (d && d.tipoDocumento) || ''
@@ -839,7 +838,7 @@ export default {
       this.busquedaProveedores = ''
       this.modalProveedores = true
     },
-    elegirProveedor(p, i) {
+    elegirProveedor(p) {
       this.factura.proveedorRif = p.rif
       this.factura.proveedorNombre = p.nombre
       this.factura.direccion = p.direccion || ''

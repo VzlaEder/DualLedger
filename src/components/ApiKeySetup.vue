@@ -50,7 +50,7 @@
 </template>
 
 <script>
-import { getApiKey, setApiKey, hasApiKey } from '../utils/apiKey'
+import { setApiKey, hasApiKey } from '../utils/apiKey'
 import { testCredential } from '../utils/gemini'
 
 export default {

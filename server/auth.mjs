@@ -26,7 +26,7 @@ export async function verificarPassword(hash, password) {
   if (!hash) return false
   try {
     return await bcrypt.compare(String(password), String(hash))
-  } catch (e) {
+  } catch {
     return false
   }
 }
@@ -85,7 +85,7 @@ export function verificarJwt(token, secreto, opciones = {}) {
   let payload
   try {
     payload = JSON.parse(desdeB64url(partes[1]))
-  } catch (e) {
+  } catch {
     return { ok: false, error: 'token inválido' }
   }
   if (typeof payload.exp !== 'number' || payload.exp <= ahora) {

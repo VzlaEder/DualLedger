@@ -274,7 +274,7 @@ export default {
           try {
             const res = await getJson('/documentos-no-fiscales')
             this.documentos = (res && res.documentos) || []
-          } catch (e) {
+          } catch {
             this.documentos = []
           }
           if (this.documentos.length) await saveDocumentosNoFiscales(this.documentos).catch(() => {})
@@ -359,7 +359,7 @@ export default {
         showToast(
           `Sincronizado (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
         )
-      } catch (e) {
+      } catch {
         await agregarPendiente(
           'documentos_no_fiscales',
           { documentos: lista },
@@ -384,7 +384,7 @@ export default {
         showToast(`Documento eliminado: ${d.numero}`)
         try {
           await postJson('/documentos-no-fiscales/delete', { uid: [d.uid] })
-        } catch (e) {
+        } catch {
           await agregarPendiente(
             'documentos_no_fiscales_delete',
             { uid: [d.uid] },

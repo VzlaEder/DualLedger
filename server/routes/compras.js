@@ -39,7 +39,7 @@ export function toNum(value, def = 0) {
   } else if (lastComma > -1) {
     s = s.replace(',', '.')
   }
-  s = s.replace(/[^\d.\-]/g, '')
+  s = s.replace(/[^\d.-]/g, '')
   const n = parseFloat(s)
   return isNaN(n) ? def : n
 }
@@ -62,7 +62,7 @@ export function parseFecha(value) {
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
   if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`
 
-  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/)
+  m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})/)
   if (m) {
     let year = m[3]
     if (year.length === 2) year = String(2000 + parseInt(year, 10))

@@ -12,7 +12,7 @@ const CLAVE = 'dualledger:session'
 export function guardarSesion({ token, user, expiraEn }) {
   try {
     localStorage.setItem(CLAVE, JSON.stringify({ token, user, expiraEn }))
-  } catch (e) {
+  } catch {
     /* modo privado / sin espacio */
   }
 }
@@ -29,7 +29,7 @@ export function leerSesion() {
       return null
     }
     return sesion
-  } catch (e) {
+  } catch {
     return null
   }
 }
@@ -42,7 +42,7 @@ export function leerToken() {
 export function limpiarSesion() {
   try {
     localStorage.removeItem(CLAVE)
-  } catch (e) {
+  } catch {
     /* noop */
   }
 }

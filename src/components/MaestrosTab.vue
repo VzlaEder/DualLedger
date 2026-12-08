@@ -327,6 +327,10 @@ function ordenarCuentas(list) {
 
 export default {
   name: 'MaestrosTab',
+  // El template usa <AccountSelector>; sin este registro el
+  // componente nunca se renderizaba (lo usaba como etiqueta
+  // desconocida).
+  components: { AccountSelector },
   data() {
     return {
       loading: false,
@@ -433,7 +437,7 @@ export default {
           kind: 'ok',
           text: `Sincronizado con PostgreSQL (${res.inserted || 0} nuevas, ${res.updated || 0} actualizadas).`
         }
-      } catch (err) {
+      } catch {
         this.estadoSync = {
           kind: 'warn',
           text: `Servidor no disponible: el catálogo quedó solo local y se reintentará más tarde.`
@@ -509,7 +513,7 @@ export default {
             kind: 'ok',
             text: `Conceptos sincronizados (${res.inserted || 0} nuevas, ${res.updated || 0} actualizados).`
           }
-        } catch (err) {
+        } catch {
           this.estadoSync = { kind: 'warn', text: 'Conceptos guardados localmente; la sincronización se reintentará más tarde.' }
           await agregarPendiente('conceptos_islr', { conceptos: this.conceptos }, { motivo: 'sync_conceptos_islr' })
         }
@@ -642,7 +646,7 @@ export default {
           kind: 'ok',
           text: `Proveedores sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
         }
-      } catch (err) {
+      } catch {
         this.estadoSync = {
           kind: 'warn',
           text: 'Proveedores guardados localmente; la sincronización se reintentará más tarde.'
@@ -660,7 +664,7 @@ export default {
       try {
         const res = await postJson('/proveedores/delete', { rif: [p.rif] })
         this.estadoSync = { kind: 'ok', text: `Eliminación sincronizada (${res.eliminados} eliminados).` }
-      } catch (err) {
+      } catch {
         this.estadoSync = { kind: 'warn', text: 'Eliminación pendiente de sincronizar con el servidor.' }
         await agregarPendiente('proveedores_delete', { rif: [p.rif] }, { motivo: 'delete_proveedor' })
       }
@@ -684,7 +688,7 @@ export default {
             kind: 'ok',
             text: `Parámetros sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
           }
-        } catch (err) {
+        } catch {
           this.estadoSync = { kind: 'warn', text: 'Parámetros guardados localmente; la sincronización se reintentará más tarde.' }
           await agregarPendiente('parametros', { parametros: parametrosSvc.parametrosAArray(this.parametros) }, { motivo: 'sync_parametros' })
         }

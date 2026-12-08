@@ -70,7 +70,7 @@ export function decodeHtml(bytes) {
   try {
     const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(u8)
     if (!utf8.includes('\uFFFD')) return utf8
-  } catch (e) {
+  } catch {
     /* no es UTF-8 válido: probar windows-1252 */
   }
   return new TextDecoder('windows-1252').decode(u8)
@@ -154,7 +154,7 @@ export function isNotFoundLike(value) {
 
 // Extrae el valor que sigue a una etiqueta en el HTML, quitando
 // las etiquetas restantes y colapsando espacios.
-export function extractField(html, labelRe, valueRe, flags = 'i') {
+export function extractField(html, labelRe, valueRe) {
   const m = html.match(labelRe)
   if (!m) return null
   const after = html.slice(m.index + m[0].length)

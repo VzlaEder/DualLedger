@@ -52,7 +52,7 @@ export async function renderPdfThumbnail(file, maxWidth = 160) {
     const blob = await renderPdfPageToBlob(page, { maxWidth, type: 'image/jpeg', quality: 0.8 })
     return { url: URL.createObjectURL(blob), numPages: pdf.numPages }
   } finally {
-    try { pdf.destroy() } catch (e) { /* noop */ }
+    try { pdf.destroy() } catch { /* noop */ }
   }
 }
 
@@ -73,7 +73,7 @@ async function renderPdfPages(file) {
       pages.push({ blob, name: `${file.name || 'PDF'} (pág. ${i})` })
     }
   } finally {
-    try { pdf.destroy() } catch (e) { /* noop */ }
+    try { pdf.destroy() } catch { /* noop */ }
   }
 
   return pages
@@ -159,7 +159,7 @@ function applyNumberFix(text, labelPrefix, digits) {
   if (!labelPrefix || !digits) return text
   const esc = labelPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const re = new RegExp(esc + '[ \\t]*[:.\\-–—]?[ \\t]*([0-9A-Za-z\\-]{1,40})', 'g')
-  return text.replace(re, (m, val) => {
+  return text.replace(re, (m) => {
     const sep = m.slice(labelPrefix.length).replace(/[0-9A-Za-z\\-]/g, '')
     return labelPrefix + sep + digits
   })
@@ -453,7 +453,7 @@ function binarize(data, threshold) {
 export function getFieldSuggestions(rawText) {
   return {
     rifs: [...new Set(rawText.match(/[JVjvEeGgPp]-?\d[\d.-]{6,12}/gi) || [])],
-    dates: [...new Set(rawText.match(/\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/g) || [])],
+    dates: [...new Set(rawText.match(/\d{2}[/-]\d{2}[/-]\d{2,4}/g) || [])],
     amounts: [...new Set((rawText.match(/[\d., ]{6,}/g) || []).slice(0, 20))],
     controlNumbers: [...new Set(rawText.match(/\d{2}-\d{7,10}/g) || [])]
   }

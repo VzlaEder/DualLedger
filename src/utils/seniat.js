@@ -37,7 +37,7 @@ function readCache(rif) {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + rif)
     return raw ? JSON.parse(raw) : null
-  } catch (e) {
+  } catch {
     return null
   }
 }
@@ -45,7 +45,7 @@ function readCache(rif) {
 function writeCache(rif, data) {
   try {
     localStorage.setItem(CACHE_PREFIX + rif, JSON.stringify(data))
-  } catch (e) { /* sin espacio / privacidad */ }
+  } catch { /* sin espacio / privacidad */ }
 }
 
 async function postJson(path, body, signal, timeoutMs = 20000) {
@@ -82,7 +82,7 @@ async function postJson(path, body, signal, timeoutMs = 20000) {
     try {
       const errBody = await res.json()
       detail = errBody.detail || errBody.error || ''
-    } catch (e) { /* cuerpo no JSON */ }
+    } catch { /* cuerpo no JSON */ }
     const err = new Error(detail || `Worker respondió HTTP ${res.status}`)
     err.status = res.status
     throw err
@@ -283,7 +283,7 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
       verify = await postJson('/verify', { rif: normalized, codigo, cookies: captcha.cookies }, signal)
     } catch (e) {
       if (e && e.name === 'AbortError') throw e
-      throw new Error((e && e.message) || 'Fall\u00f3 la consulta al SENIAT')
+      throw new Error((e && e.message) || 'Fall\u00f3 la consulta al SENIAT', { cause: e })
     }
     if (verify.ok) {
       const data = {

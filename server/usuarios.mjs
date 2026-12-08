@@ -25,7 +25,7 @@ export function leerUsuarios(ruta = RUTA_USUARIOS) {
   try {
     const datos = JSON.parse(readFileSync(ruta, 'utf8'))
     return Array.isArray(datos) ? datos : []
-  } catch (e) {
+  } catch {
     return []
   }
 }

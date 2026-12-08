@@ -93,7 +93,7 @@ function payloadDe(doc) {
     try {
       const obj = JSON.parse(p)
       return obj && typeof obj === 'object' ? obj : {}
-    } catch (e) {
+    } catch {
       return {}
     }
   }

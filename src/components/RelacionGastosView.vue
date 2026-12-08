@@ -294,7 +294,7 @@ export default {
         const lista = (res && res.documentos) || []
         if (lista.length) await saveDocumentosNoFiscales(lista).catch(() => {})
         return lista
-      } catch (e) {
+      } catch {
         return []
       }
     },

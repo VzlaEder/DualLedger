@@ -2,7 +2,6 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
-import pg from 'pg'
 import { config } from 'dotenv'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
@@ -120,8 +119,6 @@ function errText(e) {
   return String((e && e.message) || (e && e.code) || e || 'Error desconocido')
 }
 
-const { Pool } = pg
-
 const databaseUrl = process.env.DATABASE_URL || dbAdmin.readEnvUrl()
 let pool = null
 
@@ -215,7 +212,7 @@ router.post('/auth/login', authLimiter, async (req, res) => {
       expiraEn,
       user: { username: user.username, nombre: user.nombre, correo: user.correo, rol: user.rol }
     })
-  } catch (e) {
+  } catch {
     return res.status(500).json({ ok: false, error: 'No se pudo iniciar sesión' })
   }
 })
@@ -1054,7 +1051,7 @@ router.get('/health', async (req, res) => {
     try {
       await pool.query('SELECT 1')
       db = 'ok'
-    } catch (e) {
+    } catch {
       db = 'error'
     }
   }
@@ -1126,7 +1123,7 @@ const adminLimiter = rateLimit({
 router.use('/admin', adminLimiter, middlewareAdmin(adminToken))
 
 router.get('/admin/status', async (req, res) => {
-  let docker = false
+  let docker
   try { docker = await dbAdmin.dockerAvailable() } catch { docker = false }
   const body = {
     ok: true,

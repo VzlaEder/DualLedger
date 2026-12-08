@@ -44,7 +44,7 @@ import { getAllRecords, deleteRecord } from '../stores/db.js'
 import { showConfirm, showToast } from '../utils/dialog.js'
 
 export default {
-  name: 'History',
+  name: 'HistoryPanel',
   data() {
     return { records: [] }
   },

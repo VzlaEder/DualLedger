@@ -388,7 +388,7 @@ export default {
           try {
             const res = await getJson('/articulos')
             this.articulos = (res && res.articulos) || []
-          } catch (e) {
+          } catch {
             this.articulos = []
           }
           if (this.articulos.length) await saveArticulos(this.articulos).catch(() => {})
@@ -502,7 +502,7 @@ export default {
       try {
         const res = await postJson('/articulos/sync', { articulos: lista })
         showToast(`Sincronizado (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`)
-      } catch (e) {
+      } catch {
         await agregarPendiente('articulos', { articulos: lista }, { motivo: 'sync_articulos' })
         showToast('Guardado localmente; sincronización pendiente.', { type: 'warning' })
       }
@@ -522,7 +522,7 @@ export default {
         showToast(`Artículo eliminado: ${a.codigo}`)
         try {
           await postJson('/articulos/delete', { uid: [a.uid] })
-        } catch (e) {
+        } catch {
           await agregarPendiente('articulos_delete', { uid: [a.uid] }, { motivo: 'delete_articulo' })
           showToast('Eliminación pendiente de sincronizar.', { type: 'warning' })
         }

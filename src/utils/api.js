@@ -45,7 +45,7 @@ async function request(path, { method = 'GET', body, signal, base } = {}) {
     try {
       const data = await res.json()
       if (data && data.error) message = data.error
-    } catch (e) { /* respuesta sin cuerpo JSON */ }
+    } catch { /* respuesta sin cuerpo JSON */ }
     const err = new Error(message)
     err.status = res.status
     throw err

@@ -232,7 +232,7 @@ import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
 import { getJson, postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
-import { formatearRif } from '../services/rif.js'
+import { formatearRif, validarRif } from '../services/rif.js'
 import { verificarRifEnSeniat } from '../utils/seniat.js'
 import { cargarConceptos } from '../services/conceptosIslr.js'
 import {
@@ -325,7 +325,7 @@ export default {
           try {
             const res = await getJson('/proveedores')
             this.proveedores = (res && res.proveedores) || []
-          } catch (e) {
+          } catch {
             this.proveedores = []
           }
           if (this.proveedores.length) await saveProveedores(this.proveedores).catch(() => {})
@@ -416,7 +416,7 @@ export default {
         showToast(
           `Sincronizado (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
         )
-      } catch (e) {
+      } catch {
         await agregarPendiente('proveedores', { proveedores: lista }, { motivo: 'sync_proveedores' })
         showToast('Guardado localmente; sincronización pendiente.', { type: 'warning' })
       }
@@ -437,7 +437,7 @@ export default {
         showToast(`Proveedor eliminado: ${p.nombre}`)
         try {
           await postJson('/proveedores/delete', { rif: [p.rif] })
-        } catch (e) {
+        } catch {
           await agregarPendiente('proveedores_delete', { rif: [p.rif] }, { motivo: 'delete_proveedor' })
           showToast('Eliminación pendiente de sincronizar.', { type: 'warning' })
         }

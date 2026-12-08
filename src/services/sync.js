@@ -92,7 +92,7 @@ export async function sincronizarCola(deps = {}) {
   const errores = []
 
   for (const tipo of tipos) {
-    let pendientes = []
+    let pendientes
     try {
       pendientes = await listar(tipo)
     } catch (e) {
@@ -156,7 +156,7 @@ export async function sincronizarAhora() {
   corriendo = true
   try {
     return await sincronizarCola()
-  } catch (e) {
+  } catch {
     return null
   } finally {
     corriendo = false

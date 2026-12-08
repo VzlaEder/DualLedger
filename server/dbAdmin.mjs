@@ -56,7 +56,7 @@ export function readEnvUrl() {
 
 export function writeEnvUrl(url) {
   const line = `DATABASE_URL=${url}`
-  let content = ''
+  let content
   try {
     content = readFileSync(ENV_PATH, 'utf8')
   } catch {
@@ -314,6 +314,10 @@ export async function upsertRows(pool, info, rows) {
 
   if (!entries.length) throw new Error('No hay filas con columnas reconocidas')
 
+  // Tamaño de lote del INSERT múltiple (mismo criterio que
+  // exportData.mjs: 200 filas por consulta, muy por debajo del
+  // límite de 65535 parámetros de PostgreSQL).
+  const BATCH = 200
   const conflict = info.pk.length ? ` ON CONFLICT (${info.pk.join(', ')}) DO UPDATE SET ` : ''
   let total = 0
   for (let i = 0; i < entries.length; i += BATCH) {

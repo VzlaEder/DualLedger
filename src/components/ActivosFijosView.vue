@@ -447,7 +447,7 @@ export default {
           try {
             const res = await getJson('/activos-fijos')
             this.activos = (res && res.activos) || []
-          } catch (e) {
+          } catch {
             this.activos = []
           }
           if (this.activos.length) await saveActivosFijos(this.activos).catch(() => {})
@@ -522,7 +522,7 @@ export default {
       try {
         const res = await postJson('/activos-fijos/sync', { activos: lista })
         showToast(`Sincronizado (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`)
-      } catch (e) {
+      } catch {
         await agregarPendiente('activosFijos', { activos: lista }, { motivo: 'sync_activos_fijos' })
         showToast('Guardado localmente; sincronización pendiente.', { type: 'warning' })
       }
@@ -542,7 +542,7 @@ export default {
         showToast(`Activo eliminado: ${a.codigo}`)
         try {
           await postJson('/activos-fijos/delete', { uid: [a.uid] })
-        } catch (e) {
+        } catch {
           await agregarPendiente('activosFijos_delete', { uid: [a.uid] }, { motivo: 'delete_activo_fijo' })
           showToast('Eliminación pendiente de sincronizar.', { type: 'warning' })
         }

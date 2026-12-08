@@ -26,7 +26,7 @@ export function parseReportData(lines, fullText) {
     if (fallback.length > 0) records.push(...fallback)
   }
 
-  const afectadaFull = fullText && fullText.match(/(?:H\s*F\s*A\.?\s*C|FACTURA\s*AFECTADA|DOC(?:UMENTO)?\s*AFECTADO)\s*[:.]?\s*([0-9][0-9A-Za-z\-]*)/i)
+  const afectadaFull = fullText && fullText.match(/(?:H\s*F\s*A\.?\s*C|FACTURA\s*AFECTADA|DOC(?:UMENTO)?\s*AFECTADO)\s*[:.]?\s*([0-9][0-9A-Za-z-]*)/i)
 
   for (const record of records) {
     const esNota = record.tipoDocumento === 'nota_credito' || record.tipoDocumento === 'nota_debito'
@@ -75,7 +75,7 @@ function isRecordStart(line) {
   if (/RIF\/CI\s*[:.]?\s*\d+/i.test(line)) return true
   if (/NOTA DE (CRED|DÉB|DEB|CRIT|CR)/i.test(line)) return true
   if (/FACTURA\b/i.test(line)) return true
-  if (/\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/.test(line) && !/FECHA/i.test(line)) return true
+  if (/\d{2}[/-]\d{2}[/-]\d{2,4}/.test(line) && !/FECHA/i.test(line)) return true
   return false
 }
 
@@ -118,7 +118,7 @@ function parseBlock(blockLines) {
     }
   }
 
-  const dateMatch = text.match(/\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/)
+  const dateMatch = text.match(/\d{2}[/-]\d{2}[/-]\d{2,4}/)
   if (dateMatch) {
     record.fecha = normalizeDate(dateMatch[0])
   }
@@ -127,7 +127,7 @@ function parseBlock(blockLines) {
   if (companyMatch) {
     record.nombreRazon = cleanName(companyMatch[0])
   } else {
-    const razonMatch = text.match(/RAZON\s*SOCIAL\s*[:.]?\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ\s.,\-]*(?:\s|$))/i)
+    const razonMatch = text.match(/RAZON\s*SOCIAL\s*[:.]?\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ\s.,-]*(?:\s|$))/i)
     if (razonMatch) {
       record.nombreRazon = cleanName(razonMatch[1])
     }
@@ -153,7 +153,7 @@ function parseBlock(blockLines) {
     record.nroControl = normalizeControlNumber(controlNum)
   }
 
-  const afectadaMatch = text.match(/(?:H\s*F\s*A\.?\s*C|FACTURA\s*AFECTADA|DOC(?:UMENTO)?\s*AFECTADO)\s*[:.]?\s*([0-9][0-9A-Za-z\-]*)/i)
+  const afectadaMatch = text.match(/(?:H\s*F\s*A\.?\s*C|FACTURA\s*AFECTADA|DOC(?:UMENTO)?\s*AFECTADO)\s*[:.]?\s*([0-9][0-9A-Za-z-]*)/i)
   if (afectadaMatch) {
     record.nroFacturaAfectada = normalizeDocNumber(afectadaMatch[1])
   }
@@ -184,7 +184,7 @@ function extractDocNumber(blockLines, labelRe) {
     const m = line.match(labelRe)
     if (!m) continue
     const after = line.slice(m.index + m[0].length)
-    const vm = after.match(/[\s:.:\u2013\u2014\-]*([0-9A-Za-z\-]+)/)
+    const vm = after.match(/[\s:.:\u2013\u2014-]*([0-9A-Za-z-]+)/)
     if (vm && /\d/.test(vm[1])) return vm[1]
   }
   return null
@@ -278,7 +278,7 @@ export function createEmptyRecord() {
 }
 
 function normalizeDate(input) {
-  const m = String(input).match(/(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})/)
+  const m = String(input).match(/(\d{2})[/-](\d{2})[/-](\d{2,4})/)
   if (!m) return input
   let [, dd, mm, yyyy] = m
 
@@ -340,7 +340,7 @@ const MAQUINA_FISCAL_RE = /M[AÁ]QUINA\s*FISCAL|#?\s*CONTROL\s*\/\s*SERIAL\s*IF/
 const CONTROL_PREFIX_RE = /(?:NRO\.?\s*)?(?:COO|COD|CONTROL)\s*[:.]\s*([0-9][0-9\-. ]*[0-9]|[0-9])/i
 const SERIAL_MAQUINA_RE = /^(ZZ[A-Z]|Z\d[A-Z])[A-Z0-9]*/i
 const SERIAL_MAQUINA_ANY_RE = /(?:ZZ[A-Z]|Z\d[A-Z])[A-Z0-9]{3,}/i
-const SERIAL_MAQUINA_LABEL_RE = /(?:SERIAL|SERIE|NRO?\s*M[AÁ]QUINA|M[AÁ]QUINA\s*FISCAL|#?\s*CONTROL\s*\/\s*SERIAL\s*IF)\s*[:.?#]?\s*([A-Z0-9\-]{4,})/i
+const SERIAL_MAQUINA_LABEL_RE = /(?:SERIAL|SERIE|NRO?\s*M[AÁ]QUINA|M[AÁ]QUINA\s*FISCAL|#?\s*CONTROL\s*\/\s*SERIAL\s*IF)\s*[:.?#]?\s*([A-Z0-9-]{4,})/i
 
 function looksLikeSerialMaquina(value) {
   if (!value) return false
@@ -388,7 +388,7 @@ export function sanitizeControlNumber(record, text, serialCandidate) {
 function tryParseFallback(fullText) {
   const records = []
   const allRifs = [...new Set(fullText.match(/[JVjvEeGgPp]-?\d[\d.-]{6,12}/gi) || [])]
-  const allDates = [...new Set(fullText.match(/\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/g) || [])]
+  const allDates = [...new Set(fullText.match(/\d{2}[/-]\d{2}[/-]\d{2,4}/g) || [])]
   const allAmounts = extractAmounts(fullText)
 
   if (allRifs.length === 0 && allDates.length === 0) return records

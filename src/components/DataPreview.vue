@@ -446,7 +446,7 @@ export default {
     async cargarMaestroProveedores() {
       try {
         this.proveedores = await cargarProveedores({ force: true })
-      } catch (e) {
+      } catch {
         this.proveedores = []
       }
     },
@@ -516,7 +516,7 @@ export default {
           estado[d.uid] = d.sincronizado === 1 ? 'guardado' : 'pendiente'
         }
         this.syncEstado = estado
-      } catch (e) {
+      } catch {
         this.syncEstado = {}
       }
     },
@@ -616,7 +616,7 @@ export default {
           porcentajeContribucion,
           condicion
         })
-      } catch (e) {
+      } catch {
         // Silencioso
       } finally {
         this.autoLookupPending.delete(rif)

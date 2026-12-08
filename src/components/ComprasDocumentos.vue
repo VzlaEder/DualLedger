@@ -126,7 +126,7 @@ export default {
       }
       try {
         this.resumen = await obtenerResumen(this.filtros)
-      } catch (e) {
+      } catch {
         this.resumen = null
       }
     },
