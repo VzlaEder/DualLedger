@@ -84,40 +84,43 @@
 
 - Node.js 18 o superior / Node.js 18 or higher
 - npm o yarn
-- PostgreSQL 14+ **o** Docker (solo para la caché compartida del SENIAT; opcional si no la usas)
+- El **backend** en su propio repositorio (`DualLedger-API`), con PostgreSQL 14+ o Docker
+  — solo necesario si vas a usar la verificación de RIF / guardado remoto
+
+> Este repositorio es **solo el frontend** (Vue 3 + Vite + PWA). El backend vive aparte:
+> ver [DualLedger-API](../DualLedger-API).
 
 ### Pasos | Steps
 
 ```bash
-# 1. Clonar el repositorio / Clone the repository
-git clone [URL_DEL_REPOSITORIO]
+# 1. Clonar el frontend / Clone the frontend
+git clone [URL_DEL_REPOSITORIO_FRONTEND]
+cd DualLedger-Frontend
 
-# 2. Navegar al directorio / Navigate to directory
-cd DualLedger
-
-# 3. Instalar dependencias / Install dependencies (app + servidor)
+# 2. Instalar dependencias / Install dependencies
 npm install
-cd server && npm install && cd ..
 
-# 4. Configurar variables de entorno / Set environment variables
+# 3. Configurar (opcional) / Configure (optional)
 cp .env.example .env
-#    Edita DATABASE_URL para que apunte a tu PostgreSQL local (ver sección SENIAT)
+#    VITE_API_PROXY_TARGET=http://127.0.0.1:8787  (ya viene por defecto)
 
-# 5. Levantar PostgreSQL / Start PostgreSQL (opción A: Docker)
-docker compose up -d
-#    ...o usa un PostgreSQL ya instalado en tu máquina (ver sección SENIAT)
+# 4. Arrancar la API en otra terminal (repo DualLedger-API)
+cd ../DualLedger-API
+npm install
+npm run dev                      # API en http://127.0.0.1:8787
 
-# 6. Iniciar servidor de desarrollo / Start development server
+# 5. Volver al frontend y arrancar / Back to the frontend and start
+cd ../DualLedger-Frontend
 npm run dev
 ```
 
-La aplicación estará disponible en `http://localhost:3000`.
+La aplicación estará disponible en `http://localhost:3000` y hará proxy de `/api`
+hacia la API en `:8787`.
 
 > [!TIP]
-> La base de datos (tabla `rif_cache`) se **crea y actualiza automáticamente** al arrancar
-> (`server/init-db.mjs` se ejecuta vía el hook `predev`): no hace falta aplicar `schema.sql` a mano.
-> Un solo comando cubre todo: **`npm run dev`** para desarrollo y **`npm start`** para producción
-> (build + API + PostgreSQL en `:8787`).
+> **Frontend y backend arrancan por separado**, cada uno en su terminal. Sin la API,
+> la app funciona igual: el OCR, el Libro de Compras y todo el guardado local (IndexedDB)
+> no la necesitan. Solo la verificación de SENIAT y el guardado remoto esperan `/api`.
 
 ---
 
@@ -139,50 +142,31 @@ La aplicación estará disponible en `http://localhost:3000`.
 ### Verificación de RIF en el SENIAT (opcional)
 
 Para rellenar automáticamente el nombre real (razón social), el % de contribución y la condición de
-cada RIF, la app consulta el portal público del SENIAT a través de un **backend 100% local**
-(Express + PostgreSQL) embebido en la ruta `/api`. Ideal para quedarte en tu propia infraestructura
-y moverlo después a tu propio dominio.
+cada RIF, la app consulta el portal público del SENIAT a través del **backend** (`DualLedger-API`),
+que expone la ruta `/api`.
 
-#### Backend local: proxy Express + PostgreSQL
+#### Cómo se conecta
 
-El servidor Express (`server/index.js`) se integra en el servidor de desarrollo de Vite mediante el
-plugin `seniatProxy`, por lo que el cliente llama a `/api` sin necesidad de configurar una URL. En
-producción puedes desplegar el mismo Express en tu propio dominio y el cliente seguirá usando `/api`.
+En desarrollo, Vite hace proxy de `/api` hacia `http://127.0.0.1:8787` (configurable con
+`VITE_API_PROXY_TARGET`), así que **no hace falta configurar ninguna URL**: solo tener la API
+corriendo.
 
-1. Instala las dependencias del servidor:
+En producción hay dos opciones:
 
-   ```bash
-   cd server
-   npm install
-   ```
+1. **Mismo dominio** (recomendado): servir el build (`dist/`) y la API desde el mismo origen,
+   con un proxy inverso. El cliente sigue usando `/api` sin cambios.
+2. **Dominio separado**: compilar con `VITE_API_URL=https://api.midominio.com`.
 
-2. Levanta PostgreSQL local (opción A: Docker, recomendada):
+#### Levantar la API
 
-   ```bash
-   docker compose up -d
-   ```
+```bash
+cd ../DualLedger-API
+npm install
+npm run dev          # API en http://127.0.0.1:8787
+```
 
-   O con un PostgreSQL instalado en tu máquina:
-
-   ```bash
-   createdb dualledger
-   psql -d dualledger -f server/schema.sql
-   ```
-
-   > El schema se aplica automáticamente la primera vez que el contenedor de Docker crea el
-   > volumen; el comando `psql` es la alternativa para instalaciones manuales.
-
-3. Crea el archivo `.env` en la raíz (usa `.env.example` como guía):
-
-   ```env
-   DATABASE_URL=postgres://dualledger:dualledger@localhost:5432/dualledger
-   VITE_SENIAT_WORKER_URL=        # Vacío: se usa el proxy local /api
-   PORT=8787                      # Opcional (por defecto 8787)
-   ADMIN_TOKEN=                   # Opcional: token de /api/admin/* (ver abajo)
-   CORS_ORIGIN=                   # Opcional: orígenes CORS externos (ver abajo)
-   ```
-
-4. Inicia la app con `npm run dev`. El cliente usará el proxy local automáticamente.
+La base de datos se inicializa sola (hook `predev` → `server/init-db.mjs`), aplicando las
+migraciones pendientes. Documentación completa y Swagger: `http://127.0.0.1:8787/api/docs/`.
 
 #### Seguridad
 
@@ -210,23 +194,20 @@ producción puedes desplegar el mismo Express en tu propio dominio y el cliente 
 > El RIF se normaliza sin guiones (por ejemplo, `J-508125843` → `J508125843`). Los RIF que **no
 > existen** no se cachean.
 
-#### Modo producción: tu propio dominio
+#### Modo producción
 
-Como todo corre en tu infraestructura, para producción basta con:
-
-1. Desplegar el servidor Express (`server/`) en tu servidor/VPS con tu PostgreSQL y la variable
-   `DATABASE_URL` apuntando a él.
+1. Desplegar el repo `DualLedger-API` en tu servidor/VPS con PostgreSQL y `DATABASE_URL`.
 2. Servir el build de la app (`dist/`) desde el propio dominio (mismo origen), por lo que el
    cliente usa `/api` sin configuración adicional.
-3. Opcional: si separas el backend en otro dominio, rellena `VITE_SENIAT_WORKER_URL` al compilar
+3. Opcional: si separas el backend en otro dominio, rellena `VITE_API_URL` al compilar
    (o guárdala desde la UI, panel ⚙ Herramientas, que además permite probar la conexión).
 
 En la UI (botón ⚙ Herramientas) puedes verificar el estado del servicio: proxy activo y PostgreSQL
 conectado o deshabilitado, así como guardar o limpiar una URL alternativa.
 
 > [!NOTE]
-> El **Cloudflare Worker** (`worker/`) queda disponible como alternativa opcional de backend SENIAT
-> (consulta `MIGRACION.md`), pero ya **no** forma parte del flujo principal de la app.
+> El **Cloudflare Worker** SENIAT vive también en `DualLedger-API/worker/` como alternativa
+> opcional (consulta `MIGRACION.md` de ese repo), pero ya **no** forma parte del flujo principal.
 
 ### Flujo de Trabajo
 
@@ -428,17 +409,18 @@ Si no configurás una API Key:
 | **SheetJS (xlsx)** | 0.20.3 (CDN oficial) | Generación y lectura de archivos Excel; la versión de npm (0.18.5) tiene vulnerabilidades conocidas |
 | **idb** | ^8.0.0 | Envoltorio de IndexedDB para el historial |
 | **Workbox** | ^7.0.0 | Service worker para PWA |
-| **Express** | ^4.21.0 | Proxy local SENIAT (`server/`) |
-| **node-postgres (pg)** | ^8.13.0 | Caché compartida de RIF en PostgreSQL (`rif_cache`) |
 | **IndexedDB** | Nativo | Persistencia local de datos |
+
+> Express, `pg` y la caché de RIF en PostgreSQL viven ahora en el repo
+> **`DualLedger-API`**, no en este.
 
 ### Dependencias de Desarrollo
 
 | Paquete | Versión | Propósito |
 |---------|---------|-----------|
 | `@vitejs/plugin-vue` | ^5.0.0 | Plugin Vite para Vue 3 |
-| `vite-plugin-pwa` | ^0.20.0 | Soporte PWA para Vite |
-| `workbox-window` | ^7.0.0 | Registro del service worker |
+| `vite-plugin-pwa` | ^0.21.2 | Soporte PWA para Vite |
+| `workbox-window` | ^7.4.1 | Registro del service worker |
 | `@resvg/resvg-js` | ^2.6.2 | Generación del logotipo (`scripts/`)|
 
 ---
@@ -446,25 +428,28 @@ Si no configurás una API Key:
 ## 🗂️ Estructura del Proyecto | Project Structure
 
 ```
-DualLedger/
+DualLedger-Frontend/
 ├── public/                     # Assets estáticos
 │   ├── favicon.ico
 │   ├── icon-192.png            # Icono PWA 192x192
 │   ├── icon-512.png            # Icono PWA 512x512
-│   └── index.html              # HTML entry point (versión anterior)
-│
-├── server/                     # Proxy local SENIAT (Express + PostgreSQL)
-│   ├── index.js                # Endpoints /lookup, /verify, /captcha
-│   ├── schema.sql              # Esquema de la tabla rif_cache (PostgreSQL)
-│   └── package.json
-│
-├── worker/                     # Cloudflare Worker SENIAT (alternativa opcional)
-│   └── src/index.js
-│
-├── docker-compose.yml          # PostgreSQL local (Docker)
+│   └── _headers                # Cabeceras Cloudflare
 │
 ├── scripts/
+│   ├── ensure-dist.mjs         # Build de producción si falta dist/
 │   └── generate-logo.mjs       # Generación del logotipo
+│
+├── tests/                      # Tests unitarios (node:test)
+│   ├── activosFijos.test.mjs
+│   ├── articulos.test.mjs
+│   ├── comprasDiarias.test.mjs
+│   ├── cxp.test.mjs
+│   ├── documentosNoFiscales.test.mjs
+│   ├── importAccounts.test.mjs
+│   ├── maestros.test.mjs
+│   ├── proveedores.test.mjs
+│   ├── relacionGastos.test.mjs
+│   └── rif.test.mjs
 │
 ├── src/
 │   ├── main.js                 # Bootstrap de Vue
@@ -501,11 +486,14 @@ DualLedger/
 ├── index.html                  # Entry point HTML (Vite)
 ├── package.json                # Configuración npm
 ├── vite.config.js              # Configuración Vite + PWA
+├── wrangler.toml               # Despliegue de la SPA en Cloudflare
 ├── CHANGELOG.md                # Historial de cambios
-├── MIGRACION.md                # Guía de migración del Worker SENIAT
 ├── README.md                   # Este archivo
 └── .env.example                # Variables de entorno de ejemplo
 ```
+
+> El backend (`server/`, `worker/`, `docker-compose.yml`) vive en el repositorio
+> **`DualLedger-API`**.
 
 ---
 
@@ -513,24 +501,17 @@ DualLedger/
 
 | Comando | Descripción |
 |---------|-------------|
-| `npm run dev` | **Todo automático**: inicializa la BD (si falta el esquema) y arranca el servidor de desarrollo en `localhost:3000` (proxy SENIAT embebido en `/api`) |
-| `npm start` | **Todo automático**: inicializa la BD + genera el build si falta `dist/` + sirve producción en `127.0.0.1:8787` (estático + `/api` + PostgreSQL, mismo origen) |
+| `npm run dev` | Servidor de desarrollo en `localhost:3000`, con proxy de `/api` hacia la API en `:8787` |
 | `npm run build` | Genera build de producción en `dist/` |
-| `npm run preview` | Vista previa del build de producción |
-| `npm test` | Ejecuta los tests unitarios con `node:test` (92 pruebas, 91 activas; el plan de cuentas se omite si falta el `.xls`) |
+| `npm run preview` | Vista previa del build de producción (`localhost:4173`) |
+| `npm start` | Alias de `npm run preview` |
+| `npm test` | Tests unitarios con `node:test` (80 pruebas: 79 activas, 1 se omite si falta el `.xls` del plan de cuentas) |
+| `npm run logo` | Regenera los iconos PWA desde el SVG fuente |
 
 > [!TIP]
-> Para **pruebas rápidas** solo necesitas `npm run dev`. La base de datos se inicializa sola
-> (`server/init-db.mjs` se ejecuta vía el hook `predev`), siguiendo el esquema de
-> `server/schema.sql`. Requisito único: tener corriendo un PostgreSQL con el rol y la BD
-> indicados en `DATABASE_URL` (ver sección anterior).
-
-### Scripts del servidor (`server/`)
-
-| Comando | Descripción |
-|---------|-------------|
-| `npm start` | Inicia el proxy SENIAT de forma independiente |
-| `npm run dev` | Proxy SENIAT con recarga automática (`node --watch`) |
+> El frontend **no necesita PostgreSQL** para arrancar: `npm run dev` basta. La API
+> (`DualLedger-API`, `npm run dev` allí) solo hace falta para verificación SENIAT y
+> guardado remoto.
 
 ---
 

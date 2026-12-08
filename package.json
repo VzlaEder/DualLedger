@@ -4,20 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/ensure-server-deps.mjs",
-    "predev": "node server/init-db.mjs",
-    "dev": "node scripts/dev.mjs",
-    "dev:api": "node --watch server/index.js",
-    "dev:web": "vite",
+    "dev": "vite",
     "build": "vite build",
-    "prestart": "node server/init-db.mjs",
-    "start": "node server/index.js",
-    "start:api": "node server/index.js",
-    "start:web": "vite preview",
     "preview": "vite preview",
+    "start": "vite preview",
     "test": "node --test \"tests/*.test.mjs\"",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "logo": "node scripts/generate-logo.mjs"
   },
   "dependencies": {
     "idb": "^8.0.0",
