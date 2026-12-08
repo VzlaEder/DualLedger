@@ -450,7 +450,11 @@ export default {
           } catch {
             this.activos = []
           }
-          if (this.activos.length) await saveActivosFijos(this.activos).catch(() => {})
+          if (this.activos.length) {
+            await saveActivosFijos(this.activos).catch(() => {
+              showToast('No se pudo guardar la copia local de activos fijos.', { type: 'warning' })
+            })
+          }
         }
       } finally {
         this.cargando = false
