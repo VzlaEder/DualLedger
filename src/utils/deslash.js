@@ -220,30 +220,6 @@ function isOuterBoundary(ink, width, height, x, y, c, info) {
   return false
 }
 
-function orientationDegrees(pts) {
-  let sx = 0, sy = 0
-  for (const [px, py] of pts) { sx += px; sy += py }
-  const n = pts.length
-  const mx = sx / n
-  const my = sy / n
-  let xx = 0, yy = 0, xy = 0
-  for (const [px, py] of pts) {
-    const dx = px - mx
-    const dy = py - my
-    xx += dx * dx
-    yy += dy * dy
-    xy += dx * dy
-  }
-  const theta = 0.5 * Math.atan2(2 * xy, xx - yy)
-  return (theta * 180) / Math.PI
-}
-
-function absAngleDeg(a) {
-  let v = Math.abs(a)
-  if (v > 90) v = 180 - v
-  return v
-}
-
 export function countHolesForTest(ink, width, height) {
   const comps = labelComponents(ink, width, height)
   const counts = []

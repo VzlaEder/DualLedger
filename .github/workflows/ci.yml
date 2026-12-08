@@ -1,0 +1,45 @@
+# ============================================================
+# DualLedger - CI: lint + tests + build en cada push/PR
+# ============================================================
+# Corre automáticamente al subir a develop (o en pull request).
+# Si algo falla, el check queda en rojo en el commit.
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+# Si llegan varios pushes seguidos, solo corre el más reciente.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Lint, tests y build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: ESLint (calidad de código)
+        run: npm run lint
+
+      - name: Tests (node --test)
+        run: npm test
+
+      - name: Build (Vite)
+        run: npm run build

@@ -39,10 +39,10 @@ async function cfRequest(token, path, options = {}) {
       ...(options.headers || {})
     }
   })
-  let payload = null
+  let payload
   try {
     payload = await res.json()
-  } catch (e) {
+  } catch {
     payload = null
   }
   if (!res.ok) {
@@ -114,10 +114,10 @@ async function deployWorkerScript(token, accountId, kvId, script) {
     body: form
   })
 
-  let payload = null
+  let payload
   try {
     payload = await res.json()
-  } catch (e) {
+  } catch {
     payload = null
   }
   if (!res.ok) {
@@ -131,7 +131,7 @@ async function resolveSubdomain(token, accountId) {
   try {
     const data = await cfRequest(token, `/accounts/${accountId}/workers/subdomain`)
     return (data.result && data.result.subdomain) || null
-  } catch (e) {
+  } catch {
     return null
   }
 }
@@ -203,7 +203,7 @@ export default {
       let body
       try {
         body = await request.json()
-      } catch (e) {
+      } catch {
         return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
       const rif = String(body.rif || '').replace(/\s+/g, '').replace(/-/g, '').toUpperCase()
@@ -214,7 +214,7 @@ export default {
       if (!cached) return responder({ ok: false, hit: false })
       try {
         return responder({ ...JSON.parse(cached), ok: true, hit: true, fromCache: true })
-      } catch (e) {
+      } catch {
         return responder({ ok: false, hit: false })
       }
     }
@@ -223,7 +223,7 @@ export default {
       let body
       try {
         body = await request.json()
-      } catch (e) {
+      } catch {
         return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
 
@@ -346,7 +346,7 @@ export default {
       let body
       try {
         body = await request.json()
-      } catch (e) {
+      } catch {
         return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
       const token = String(body.token || '').trim()

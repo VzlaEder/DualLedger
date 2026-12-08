@@ -63,7 +63,7 @@ export async function cargarProveedores({ force = false } = {}) {
   try {
     const res = await getJson('/proveedores')
     proveedoresCache = res.proveedores || []
-  } catch (e) {
+  } catch {
     proveedoresCache = await getProveedores().catch(() => [])
   }
   return proveedoresCache

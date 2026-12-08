@@ -105,7 +105,7 @@ export async function runMigrations(db, { log = console.log } = {}) {
           log(`[migrate] aplicada ${version}`)
         } catch (e) {
           await client.query('ROLLBACK')
-          throw new Error(`Falló la migración ${version}: ${e.message}`)
+          throw new Error(`Falló la migración ${version}: ${e.message}`, { cause: e })
         }
       }
     } finally {

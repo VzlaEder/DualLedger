@@ -5,7 +5,7 @@ let audioCtx = null
 export function isSoundEnabled() {
   try {
     return localStorage.getItem(PREF_KEY) !== 'off'
-  } catch (e) {
+  } catch {
     return true
   }
 }
@@ -13,7 +13,7 @@ export function isSoundEnabled() {
 export function setSoundEnabled(enabled) {
   try {
     localStorage.setItem(PREF_KEY, enabled ? 'on' : 'off')
-  } catch (e) {
+  } catch {
     // ignore
   }
 }
@@ -24,7 +24,7 @@ export function unlockAudio() {
     if (!Ctx) return
     if (!audioCtx) audioCtx = new Ctx()
     if (audioCtx.state === 'suspended') audioCtx.resume()
-  } catch (e) {
+  } catch {
     // ignore
   }
 }
@@ -51,7 +51,7 @@ export function playCompletionSound() {
     const now = audioCtx.currentTime
     playTone(audioCtx, 659.25, now, 0.18, 0.09)
     playTone(audioCtx, 880, now + 0.12, 0.22, 0.08)
-  } catch (e) {
+  } catch {
     // ignore
   }
 }
@@ -64,7 +64,7 @@ export function playErrorSound() {
     const now = audioCtx.currentTime
     playTone(audioCtx, 349.23, now, 0.2, 0.09)
     playTone(audioCtx, 261.63, now + 0.14, 0.26, 0.08)
-  } catch (e) {
+  } catch {
     // ignore
   }
 }

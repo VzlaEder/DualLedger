@@ -81,9 +81,9 @@ function shutdown(code = 0) {
     if (process.platform === 'win32') {
       try {
         spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
-      } catch (e) { /* noop */ }
+      } catch { /* noop */ }
     } else {
-      try { child.kill() } catch (e) { /* noop */ }
+      try { child.kill() } catch { /* noop */ }
     }
   }
   process.exit(code)

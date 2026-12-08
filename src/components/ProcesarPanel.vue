@@ -339,7 +339,7 @@ export default {
       this.records.forEach((r, i) => { r.nro = i + 1 })
     },
 
-    handleExported(info) {
+    handleExported() {
       this.currentTab = 'history'
       setTimeout(() => {
         if (this.$refs.historyRef) {

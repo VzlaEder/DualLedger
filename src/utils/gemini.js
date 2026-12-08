@@ -78,7 +78,6 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
   }
 
   let response
-  let lastError = null
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     if (attempt > 0) {
       await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt))
@@ -92,7 +91,6 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
     })
 
     if (response.status === 503) {
-      lastError = 'El modelo de Gemini está saturado temporalmente. Reintentando...'
       continue
     }
     break
@@ -109,7 +107,7 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
     try {
       const info = JSON.parse(errorBody)
       if (info && info.error && info.error.message) serverMsg = ` (${info.error.message})`
-    } catch (e) { /* noop */ }
+    } catch { /* noop */ }
     if (response.status === 400) {
       throw new Error('Gemini rechazó la solicitud (posible imagen muy grande o formato inválido)' + serverMsg)
     }
@@ -217,7 +215,7 @@ export async function transcribeCaptchaWithGemini(base64Image, { signal } = {}) 
       try {
         const info = JSON.parse(errorBody)
         if (info && info.error && info.error.message) serverMsg = ` (${info.error.message})`
-      } catch (e) { /* noop */ }
+      } catch { /* noop */ }
       throw new Error(`Error de Gemini al transcribir el captcha (${res.status})${serverMsg}`)
     }
 
@@ -247,7 +245,7 @@ function parseGeminiResponse(text) {
     if (match) {
       json = JSON.parse(match[0])
     } else {
-      throw new Error('No se pudo parsear la respuesta de Gemini como JSON')
+      throw new Error('No se pudo parsear la respuesta de Gemini como JSON', { cause: e })
     }
   }
 
@@ -320,7 +318,7 @@ function cleanControlNumber(value) {
 function parseNumber(value) {
   if (value === null || value === undefined || value === '') return 0
   if (typeof value === 'number') return value
-  return parseAmount(String(value).replace(/[^\d.,\-]/g, ''))
+  return parseAmount(String(value).replace(/[^\d.,-]/g, ''))
 }
 
 function formatAsText(record) {

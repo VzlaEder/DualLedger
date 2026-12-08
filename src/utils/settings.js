@@ -16,7 +16,7 @@ export function getApiUrl() {
       return legacy
     }
     return ''
-  } catch (e) {
+  } catch {
     return ''
   }
 }
@@ -29,13 +29,13 @@ export function setApiUrl(url) {
     } else {
       localStorage.removeItem(API_URL_KEY)
     }
-  } catch (e) { /* noop */ }
+  } catch { /* noop */ }
 }
 
 export function clearApiUrl() {
   try {
     localStorage.removeItem(API_URL_KEY)
-  } catch (e) { /* noop */ }
+  } catch { /* noop */ }
 }
 
 // Alias heredados: el override antes se llamaba "URL del worker SENIAT".
