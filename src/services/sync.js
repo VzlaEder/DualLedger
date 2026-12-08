@@ -48,30 +48,47 @@ export const TIPOS_SYNC = [
 // agrupa en un solo request y por eso no está aquí).
 export function crearEnvios({ post = postJson, del = deleteJson } = {}) {
   return {
-    accounts: (payload) => post('/accounts/sync', payload),
-    conceptos_islr: (payload) => post('/conceptos_islr/sync', payload),
-    parametros: (payload) => post('/parametros/sync', payload),
-    proveedores: (payload) => post('/proveedores/sync', payload),
-    proveedores_delete: (payload) => post('/proveedores/delete', payload),
-    articulos: (payload) => post('/articulos/sync', payload),
-    articulos_delete: (payload) => post('/articulos/delete', payload),
-    activosFijos: (payload) => post('/activos-fijos/sync', payload),
-    activosFijos_delete: (payload) => post('/activos-fijos/delete', payload),
-    documentos_no_fiscales: (payload) => post('/documentos-no-fiscales/sync', payload),
-    documentos_no_fiscales_delete: (payload) => post('/documentos-no-fiscales/delete', payload),
-    compras_documento_delete: (payload) =>
-      del('/compras/documentos/' + encodeURIComponent((payload && payload.uid) || ''))
+    accounts: (payload, p, opts) => post('/accounts/sync', payload, opts),
+    conceptos_islr: (payload, p, opts) => post('/conceptos_islr/sync', payload, opts),
+    parametros: (payload, p, opts) => post('/parametros/sync', payload, opts),
+    proveedores: (payload, p, opts) => post('/proveedores/sync', payload, opts),
+    proveedores_delete: (payload, p, opts) => post('/proveedores/delete', payload, opts),
+    articulos: (payload, p, opts) => post('/articulos/sync', payload, opts),
+    articulos_delete: (payload, p, opts) => post('/articulos/delete', payload, opts),
+    activosFijos: (payload, p, opts) => post('/activos-fijos/sync', payload, opts),
+    activosFijos_delete: (payload, p, opts) => post('/activos-fijos/delete', payload, opts),
+    documentos_no_fiscales: (payload, p, opts) => post('/documentos-no-fiscales/sync', payload, opts),
+    documentos_no_fiscales_delete: (payload, p, opts) => post('/documentos-no-fiscales/delete', payload, opts),
+    compras_documento_delete: (payload, p, opts) =>
+      del('/compras/documentos/' + encodeURIComponent((payload && payload.uid) || ''), opts)
   }
 }
 
 // Los documentos de Compras se reenvían agrupados: un solo POST
 // con todos los pendientes en lugar de uno por documento.
-async function enviarComprasPorDefecto(documentos) {
-  return postJson('/compras/documentos/sync', { documentos })
+async function enviarComprasPorDefecto(documentos, opts = {}) {
+  return postJson('/compras/documentos/sync', { documentos }, opts)
 }
 
 function mensajeDe(e) {
   return (e && e.message) || String(e)
+}
+
+// Un fetch sin respuesta deja `corriendo` fijo en true y mata la
+// cola para siempre (ni el evento online ni el intervalo vuelven
+// a intentar). Cada envío lleva su propio AbortController y tope.
+function conTimeout(ejecutar, ms, etiqueta) {
+  return new Promise((resolve, reject) => {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => {
+      ctrl.abort()
+      reject(new Error(`Tiempo de espera al sincronizar ${etiqueta}`))
+    }, ms)
+    Promise.resolve()
+      .then(() => ejecutar({ signal: ctrl.signal }))
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer))
+  })
 }
 
 // Recorre la cola entera y reintenta cada operación pendiente.
@@ -87,6 +104,7 @@ export async function sincronizarCola(deps = {}) {
   const enviarCompras = deps.enviarCompras || enviarComprasPorDefecto
   const registrar = deps.registrar || marcarSincronizado
   const tipos = deps.tipos || TIPOS_SYNC
+  const timeoutMs = deps.timeoutMs || 30000
 
   let sincronizados = 0
   const errores = []
@@ -110,7 +128,9 @@ export async function sincronizarCola(deps = {}) {
           if (p && p.payload && p.payload.uid) porUid.set(p.payload.uid, p)
         }
         const docs = [...porUid.values()].map((p) => p.payload)
-        const res = await enviarCompras(docs)
+        const res = await conTimeout(
+          (opts) => enviarCompras(docs, opts), timeoutMs, tipo
+        )
         const guardados = (res && res.documentos) || []
         const uids = new Set(guardados.map((d) => d && d.uid))
         for (const d of guardados) {
@@ -135,7 +155,9 @@ export async function sincronizarCola(deps = {}) {
     if (!enviar) continue
     for (const p of pendientes) {
       try {
-        await enviar(p.payload, p)
+        await conTimeout(
+          (opts) => enviar(p.payload, p, opts), timeoutMs, tipo
+        )
         await borrar(p.id)
         sincronizados += 1
       } catch (e) {

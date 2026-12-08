@@ -250,3 +250,37 @@ test('un error al leer un tipo no detiene el resto de la cola', async () => {
   assert.equal(res.errores[0].tipo, 'accounts')
   assert.equal(res.sincronizados, 1, 'los articulos se procesaron igual')
 })
+
+test('un envío colgado se aborta, se reporta y no bloquea los demás tipos', async () => {
+  const cola = crearCola({
+    accounts: [{ cuentas: [1] }],
+    articulos: [{ articulos: [2] }]
+  })
+  const llamadas = []
+  const res = await sincronizarCola({
+    listar: cola.listar,
+    borrar: cola.borrar,
+    enviar: {
+      ...enviosRegistrando(llamadas),
+      accounts: () => new Promise(() => {})
+    },
+    tipos: ['accounts', 'articulos'],
+    timeoutMs: 20
+  })
+  assert.equal(res.sincronizados, 1, 'los demás tipos siguen')
+  assert.ok(res.errores.some((e) => e.tipo === 'accounts' && /Tiempo de espera/.test(e.error)))
+  assert.ok(llamadas.some((l) => l.tipo === 'articulos'), 'articulos se envió')
+})
+
+test('crearEnvios reenvía las opciones (signal) al transporte', async () => {
+  let visto = null
+  const envios = crearEnvios({
+    post: async (path, body, opts) => {
+      visto = { path, body, opts }
+      return { ok: true }
+    }
+  })
+  await envios.accounts({ cuentas: [1] }, null, { signal: 'S' })
+  assert.equal(visto.path, '/accounts/sync')
+  assert.equal(visto.opts.signal, 'S')
+})

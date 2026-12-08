@@ -18,6 +18,17 @@ import { agregarPendiente, getProveedores } from '../stores/maestrosDb.js'
 
 export const TIPO_SYNC_COMPRAS = 'compras_documento'
 
+// La API responde `documentos` (confirmados) y `errores` (rechazados
+// con uid). Todo local que no aparezca entre los confirmados debe
+// volver a la cola: si no, se queda guardado solo en este equipo
+// y nadie lo reintenta.
+export function documentosNoConfirmados(res, locales) {
+  const confirmados = new Set(
+    ((res && res.documentos) || []).map((d) => d && d.uid).filter(Boolean)
+  )
+  return locales.filter((d) => d && d.uid && !confirmados.has(d.uid))
+}
+
 export function normalizarRif(rif) {
   return String(rif || '').replace(/[\s-]/g, '').toUpperCase()
 }
@@ -177,6 +188,13 @@ export async function guardarDocumentos(records) {
     const res = await postJson('/compras/documentos/sync', { documentos: locales })
     for (const d of res.documentos || []) {
       await marcarSincronizado(d.uid, d)
+    }
+    for (const d of documentosNoConfirmados(res, locales)) {
+      try {
+        await agregarPendiente(TIPO_SYNC_COMPRAS, d, { uid: d.uid })
+      } catch (e) {
+        console.warn('[compras] no se pudo encolar un documento rechazado:', e)
+      }
     }
     return { guardados: res.guardados || 0, errores: res.errores || [], offline: false }
   } catch (e) {
