@@ -292,7 +292,11 @@ export default {
       try {
         const res = await getJson('/documentos-no-fiscales')
         const lista = (res && res.documentos) || []
-        if (lista.length) await saveDocumentosNoFiscales(lista).catch(() => {})
+        if (lista.length) {
+          await saveDocumentosNoFiscales(lista).catch(() => {
+            showToast('No se pudo guardar la copia local de documentos no fiscales.', { type: 'warning' })
+          })
+        }
         return lista
       } catch {
         return []

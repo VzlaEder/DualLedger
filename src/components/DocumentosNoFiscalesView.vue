@@ -277,7 +277,11 @@ export default {
           } catch {
             this.documentos = []
           }
-          if (this.documentos.length) await saveDocumentosNoFiscales(this.documentos).catch(() => {})
+          if (this.documentos.length) {
+            await saveDocumentosNoFiscales(this.documentos).catch(() => {
+              showToast('No se pudo guardar la copia local de documentos no fiscales.', { type: 'warning' })
+            })
+          }
         }
       } finally {
         this.cargando = false

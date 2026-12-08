@@ -328,7 +328,11 @@ export default {
           } catch {
             this.proveedores = []
           }
-          if (this.proveedores.length) await saveProveedores(this.proveedores).catch(() => {})
+          if (this.proveedores.length) {
+            await saveProveedores(this.proveedores).catch(() => {
+              showToast('No se pudo guardar la copia local de proveedores.', { type: 'warning' })
+            })
+          }
         }
       } finally {
         this.cargando = false

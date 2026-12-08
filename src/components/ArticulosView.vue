@@ -391,7 +391,11 @@ export default {
           } catch {
             this.articulos = []
           }
-          if (this.articulos.length) await saveArticulos(this.articulos).catch(() => {})
+          if (this.articulos.length) {
+            await saveArticulos(this.articulos).catch(() => {
+              showToast('No se pudo guardar la copia local de artículos.', { type: 'warning' })
+            })
+          }
         }
       } finally {
         this.cargando = false

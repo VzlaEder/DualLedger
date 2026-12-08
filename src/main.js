@@ -49,5 +49,9 @@ if (import.meta.env.PROD) {
         }
       })
     })
-    .catch(() => {})
+    .catch((err) => {
+      // Sin toast: el usuario no acciona nada ante un fallo de SW;
+      // se deja rastro en consola para diagnosticar (antes era silente).
+      console.warn('[pwa] no se pudo registrar el service worker:', err)
+    })
 }
