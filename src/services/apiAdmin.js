@@ -2,8 +2,16 @@
 // DualLedger - Cliente de administración de la base de datos
 // ============================================================
 
-const API = '/api/admin'
+import { resolveApiBase } from '../utils/api.js'
+
 const TOKEN_KEY = 'dualledger:adminToken'
+
+// Base de /api/admin: en desarrollo '/api' (proxy de Vite) y en
+// producción la URL de VITE_API_URL (misma resolución que el resto
+// de rutas; con '/api/admin' fijo el panel fallaba en producción).
+function apiAdminBase() {
+  return resolveApiBase() + '/admin'
+}
 
 // Token de administración del backend (env ADMIN_TOKEN del repo
 // DualLedger-API). Prioridad: localStorage (override en runtime)
@@ -26,7 +34,7 @@ function adminHeaders(extra = {}) {
 }
 
 async function req(path, options = {}) {
-  const res = await fetch(API + path, {
+  const res = await fetch(apiAdminBase() + path, {
     headers: adminHeaders({ 'Content-Type': 'application/json' }),
     ...options
   })
@@ -80,11 +88,11 @@ export function deleteRows(name, keys) {
 }
 
 export function exportTableUrl(name, fmt) {
-  return `${API}/export/${name}?fmt=${fmt}`
+  return `${apiAdminBase()}/export/${name}?fmt=${fmt}`
 }
 
 export function exportAllUrl(fmt) {
-  return `${API}/export/all?fmt=${fmt}`
+  return `${apiAdminBase()}/export/all?fmt=${fmt}`
 }
 
 export async function downloadUrl(url, filename) {
