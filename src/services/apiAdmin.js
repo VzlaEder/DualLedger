@@ -3,10 +3,31 @@
 // ============================================================
 
 const API = '/api/admin'
+const TOKEN_KEY = 'dualledger:adminToken'
+
+// Token de administración del backend (env ADMIN_TOKEN del repo
+// DualLedger-API). Prioridad: localStorage (override en runtime)
+// > VITE_ADMIN_TOKEN (variable de build, en .env).
+function adminToken() {
+  try {
+    const local = localStorage.getItem(TOKEN_KEY)
+    if (local && local.trim()) return local.trim()
+  } catch { /* noop */ }
+  try {
+    const env = import.meta.env && import.meta.env.VITE_ADMIN_TOKEN
+    if (env && String(env).trim()) return String(env).trim()
+  } catch { /* noop */ }
+  return ''
+}
+
+function adminHeaders(extra = {}) {
+  const token = adminToken()
+  return token ? { ...extra, 'X-Admin-Token': token } : extra
+}
 
 async function req(path, options = {}) {
   const res = await fetch(API + path, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: adminHeaders({ 'Content-Type': 'application/json' }),
     ...options
   })
   const ct = res.headers.get('content-type') || ''
@@ -67,7 +88,7 @@ export function exportAllUrl(fmt) {
 }
 
 export async function downloadUrl(url, filename) {
-  const res = await fetch(url)
+  const res = await fetch(url, adminHeaders())
   if (!res.ok) {
     let msg = `HTTP ${res.status}`
     try {

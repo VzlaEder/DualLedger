@@ -24,7 +24,9 @@ export default [
       'coverage/**',
       '**/*.d.ts',
       // Scripts de depuración locales (no se commitean)
-      'debug_*.mjs'
+      'debug_*.mjs',
+      // Documentación local no trackeada (no forma parte del repo)
+      'docs/**'
     ]
   },
 
