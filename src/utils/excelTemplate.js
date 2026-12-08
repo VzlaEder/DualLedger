@@ -1,5 +1,9 @@
 import * as XLSX from 'xlsx'
 
+// Cabecera por defecto del Libro de Compras. La fuente de verdad
+// es PARAMETROS_DEFECTO.empresa (services/parametros.js); aquí
+// queda como respaldo para llamadas sin empresa. (P1 del análisis:
+// antes la empresa venía SIEMPRE hardcodeada como GRUPO HIERROCA.)
 const HEADER_CONFIG = {
   companyName: 'GRUPO HIERROCA, C.A.',
   companyRif: 'J500821484',
@@ -35,14 +39,32 @@ const COLUMN_HEADERS = [
   '(3%) IGTF'
 ]
 
-export function generateExcel(records, dateRange = {}) {
+// Filas de encabezado del Libro de Compras:
+//   1) RIF + razón social de la empresa (desde parámetros)
+//   2) Dirección fiscal
+//   3) Título con el rango de fechas del reporte
+// Función pura y testeable: la comparte generateExcel.
+export function headerRows(empresa, dateRange = {}) {
+  const e = empresa || {}
+  const rif = String(e.rif || '').trim() || HEADER_CONFIG.companyRif
+  const nombre = String(e.razonSocial || '').trim() || HEADER_CONFIG.companyName
+  const direccion = String(e.direccion || '').trim() || HEADER_CONFIG.companyAddress
+  return [
+    [`${rif} ${nombre}`],
+    [direccion],
+    [`${HEADER_CONFIG.title} Desde el ${dateRange.from || '__/__/____'} Al ${dateRange.to || '__/__/____'}`]
+  ]
+}
+
+// empresa: PARAMETROS_DEFECTO.empresa (services/parametros.js):
+// { razonSocial, rif, direccion, ... }. Si no se pasa, usa los
+// valores por defecto de HEADER_CONFIG.
+export function generateExcel(records, dateRange = {}, empresa = null) {
   const wb = XLSX.utils.book_new()
 
   const wsData = []
 
-  wsData.push([`${HEADER_CONFIG.companyRif} ${HEADER_CONFIG.companyName}`])
-  wsData.push([HEADER_CONFIG.companyAddress])
-  wsData.push([`${HEADER_CONFIG.title} Desde el ${dateRange.from || '__/__/____'} Al ${dateRange.to || '__/__/____'}`])
+  wsData.push(...headerRows(empresa, dateRange))
   wsData.push([])
   wsData.push(COLUMN_HEADERS)
 

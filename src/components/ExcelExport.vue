@@ -97,6 +97,7 @@
 
 <script>
 import { generateExcel } from '../utils/excelTemplate.js'
+import { cargarParametros } from '../services/parametros.js'
 import { saveExcelRecord } from '../stores/db.js'
 import { showAlert } from '../utils/dialog.js'
 
@@ -125,10 +126,14 @@ export default {
     async exportExcel() {
       this.exporting = true
       try {
-        const info = generateExcel(this.records, {
-          from: this.dateFrom,
-          to: this.dateTo
-        })
+        // Encabezado desde Parámetros (empresa configurable);
+        // sin esto el Excel siempre decía GRUPO HIERROCA (P1).
+        const parametros = await cargarParametros()
+        const info = generateExcel(
+          this.records,
+          { from: this.dateFrom, to: this.dateTo },
+          parametros.empresa
+        )
 
         await saveExcelRecord({
           fileName: info.fileName,
