@@ -58,7 +58,7 @@
     </div>
 
     <div v-else class="records-list">
-      <div v-for="(record, index) in records" :key="index" class="record-card">
+      <div v-for="record in records" :key="record.uid" class="record-card">
         <div class="record-header">
           <div class="record-header-left">
             <span class="record-num">#{{ record.nro }}</span>
@@ -81,15 +81,15 @@
             </span>
             <button
               class="icon-btn save"
-              @click.stop="guardarRegistro(index)"
+              @click.stop="guardarRegistro(record.uid)"
               title="Guardar en la base de datos"
             >
               &#128190;
             </button>
             <button
-              v-if="seniatBusy[index]"
+              v-if="seniatBusy[record.uid]"
               class="seniat-cancel"
-              @click.stop="cancelarSENIAT(index)"
+              @click.stop="cancelarSENIAT(record.uid)"
               title="Cancelar la verificación en curso"
             >
               &#10005; Cancelar
@@ -105,22 +105,22 @@
             <button
               v-else-if="normalizeRif(record.rif)"
               class="seniat-btn"
-              @click.stop="verificarSENIAT(index)"
+              @click.stop="verificarSENIAT(record.uid)"
               title="Consultar nombre real y % contribución en el SENIAT"
             >
               &#127963; Verificar SENIAT
             </button>
-            <button class="icon-btn edit" @click="toggleEdit(index)" :title="editingIndex === index ? 'Guardar' : 'Editar'">
-              {{ editingIndex === index ? '&#10003;' : '&#9998;' }}
+            <button class="icon-btn edit" @click="toggleEdit(record.uid)" :title="editingUid === record.uid ? 'Guardar' : 'Editar'">
+              {{ editingUid === record.uid ? '&#10003;' : '&#9998;' }}
             </button>
-            <button class="icon-btn delete" @click="handleDelete(index)" title="Eliminar">&#128465;</button>
+            <button class="icon-btn delete" @click="handleDelete(record.uid)" title="Eliminar">&#128465;</button>
           </div>
         </div>
-        <div v-if="seniatBusy[index]" class="seniat-loading">
+        <div v-if="seniatBusy[record.uid]" class="seniat-loading">
           &#128190; Verificando en el SENIAT...
         </div>
-        <div v-if="seniatError[index]" class="seniat-error">
-          &#9888; {{ seniatError[index] }}
+        <div v-if="seniatError[record.uid]" class="seniat-error">
+          &#9888; {{ seniatError[record.uid] }}
         </div>
         <div v-if="record.note" class="engine-warning">
           &#9888; {{ record.note }}
@@ -162,7 +162,7 @@
           <div class="field-row" v-if="puedeAutoCompletar(record)">
             <span class="field-label">Datos del maestro:</span>
             <span class="field-value">
-              <button class="mini-btn" @click="aplicarDatosProveedor(index)">
+              <button class="mini-btn" @click="aplicarDatosProveedor(record.uid)">
                 &#9889; Completar con {{ datosProveedor(record).nombre }}
               </button>
             </span>
@@ -214,7 +214,7 @@
               <button
                 v-if="!Number(record.retIVA)"
                 class="mini-btn"
-                @click="aplicarRetIva(index)"
+                @click="aplicarRetIva(record.uid)"
                 title="Usar el importe calculado como retención de IVA"
               >
                 Aplicar
@@ -370,6 +370,7 @@ import { verificarRifEnSeniat, lookupSharedCache } from '../utils/seniat.js'
 import CaptchaModal from './CaptchaModal.vue'
 import { showConfirm, showToast } from '../utils/dialog.js'
 import { playErrorSound } from '../utils/sound.js'
+import { can } from '../utils/auth.js'
 import {
   cargarProveedores,
   buscarProveedorEnLista,
@@ -389,18 +390,18 @@ export default {
   emits: ['update-record', 'delete-record', 'add-record', 'go-upload', 'clear-records', 'saved'],
   data() {
     return {
-      editingIndex: -1,
+      editingUid: null,
       editForm: {},
       showRawText: false,
       seniatBusy: {},
       seniatError: {},
       seniatControllers: {},
-      captchaModalVisible: false,
-      captchaImage: '',
-      captchaPromiseResolve: null,
-      captchaPromiseReject: null,
-      captchaPromiseCleanup: null,
-      captchaPromiseState: null,
+      captchaModalVisible: {},
+      captchaImage: {},
+      captchaPromiseResolve: {},
+      captchaPromiseReject: {},
+      captchaPromiseCleanup: {},
+      captchaPromiseState: {},
       autoLookupPending: new Set(),
       proveedores: [],
       guardando: false,
@@ -418,9 +419,9 @@ export default {
       deep: true
     },
     'editForm.rif'(value, oldValue) {
-      if (this.editingIndex < 0) return
+      if (!this.editingUid) return
       if (this.normalizeRif(value) === this.normalizeRif(oldValue)) return
-      this.seniatError = { ...this.seniatError, [this.editingIndex]: '' }
+      this.seniatError = { ...this.seniatError, [this.editingUid]: '' }
     }
   },
   computed: {
@@ -434,7 +435,23 @@ export default {
     },
     pendientesSync() {
       return Object.values(this.syncEstado).filter(s => s !== 'guardado').length
-    }
+    },
+    canDelete() {
+      return can('delete')
+    },
+    // Helpers para acceder a estado por uid
+    getSeniatBusy(uid) {
+      return !!this.seniatBusy[uid]
+    },
+    getSeniatError(uid) {
+      return this.seniatError[uid] || ''
+    },
+    getCaptchaModalVisible(uid) {
+      return !!this.captchaModalVisible[uid]
+    },
+    getCaptchaImage(uid) {
+      return this.captchaImage[uid] || ''
+    },
   },
   methods: {
     normalizeRif(rif) {
@@ -468,8 +485,8 @@ export default {
         vacio(record.porcentajeContribucion)
     },
 
-    aplicarDatosProveedor(index) {
-      const record = this.records[index]
+    aplicarDatosProveedor(uid) {
+      const record = this.records.find(r => r.uid === uid)
       const prov = this.datosProveedor(record)
       if (!record || !prov) return
       const cambios = autoCompletarProveedor(record, prov)
@@ -477,7 +494,7 @@ export default {
         showToast('El registro ya tiene los datos del maestro')
         return
       }
-      this.$emit('update-record', index, { ...record, ...cambios })
+      this.$emit('update-record', uid, { ...record, ...cambios })
       showToast('Datos del proveedor aplicados')
     },
 
@@ -497,12 +514,12 @@ export default {
       return calcularRetIva(record)
     },
 
-    aplicarRetIva(index) {
-      const record = this.records[index]
+    aplicarRetIva(uid) {
+      const record = this.records.find(r => r.uid === uid)
       if (!record) return
       const valor = calcularRetIva(record)
       if (valor === null) return
-      this.$emit('update-record', index, { ...record, retIVA: valor })
+      this.$emit('update-record', uid, { ...record, retIVA: valor })
       showToast('Retención de IVA aplicada')
     },
 
@@ -526,8 +543,8 @@ export default {
       return this.syncEstado[record.uid] || ''
     },
 
-    async guardarRegistro(index) {
-      const record = this.records[index]
+    async guardarRegistro(uid) {
+      const record = this.records.find(r => r.uid === uid)
       if (!record) return
       this.guardando = true
       try {
@@ -579,17 +596,17 @@ export default {
     },
 
     autoLookupAll() {
-      this.records.forEach((record, index) => {
+      this.records.forEach(record => {
         const rif = this.normalizeRif(record.rif)
-        const busy = !!this.seniatBusy[index]
+        const busy = !!this.seniatBusy[record.uid]
         if (rif && !busy && !this.autoLookupPending.has(rif)) {
-          this.autoLookupSeniat(index)
+          this.autoLookupSeniat(record.uid)
         }
       })
     },
 
-    async autoLookupSeniat(index) {
-      const record = this.records[index]
+    async autoLookupSeniat(uid) {
+      const record = this.records.find(r => r.uid === uid)
       if (!record) return
       const rif = this.normalizeRif(record.rif)
       if (!rif || this.autoLookupPending.has(rif)) return
@@ -599,7 +616,7 @@ export default {
       try {
         const cached = await lookupSharedCache(rif)
         if (!cached || !cached.ok || !cached.hit) return
-        const current = this.records[index]
+        const current = this.records.find(r => r.uid === uid)
         if (!current || this.normalizeRif(current.rif) !== rif) return
         const nombreRazon = cached.nombreRazon || current.nombreRazon
         const porcentajeContribucion = cached.porcentajeContribucion
@@ -609,8 +626,8 @@ export default {
           porcentajeContribucion === current.porcentajeContribucion &&
           condicion === current.condicion
         ) return
-        this.seniatError = { ...this.seniatError, [index]: '' }
-        this.$emit('update-record', index, {
+        this.seniatError = { ...this.seniatError, [uid]: '' }
+        this.$emit('update-record', uid, {
           ...current,
           nombreRazon,
           porcentajeContribucion,
