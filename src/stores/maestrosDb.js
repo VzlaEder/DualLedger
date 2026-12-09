@@ -67,6 +67,13 @@ function getDB() {
         }
       }
     })
+    // Si la apertura falla (BD corrupta, versión incompatible, etc.),
+    // limpiamos la promesa para que el siguiente intento la recree.
+    .catch((err) => {
+      console.error('[maestrosDb] Error abriendo IndexedDB:', err)
+      dbPromise = null
+      throw err
+    })
   }
   return dbPromise
 }
