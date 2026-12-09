@@ -18,6 +18,21 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     vue(),
+    // api-config.json en runtime: contiene la URL actual de la API y se
+    // genera en cada build. El vigilante la actualiza tras reparar el
+    // tunel y la app la vuelve a leer sola (sin recargar la pagina).
+    {
+      name: 'emitir-api-config',
+      apply: 'build',
+      generateBundle() {
+        const apiUrl = (env.VITE_API_URL || env.VITE_SENIAT_WORKER_URL || '').replace(/\/+$/, '')
+        this.emitFile({
+          type: 'asset',
+          fileName: 'api-config.json',
+          source: `${JSON.stringify({ apiUrl })}\n`
+        })
+      }
+    },
     VitePWA({
       registerType: 'autoUpdate',
       installPrompt: true,

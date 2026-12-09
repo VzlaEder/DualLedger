@@ -2,7 +2,7 @@
 // DualLedger - Cliente de administración de la base de datos
 // ============================================================
 
-import { resolveApiBase } from '../utils/api.js'
+import { resolveApiBase, refrescarConfigApi } from '../utils/api.js'
 
 const TOKEN_KEY = 'dualledger:adminToken'
 
@@ -34,10 +34,24 @@ function adminHeaders(extra = {}) {
 }
 
 async function req(path, options = {}) {
-  const res = await fetch(apiAdminBase() + path, {
+  const baseInicial = apiAdminBase()
+  const pedir = (baseActual) => fetch(baseActual + path, {
     headers: adminHeaders({ 'Content-Type': 'application/json' }),
     ...options
   })
+
+  let res
+  try {
+    res = await pedir(baseInicial)
+  } catch (error) {
+    // Fallo de red: la URL de la API pudo cambiar (tunel reparado por
+    // el vigilante). Re-leer api-config.json y reintentar una sola vez.
+    if (error && error.name === 'AbortError') throw error
+    await refrescarConfigApi()
+    const nuevaBase = apiAdminBase()
+    if (nuevaBase === baseInicial) throw error
+    res = await pedir(nuevaBase)
+  }
   const ct = res.headers.get('content-type') || ''
   const data = ct.includes('application/json') ? await res.json() : await res.text()
   if (!res.ok) {
