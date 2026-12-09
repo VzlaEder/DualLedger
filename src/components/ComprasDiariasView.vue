@@ -92,7 +92,7 @@
                 <td>{{ payloadDe(d).inventario ? 'Verificado' : 'No Registrado' }}</td>
                 <td class="row-actions">
                   <button class="btn btn-small" @click.stop="abrir(d)">Ver</button>
-                  <button class="btn btn-small btn-danger" @click.stop="eliminar(d)">Eliminar</button>
+                  <button v-if="canDelete" class="btn btn-small btn-danger" @click.stop="eliminar(d)">Eliminar</button>
                 </td>
               </tr>
             </tbody>
@@ -557,6 +557,7 @@
 <script>
 import ReportHeader from './ReportHeader.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { can } from '../utils/auth.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
 import { getArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
@@ -622,6 +623,9 @@ export default {
     }
   },
   computed: {
+    canDelete() {
+      return can('delete')
+    },
     pestañas() {
       return [
         { id: 'encabezado', label: 'Encabezado' },

@@ -82,4 +82,18 @@ export function hasRole(rol) {
   return state.currentUser && state.currentUser.rol === rol
 }
 
+export function can(accion) {
+  const u = state.currentUser
+  if (!u) return false
+  // Acciones que requieren administrador
+  if (['sync', 'delete', 'import', 'export', 'admin'].includes(accion)) {
+    return u.rol === 'Administrador'
+  }
+  // Acciones permitidas para ambos roles
+  if (['read', 'create', 'update', 'view'].includes(accion)) {
+    return true
+  }
+  return false
+}
+
 export { state }
