@@ -86,7 +86,7 @@
               <td class="mono">{{ a.centroCostoCompra || '—' }}</td>
               <td class="row-actions">
                 <button class="btn" @click="editar(a)">Editar</button>
-                <button class="btn btn-danger" @click="eliminar(a)">Eliminar</button>
+                <button v-if="canDelete" class="btn btn-danger" @click="eliminar(a)">Eliminar</button>
               </td>
             </tr>
           </tbody>
@@ -119,7 +119,7 @@
             {{ guardando ? 'Guardando…' : 'Guardar' }}
           </button>
           <button class="btn" :disabled="guardando" @click="buscar">Buscar</button>
-          <button v-if="!esNuevo" class="btn btn-danger" :disabled="guardando" @click="eliminar(editando)">
+          <button v-if="!esNuevo && canDelete" class="btn btn-danger" :disabled="guardando" @click="eliminar(editando)">
             Eliminar
           </button>
           <button class="btn" :disabled="guardando" @click="cancelar">Cancelar</button>
@@ -299,6 +299,7 @@ import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
 import { getJson, postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { can } from '../utils/auth.js'
 import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
 import { getArticulos, saveArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
@@ -334,6 +335,9 @@ export default {
     }
   },
   computed: {
+    canDelete() {
+      return can('delete')
+    },
     pestañas() {
       return PESTANAS_ARTICULO
     },

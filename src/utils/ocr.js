@@ -231,7 +231,7 @@ async function reOcrNumberFields(resultData, sourceDataUrl, onProgress) {
         tessedit_pageseg_mode: '7'
       })
 
-      const cleaned = cleanNumericField(sub.data.text || '')
+      const cleaned = cleanNumericField(sub.data.text || '', labelPrefix)
       const digits = cleaned.replace(/[^0-9]/g, '')
       console.log('[OCR]', labelPrefix, '-> leyó', JSON.stringify(sub.data.text), '=>', digits)
 
@@ -251,14 +251,19 @@ function getLabelPrefix(lineText) {
   return m ? m[1] : null
 }
 
-function cleanNumericField(value) {
+function cleanNumericField(value, labelPrefix = '') {
   let v = String(value || '').replace(/[^0-9A-Za-z]/g, '')
+  // Si es RIF, conserva la letra inicial (J, V, E, G, P)
+  const esRif = /^rif$/i.test(labelPrefix)
   let result = ''
-  for (const ch of v) {
+  for (let i = 0; i < v.length; i++) {
+    const ch = v[i]
     if (/[0-9]/.test(ch)) {
       result += ch
+    } else if (esRif && i === 0 && /[A-Za-z]/.test(ch)) {
+      result += ch.toUpperCase() // conserva la letra inicial del RIF
     } else {
-      result += '0'
+      result += '0' // cualquier otra letra -> 0
     }
   }
   return result

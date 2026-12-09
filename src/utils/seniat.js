@@ -6,6 +6,7 @@ import { leerToken } from './session.js'
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
 const ATTEMPT_DELAY_MS = 3000
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 días
 
 function workerUrl() {
   return resolveApiBase()
@@ -36,7 +37,14 @@ function isNotFoundLike(value) {
 function readCache(rif) {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + rif)
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    const data = JSON.parse(raw)
+    if (!data) return null
+    // TTL: expira a los 30 días
+    if (data.consultadoEn && Date.now() - data.consultadoEn > CACHE_TTL_MS) {
+      return null
+    }
+    return data
   } catch {
     return null
   }
@@ -44,7 +52,8 @@ function readCache(rif) {
 
 function writeCache(rif, data) {
   try {
-    localStorage.setItem(CACHE_PREFIX + rif, JSON.stringify(data))
+    const payload = { ...data, consultadoEn: Date.now() }
+    localStorage.setItem(CACHE_PREFIX + rif, JSON.stringify(payload))
   } catch { /* sin espacio / privacidad */ }
 }
 
