@@ -1,0 +1,622 @@
+// ============================================================
+// DualLedger - Comprobantes de retención (IVA e ISLR)
+// ============================================================
+// Se reconstruyen como SVG de 842x595 pt con la geometría EXACTA de
+// los comprobantes reales del cliente (ver comprobanteLayout.js):
+//   pdf/clientes/Retencion 1796 CSC E030024.pdf    (IVA)
+//   pdf/clientes/Retencion ISLR 638 M&A 2570.pdf   (ISLR)
+//
+// Textos legales fijos (no se editan desde la UI):
+//   IVA  : Providencia SNAT/2025/000054 + Art. 11 Ley del IVA +
+//           Art. 16 de la misma Providencia (G.O. 43.171).
+//   ISLR : Decreto de retención G.O. N° 36203 de fecha 12/05/1997
+//           Art. 24.
+//
+// Firmas: la empresa aporta logo, firma y sello (data URL, ya
+// validados en utils/empresa.js). El sujeto retenido firma en
+// blanco, como en el formato impreso.
+// ============================================================
+
+import { dinero, fechaMostrar, esc } from './reporte.js'
+import {
+  ANCHOS_ARIAL,
+  ANCHOS_ARIAL_NEGRITA,
+  LAYOUT_IVA,
+  LAYOUT_ISLR
+} from './comprobanteLayout.js'
+
+// --- Textos oficiales (los del comprobante real del cliente) ---
+
+export const PROVIDENCIA_IVA =
+  'Providencia Administrativa Nº SNAT/2025/000054 de fecha 02 de Julio 2025'
+
+// El real los imprime en tres renglones; se parte en los mismos
+// puntos para conservar el dibujo exacto.
+const LEY_IVA_LINEAS = [
+  'LEY DEL IVA - ART. N° 11: " La administracion Tributaria podra designar como responsables del pago del impuesto, en',
+  'calidad de agentes de retencion a quienes por sus funciones publicas o por razon de sus actividades privadas intervengan',
+  'en operaciones gravadas con el impuesto establecido en este Decreto con Rango, Valor y Fuerza de Ley"'
+]
+
+export const LEY_IVA_ART11 = LEY_IVA_LINEAS.join(' ')
+
+export const ART16_PROVIDENCIA_IVA =
+  'Este comprobante se emite según lo establecido en el Artículo Nº 16 de la Providencia ' +
+  'Administrativa Nº SNAT/2025/000054 de fecha 02 de julio de 2025, Publicada Gaceta Oficial ' +
+  'N° 43.171 de fecha 16 Julio de 2025'
+
+// Renglón 1 en negrita 6.7; los tres siguientes en 8.2.
+const DECRETO_ISLR_LINEAS = [
+  'DECRETO DE RETENCION GACETA OFICIAL N° 36203 DE FECHA 12 DE MAYO DE 1997 ART.24',
+  'Los agentes de retención están obligados a entregar a los contribuyentes un comprobante',
+  'por cada retención de impuesto que practique, en el cual se indique, entre otra información',
+  'el monto pagado en cuenta y la cantidad retenida'
+]
+
+export const DECRETO_ISLR =
+  DECRETO_ISLR_LINEAS[0] + '  ' + DECRETO_ISLR_LINEAS.slice(1).join(' ')
+
+// El real trunca este pie ("…de fecha 16 Julio de 20"); aquí se
+// imprime completo, encogido solo lo necesario para caber.
+const PIE_IVA = { y: 561, x: 46, ancho: 754, tam: 7.5, negrita: true }
+
+// ============================================================
+// Métrica de Arial (tablas medidas en el navegador, ver
+// comprobanteLayout.js): permite medir/envolver sin tocar el DOM.
+// ============================================================
+const ANCHO_CAR = (negrita) => (negrita ? ANCHOS_ARIAL_NEGRITA : ANCHOS_ARIAL)
+
+export function medir(txt, tam, negrita = false) {
+  const tabla = ANCHO_CAR(!!negrita)
+  const s = String(txt)
+  let suma = 0
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i)
+    const ancho = code === 8230 ? 1000 : tabla[code - 32] // … = 1 em
+    suma += ancho === undefined ? 556 : ancho
+  }
+  return (suma / 1000) * tam
+}
+
+export function envolver(txt, tam, max, negrita = false) {
+  const lineas = []
+  let actual = ''
+  for (const bruta of String(txt).trim().split(/\s+/)) {
+    if (!bruta) continue
+    let palabra = bruta
+    // Palabra más ancha que la caja: se corta a mano.
+    while (palabra.length > 1 && medir(palabra, tam, negrita) > max) {
+      let corte = palabra.length - 1
+      while (corte > 1 && medir(palabra.slice(0, corte), tam, negrita) > max) corte--
+      if (actual) {
+        lineas.push(actual)
+        actual = ''
+      }
+      lineas.push(palabra.slice(0, corte))
+      palabra = palabra.slice(corte)
+    }
+    const cand = actual ? `${actual} ${palabra}` : palabra
+    if (actual && medir(cand, tam, negrita) > max) {
+      lineas.push(actual)
+      actual = palabra
+    } else {
+      actual = cand
+    }
+  }
+  if (actual) lineas.push(actual)
+  return lineas
+}
+
+// Encoge el cuerpo hasta que quepa en `maxLineas`; si aun así no
+// cabe, trunca el último renglón con …
+function ajustar(txt, tam, max, maxLineas, negrita = false) {
+  let t = tam
+  let lineas = envolver(txt, t, max, negrita)
+  while (lineas.length > maxLineas && t > 5.5) {
+    t = Math.round((t - 0.1) * 10) / 10
+    lineas = envolver(txt, t, max, negrita)
+  }
+  if (lineas.length > maxLineas) {
+    lineas = lineas.slice(0, maxLineas)
+    let ult = lineas[maxLineas - 1]
+    while (ult.length > 1 && medir(`${ult}…`, t, negrita) > max) ult = ult.slice(0, -1)
+    lineas[maxLineas - 1] = `${ult}…`
+  }
+  return { tam: t, lineas }
+}
+
+// Interlineado de un campo del layout (si el formato trae un segundo
+// renglón se respeta su medida; si no, el estándar de 12 pt).
+function pasoDe(c) {
+  return c.lineas.length > 1 ? c.lineas[1] - c.lineas[0] : 12
+}
+
+// ============================================================
+// Auxiliares
+// ============================================================
+
+// Periodo fiscal AAAA-MM: de los 6 primeros dígitos del comprobante
+// (20261200001796 -> 2026-12); si no, de la fecha de declaración.
+export function periodoFiscalDe(datos = {}) {
+  const comp = String(datos.comprobante || '').replace(/\s/g, '')
+  if (/^\d{6}/.test(comp)) return `${comp.slice(0, 4)}-${comp.slice(4, 6)}`
+  const fecha = String(datos.fechaDeclaracion || '')
+  if (/^\d{4}-\d{2}/.test(fecha)) return fecha.slice(0, 7)
+  return '—'
+}
+
+// Tipo de transacción del Libro de Compras (el real usa '01-Reg').
+function tipoTransaccionDe(datos) {
+  if (datos.tipoTransaccion) return String(datos.tipoTransaccion)
+  const tipo = String(datos.tipoDocumento || '').toLowerCase()
+  if (tipo.includes('nota_credito') || tipo.includes('nota credito') || datos.numeroNotaCredito)
+    return '02-NC'
+  if (tipo.includes('nota_debito') || tipo.includes('nota debito') || datos.numeroNotaDebito)
+    return '03-ND'
+  return '01-Reg'
+}
+
+function cero(v) {
+  const n = Number(v)
+  return isFinite(n) && n !== 0 ? v : null
+}
+
+// Montos de la fila ISLR: sin separador de miles (así los emite el
+// formato real del cliente: 861690,13 / 37141,82).
+function dineroSinMiles(v) {
+  const [entero, decimal] = dinero(v).split(',')
+  const limpio = entero.replace(/\./g, '')
+  return decimal === undefined ? limpio : `${limpio},${decimal}`
+}
+
+function empresaDe(ctx) {
+  return (ctx && ctx.empresa) || {}
+}
+
+function proveedorDe(ctx) {
+  return (ctx && ctx.proveedor) || {}
+}
+
+// Solo se embeben las imágenes validadas como data URL (mismo
+// criterio que utils/empresa.js): nada de URLs externas.
+function imagen(src) {
+  return typeof src === 'string' &&
+    /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(src)
+    ? src
+    : ''
+}
+
+// Redondeo a 2 decimales: las sumas de coordenadas (campos + filas +
+// empuje) arrastran ruido de punto flotante (293.70000000000005).
+const n2 = (v) => Math.round(v * 100) / 100
+
+function imagenTag(src, x, y, w, h) {
+  const url = imagen(src)
+  if (!url || !w || !h) return ''
+  return (
+    `<image href="${esc(url)}" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}" ` +
+    'preserveAspectRatio="xMidYMid meet"/>'
+  )
+}
+
+function texto(x, y, txt, { tam = 8.2, negrita = false, ancla = 0 } = {}) {
+  return (
+    `<text x="${n2(x)}" y="${n2(y)}" font-size="${tam}" fill="#000000"` +
+    (negrita ? ' font-weight="bold"' : '') +
+    (ancla ? ' text-anchor="end"' : '') +
+    `>${esc(txt)}</text>`
+  )
+}
+
+// ============================================================
+// Valores de campos y de la fila de detalle
+// ============================================================
+function valorCampo(tipo, id, d, ctx) {
+  const e = empresaDe(ctx)
+  const p = proveedorDe(ctx)
+  const vacio = ''
+  if (tipo === 'iva') {
+    switch (id) {
+      case 'fecha':
+        return d.fechaDeclaracion ? fechaMostrar(d.fechaDeclaracion) : vacio
+      case 'numero':
+        return d.comprobante || vacio
+      case 'agente':
+        return e.razonSocial || vacio
+      case 'rifAgente':
+        return e.rif || vacio
+      case 'periodo':
+        return periodoFiscalDe(d)
+      case 'dirAgente':
+        return e.direccion || vacio
+      case 'sujeto':
+        return d.nombreRetenido || vacio
+      case 'rifSujeto':
+        return d.rifRetenido || vacio
+      case 'dirFiscal':
+        return p.direccionFiscal || vacio
+      case 'telefono':
+        return p.telefono || vacio
+    }
+    return vacio
+  }
+  switch (id) {
+    case 'numero':
+      return d.numeroComprobante || vacio
+    case 'fecha':
+      return d.fechaDeclaracion ? fechaMostrar(d.fechaDeclaracion) : vacio
+    case 'rifAgente':
+      return e.rif || vacio
+    case 'agente':
+      return e.razonSocial || vacio
+    case 'dirAgente':
+      return e.direccion || vacio
+    case 'rifSujeto':
+      return d.rifRetenido || vacio
+    case 'sujeto':
+      return d.nombreRetenido || p.razonSocial || vacio
+    case 'dirSujeto':
+      return p.direccionFiscal || vacio
+    case 'total':
+      return d.montoRetenido === undefined || d.montoRetenido === null
+        ? vacio
+        : dinero(d.montoRetenido)
+  }
+  return vacio
+}
+
+function valorFila(tipo, id, d, ctx, indice, contribucion) {
+  // Ausencia de dato -> celda vacía (0 real sí se imprime como 0,00).
+  const num = (v, fmt) => (v === undefined || v === null || v === '' ? '' : fmt(v))
+  if (tipo === 'iva') {
+    switch (id) {
+      case 'nro':
+        return String(indice + 1)
+      case 'fecha': {
+        const f = d.fechaDocumento || d.fechaFactura
+        return f ? fechaMostrar(f) : ''
+      }
+      case 'factura':
+        return d.numeroDocumento || ''
+      case 'control':
+        return d.numeroControl || ''
+      case 'nd':
+        return cero(d.numeroNotaDebito) || ''
+      case 'nc':
+        return cero(d.numeroNotaCredito) || ''
+      case 'tipo':
+        return tipoTransaccionDe(d)
+      case 'afectada':
+        return cero(d.documentoAfectado) || ''
+      case 'total':
+        return num(d.montoDocumento, dinero)
+      case 'sinIva':
+        return num(d.montoExento, dinero)
+      case 'base':
+        return num(d.baseImponible, dinero)
+      case 'porcentaje':
+        return num(d.alicuota, dinero)
+      case 'iva':
+        return num(d.iva, dinero)
+      case 'compra':
+        return dinero(contribucion)
+      case 'monto':
+        return num(d.retencion, dinero)
+    }
+    return ''
+  }
+  switch (id) {
+    case 'fecha':
+      return d.fechaFactura ? fechaMostrar(d.fechaFactura) : ''
+    case 'factura':
+      return d.numeroFactura || ''
+    case 'control':
+      return d.numeroControl || ''
+    case 'concepto':
+      return d.conceptoNombre || d.conceptoCodigo || ''
+    case 'total':
+      return num(d.montoDocumento, dineroSinMiles)
+    case 'base':
+      return num(d.baseImponible, dineroSinMiles)
+    case 'porcentaje':
+      return num(d.porcentaje, dineroSinMiles)
+    case 'sustraendo':
+      return num(d.sustraendo, dineroSinMiles)
+    case 'monto':
+      return num(d.montoRetenido, dineroSinMiles)
+  }
+  return ''
+}
+
+// ============================================================
+// Render
+// ============================================================
+// El PDF real traza líneas de 0.06 pt; cualquier rasterizador las
+// dibuja con ~0.4 pt de cobertura (medido sobre el PDF real: pico de
+// oscuridad 200/255 sobre un solo píxel). Se usa un rect de 0.4 pt
+// arrancado en la coordenada para reproducir esa cobertura.
+const GROSOR = 0.4
+
+function pinturasHtml(L, desp) {
+  let s = ''
+  for (const [tipo, x, y, w, h, c] of L.pinturas) {
+    const yy = n2(y + desp(y))
+    if (tipo === 0) {
+      s += `<rect x="${x}" y="${yy}" width="${w}" height="${h}" fill="${c}"/>`
+    } else if (w === 0) {
+      s += `<rect x="${x}" y="${yy}" width="${GROSOR}" height="${h}" fill="${c}"/>`
+    } else {
+      s += `<rect x="${x}" y="${yy}" width="${w}" height="${GROSOR}" fill="${c}"/>`
+    }
+  }
+  return s
+}
+
+function fijosHtml(L, desp, omitir) {
+  let s = ''
+  for (const [x, y, , tam, negrita, txt] of L.fijos) {
+    // Las coordenadas traen decimales: se compara redondeado.
+    if (omitir.has(Math.round(y))) continue
+    s += texto(x, y + desp(y), txt, { tam, negrita: !!negrita })
+  }
+  return s
+}
+
+function camposHtml(L, valores, desp) {
+  let s = ''
+  for (const c of L.campos) {
+    const v = valores[c.id]
+    if (v === undefined || v === null || v === '') continue
+    const { tam, lineas } = ajustar(String(v), c.tam, c.w, c.max, false)
+    const paso = c.lineas.length > 1 ? c.lineas[1] - c.lineas[0] : 12
+    const y0 = c.y + desp(c.y)
+    lineas.forEach((l, i) => {
+      s += texto(c.x, y0 + paso * i, l, { tam, ancla: c.ancla })
+    })
+  }
+  return s
+}
+
+// Bloques de texto legal. Si el bloque trae `ancho`, el cuerpo se
+// vuelve a partir y acomodar; si no, se imprimen los renglones
+// literales para que el dibujo coincida con el real renglón por
+// renglón.
+function bloquesHtml(L, bloques, desp) {
+  // El renglón se ancla a la posición EXACTA del texto fijo que
+  // reemplaza (las coordenadas del layout traen decimales).
+  const yDe = (y) => {
+    const f = L.fijos.find(([, fy]) => Math.round(fy) === y)
+    return f ? f[1] : y
+  }
+  let s = ''
+  for (const b of bloques) {
+    let renglones = b.renglones
+    let tam = b.tam
+    if (b.ancho) {
+      const a = ajustar(renglones.join(' '), b.tam, b.ancho, b.lineas.length, !!b.negrita)
+      renglones = a.lineas
+      tam = a.tam
+    }
+    const f0 = L.fijos.find(([, fy]) => Math.round(fy) === b.lineas[0])
+    const x0 = f0 ? f0[0] : b.x
+    renglones.forEach((l, i) => {
+      const y = yDe(b.lineas[i])
+      s += texto(x0, y + desp(y), l, { tam, negrita: !!b.negrita })
+    })
+  }
+  return s
+}
+
+function filasHtml(L, lista, ctx, tipo, contribucion, dyCampos) {
+  let s = ''
+  for (let i = 0; i < lista.length; i++) {
+    // La tabla no "baja" con sus propias filas: crece hacia abajo.
+    // Solo se desplaza cuando los campos de encima ocupan más renglones.
+    const y = L.tabla.linea + dyCampos + L.tabla.paso * i
+    for (const [id, x, , tam, negrita, ancho, ancla] of L.filas) {
+      const v = valorFila(tipo, id, lista[i], ctx, i, contribucion)
+      if (v === '') continue
+      let t = tam
+      while (t > 5.5 && medir(v, t, !!negrita) > ancho) t = Math.round((t - 0.1) * 10) / 10
+      s += texto(x, y, v, { tam: t, negrita: !!negrita, ancla })
+    }
+  }
+  return s
+}
+
+function hoja(titulo, cuerpo, alto) {
+  const escala = Math.min(1, 595 / alto)
+  const wMm = (297 * escala).toFixed(2)
+  const hMm = (alto * (25.4 / 72) * escala).toFixed(2)
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>${esc(titulo)}</title>
+<style>
+@page{size:A4 landscape;margin:0}
+html,body{margin:0;padding:0;background:#fff}
+body{font-family:Arial,Helvetica,sans-serif}
+.hoja{width:842px;height:${alto}px;margin:0 auto;overflow:hidden}
+svg{display:block;width:100%;height:100%}
+@media print{.hoja{width:${wMm}mm;height:${hMm}mm}}
+</style>
+</head>
+<body>
+<div class="hoja"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 842 ${alto}" width="842" height="${alto}" font-family="Arial, Helvetica, sans-serif" preserveAspectRatio="xMidYMid meet">${cuerpo}</svg></div>
+</body>
+</html>`
+}
+
+function construir({ L, tipo, d, ctx, titulo, bloques, omitir, contribucion }) {
+  const lista = Array.isArray(d.filas) && d.filas.length ? d.filas : [d]
+  const paso = L.tabla.paso
+  const dyFilas = paso * (lista.length - 1)
+  const umbral = L.tabla.umbral
+  // Primera línea del bloque inferior (ley / decreto / firmas / pie).
+  // Por debajo de esa línea nada se mueve con la tabla: solo con el
+  // empuje que haga falta para no encimarlos (requisito del cliente:
+  // la ley y las firmas quedan fijas).
+  const yFijo = L.yFijo === undefined ? L.alto : L.yFijo
+
+  const valores = {}
+  for (const c of L.campos) valores[c.id] = valorCampo(tipo, c.id, d, ctx)
+
+  // ---- Campos que ocupan más renglones que el formato ----
+  // Cada campo que necesita N renglones de más empuja hacia abajo todo
+  // lo que tenga por debajo (la dirección fiscal de 3 líneas mueve la
+  // tabla y lo que vaya detrás). Los campos de la misma línea comparten
+  // renglón: se toma el mayor crecimiento del grupo.
+  const grupos = new Map()
+  for (const c of L.campos) {
+    const v = valores[c.id]
+    const usadas =
+      v === undefined || v === null || v === ''
+        ? 0
+        : ajustar(String(v), c.tam, c.w, c.max, false).lineas.length
+    const extra = Math.max(0, usadas - c.lineas.length) * pasoDe(c)
+    const g = Math.round(c.y / 6)
+    grupos.set(g, Math.max(grupos.get(g) || 0, extra))
+  }
+  const orden = [...grupos.keys()].sort((a, b) => a - b)
+  const dyCampos = orden.reduce((s, k) => s + grupos.get(k), 0)
+  // Cuánto han crecido los campos que están por encima de `y`.
+  const encima = (y) => {
+    const g = Math.round(y / 6)
+    let s = 0
+    for (const k of orden) if (k < g) s += grupos.get(k)
+    return s
+  }
+
+  // ---- Empuje del bloque inferior ----
+  // El área de datos (tabla + bloques que cuelgan de ella) solo
+  // empuja a la ley/firmas si la invade; el resto del tiempo esas
+  // líneas ni se enteran.
+  const MARGEN = 6
+  const xTabla0 = Math.min(...L.filas.map((f2) => f2[1]))
+  const xTabla1 = Math.max(...L.filas.map((f2) => f2[1] + f2[5]))
+  const datos = [
+    { x0: xTabla0, x1: xTabla1, abajo: L.tabla.linea + dyCampos + dyFilas + 8 }
+  ]
+  const solapa = (a, b) => !(a.x1 < b.x0 || b.x1 < a.x0)
+  for (const c of L.campos) {
+    if (c.y <= umbral || c.y >= yFijo) continue
+    const x0 = c.ancla ? c.x - c.w : c.x
+    datos.push({ x0, x1: c.ancla ? c.x : c.x + c.w, abajo: c.y + encima(c.y) + dyFilas + 8 })
+  }
+  for (const [fx, fy, fw] of L.fijos) {
+    if (fy <= umbral || fy >= yFijo) continue
+    datos.push({ x0: fx, x1: fx + fw, abajo: fy + encima(fy) + dyFilas + 8 })
+  }
+  const abajo = []
+  for (const [px, py, pw] of L.pinturas) if (py >= yFijo) abajo.push({ x0: px, x1: px + pw, y: py })
+  for (const [fx, fy, fw] of L.fijos) if (fy >= yFijo) abajo.push({ x0: fx, x1: fx + fw, y: fy })
+  if (L.sello) abajo.push({ x0: L.sello[0], x1: L.sello[0] + L.sello[2], y: L.sello[1] })
+
+  let empuje = 0
+  for (const b of abajo) {
+    let rel = null
+    for (const dd of datos) {
+      if (!solapa(dd, b)) continue
+      rel = rel === null || dd.abajo > rel ? dd.abajo : rel
+    }
+    if (rel !== null) empuje = Math.max(empuje, rel + MARGEN - b.y)
+  }
+  empuje = Math.max(0, Math.ceil(empuje))
+
+  // Desplazamiento de cualquier elemento según dónde esté:
+  //   por encima de la tabla  -> solo le afectan los campos de encima;
+  //   entre la tabla y abajo  -> sigue el crecimiento de filas;
+  //   bloque inferior         -> solo el empuje (ley y firmas fijas).
+  const desp = (y) => (y >= yFijo ? empuje : encima(y) + (y > umbral ? dyFilas : 0))
+
+  const f = L.fondo
+  const fondo = `<rect x="${f[0]}" y="${f[1]}" width="${f[2]}" height="${n2(f[3] + empuje)}" fill="#ffffff"/>`
+
+  const e = empresaDe(ctx)
+  const [sx, sy, sw, sh] = L.sello || [0, 0, 0, 0]
+  const firmas =
+    imagenTag(e.firma, sx, sy + empuje, sw, sh / 2) +
+    imagenTag(e.sello, sx, sy + sh / 2 + empuje, sw, sh / 2)
+
+  const cuerpo = [
+    fondo,
+    pinturasHtml(L, desp),
+    imagenTag(e.logo, L.logo[0], L.logo[1], L.logo[2], L.logo[3]),
+    fijosHtml(L, desp, omitir),
+    bloquesHtml(L, bloques, desp),
+    camposHtml(L, valores, desp),
+    filasHtml(L, lista, ctx, tipo, contribucion, dyCampos),
+    firmas
+  ].join('')
+
+  // La hoja crece solo cuando el bloque inferior ya no cabe en A4.
+  let contenido = f[1] + f[3] + empuje
+  for (const [, y] of L.fijos) contenido = Math.max(contenido, y + desp(y) + 8)
+  for (const b of bloques) {
+    const yMax = Math.max(...b.lineas)
+    contenido = Math.max(contenido, yMax + desp(yMax) + 8)
+  }
+  for (const c of L.campos) {
+    contenido = Math.max(
+      contenido,
+      c.y + desp(c.y) + (c.lineas.length - 1) * pasoDe(c) + 8
+    )
+  }
+  contenido = Math.max(contenido, L.tabla.linea + dyCampos + dyFilas + 8)
+  const alto = Math.max(L.alto, Math.ceil(contenido))
+
+  return hoja(titulo, cuerpo, alto)
+}
+
+// ------------------------------------------------------------
+// COMPROBANTE DE RETENCIÓN DE IVA
+// ------------------------------------------------------------
+// d: salida de retencionIvaDeDocumento (seniatTxt.js)
+// ctx: { empresa, proveedor, porcentajeContribucion }
+export function htmlComprobanteIva(d = {}, ctx = {}) {
+  const contribucion = Number(ctx.porcentajeContribucion)
+  const pct = isFinite(contribucion) && contribucion > 0 ? contribucion : 75
+
+  return construir({
+    L: LAYOUT_IVA,
+    tipo: 'iva',
+    d,
+    ctx,
+    contribucion: pct,
+    titulo: 'COMPROBANTE DE RETENCION DE IMPUESTO AL VALOR AGREGADO',
+    omitir: new Set([460, 472, 485, PIE_IVA.y]),
+    bloques: [
+      { x: 46, lineas: [460, 472, 485], tam: 8.2, renglones: LEY_IVA_LINEAS },
+      {
+        x: PIE_IVA.x,
+        lineas: [PIE_IVA.y],
+        tam: PIE_IVA.tam,
+        negrita: PIE_IVA.negrita,
+        ancho: PIE_IVA.ancho,
+        renglones: [ART16_PROVIDENCIA_IVA]
+      }
+    ]
+  })
+}
+
+// ------------------------------------------------------------
+// COMPROBANTE DE RETENCIÓN DE ISLR
+// ------------------------------------------------------------
+// d: salida de retencionIslrDeDocumento (seniatXml.js)
+// ctx: { empresa, proveedor }
+export function htmlComprobanteIslr(d = {}, ctx = {}) {
+  return construir({
+    L: LAYOUT_ISLR,
+    tipo: 'islr',
+    d,
+    ctx,
+    contribucion: 0,
+    titulo: 'COMPROBANTE DE RETENCION DE IMPUESTO SOBRE LA RENTA',
+    omitir: new Set([396, 408, 421, 433]),
+    bloques: [
+      { x: 92, lineas: [396], tam: 6.7, negrita: true, renglones: [DECRETO_ISLR_LINEAS[0]] },
+      { x: 92, lineas: [408, 421, 433], tam: 8.2, renglones: DECRETO_ISLR_LINEAS.slice(1) }
+    ]
+  })
+}
