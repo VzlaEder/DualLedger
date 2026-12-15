@@ -9,7 +9,10 @@ import {
   ART16_PROVIDENCIA_IVA,
   DECRETO_ISLR,
   medir,
-  envolver
+  envolver,
+  ajustarMonto,
+  limiteDeCampo,
+  esMonto
 } from '../src/utils/comprobanteRetencion.js'
 
 // Réplica de los comprobantes reales del cliente:
@@ -292,3 +295,51 @@ test('envolver parte el texto en renglones que caben en el ancho', () => {
 function escapado(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
+
+// ---------------------------------------------------------------
+// Desbordamiento: direcciones fiscales largas y montos altos
+// ---------------------------------------------------------------
+
+test('ajustarMonto: un monto nunca se parte ni se trunca', () => {
+  const grande = '1.234.567.890,12'
+  const r = ajustarMonto(grande, 8.2, 60)
+  assert.equal(r.lineas.length, 1, 'una sola línea')
+  assert.equal(r.lineas[0], grande, 'sin perder dígitos ni …')
+  assert.ok(r.tam >= 5.5, 'no baja del mínimo legible')
+  // Un monto corto se queda con su tamaño original.
+  assert.deepEqual(ajustarMonto('10,00', 8.2, 60), { tam: 8.2, lineas: ['10,00'] })
+})
+
+test('limiteDeCampo: las direcciones pueden ocupar más renglones que el formato base', () => {
+  const dir = { id: 'dirAgente', max: 3 }
+  assert.ok(limiteDeCampo(dir) > dir.max, 'la dirección se imprime completa')
+  assert.equal(limiteDeCampo({ id: 'fecha', max: 1 }), 1, 'los demás campos no cambian')
+  assert.equal(esMonto('total'), true)
+  assert.equal(esMonto('fecha'), false)
+})
+
+test('dirección fiscal enorme: se imprime completa (sin …) y empuja el dibujo', () => {
+  const direccion = [
+    'AVENIDA PRINCIPAL DEL SECTOR INDUSTRIAL, GALPÓN 47-A, ZONA POSTAL 1060,',
+    'ENTRE CALLEJÓN LOS PINOS Y AVENIDA SAN JOSÉ, FRENTE A LA PLANTA DE',
+    'TRATAMIENTO, MUNICIPIO CARACHE, ESTADO TRUJILLO, REPÚBLICA BOLIVARIANA',
+    'DE VENEZUELA, TELÉFONO (0272) 123-4567, APARTADO POSTAL 2103'
+  ].join(' ')
+  const html = htmlComprobanteIva(
+    datosIva(),
+    { ...ctx(), empresa: { ...EMPRESA, direccion } }
+  )
+  const texto = plano(html)
+  assert.ok(texto.includes('APARTADO POSTAL 2103'), 'conserva el final de la dirección')
+  assert.ok(!texto.includes('…'), 'no se trunca')
+  // La hoja crece (o empuja) pero sigue siendo imprimible en A4.
+  assert.ok(html.includes('@page{size:A4 landscape;margin:0}'))
+})
+
+test('monto total altísimo en el comprobante ISLR: todos los dígitos', () => {
+  const datos = { ...datosIslr(), montoRetenido: 1234567890.12 }
+  const html = htmlComprobanteIslr(datos, ctx())
+  const texto = plano(html)
+  assert.ok(texto.includes('1234567890,12'), 'el monto completo: ' + texto.slice(0, 200))
+  assert.ok(!texto.includes('…'))
+})

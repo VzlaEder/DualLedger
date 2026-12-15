@@ -125,6 +125,34 @@ function ajustar(txt, tam, max, maxLineas, negrita = false) {
   return { tam: t, lineas }
 }
 
+// Montos: NUNCA se parten ni se truncan (perder un dígito de un monto
+// es peor que un renglón apretado). Se encogen hasta el mínimo; si aún
+// no cabe, se imprime completo al mínimo y crece hacia la izquierda
+// cuando el campo va anclado a la derecha.
+export function ajustarMonto(txt, tam, max) {
+  const s = String(txt)
+  let t = tam
+  while (t > 5.5 && medir(s, t) > max) t = Math.round((t - 0.1) * 10) / 10
+  return { tam: t, lineas: [s] }
+}
+
+// Campos de texto largo (direcciones fiscales): en vez de truncarse con
+// "…" pueden ocupar renglones de más. El dibujo empuja la tabla y el
+// bloque inferior hacia abajo y la hoja crece (luego escala a A4).
+const CAMPOS_EXTENSIBLES = new Set(['dirAgente', 'dirSujeto', 'dirFiscal'])
+const MAX_LINEAS_EXTENSIBLE = 6
+
+export function limiteDeCampo(c) {
+  return CAMPOS_EXTENSIBLES.has(c.id) ? Math.max(c.max, MAX_LINEAS_EXTENSIBLE) : c.max
+}
+
+// Ids cuyo valor es un monto/número: no se parten ni se truncan.
+const IDS_MONTO = new Set(['total', 'monto', 'base', 'iva', 'porcentaje', 'sustraendo', 'sinIva', 'compra'])
+
+export function esMonto(id) {
+  return IDS_MONTO.has(id)
+}
+
 // Interlineado de un campo del layout (si el formato trae un segundo
 // renglón se respeta su medida; si no, el estándar de 12 pt).
 function pasoDe(c) {
@@ -367,7 +395,9 @@ function camposHtml(L, valores, desp) {
   for (const c of L.campos) {
     const v = valores[c.id]
     if (v === undefined || v === null || v === '') continue
-    const { tam, lineas } = ajustar(String(v), c.tam, c.w, c.max, false)
+    const { tam, lineas } = esMonto(c.id)
+      ? ajustarMonto(String(v), c.tam, c.w)
+      : ajustar(String(v), c.tam, c.w, limiteDeCampo(c), false)
     const paso = c.lineas.length > 1 ? c.lineas[1] - c.lineas[0] : 12
     const y0 = c.y + desp(c.y)
     lineas.forEach((l, i) => {
@@ -473,7 +503,9 @@ function construir({ L, tipo, d, ctx, titulo, bloques, omitir, contribucion }) {
     const usadas =
       v === undefined || v === null || v === ''
         ? 0
-        : ajustar(String(v), c.tam, c.w, c.max, false).lineas.length
+        : esMonto(c.id)
+          ? 1
+          : ajustar(String(v), c.tam, c.w, limiteDeCampo(c), false).lineas.length
     const extra = Math.max(0, usadas - c.lineas.length) * pasoDe(c)
     const g = Math.round(c.y / 6)
     grupos.set(g, Math.max(grupos.get(g) || 0, extra))
