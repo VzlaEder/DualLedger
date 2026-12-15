@@ -6,7 +6,12 @@ import {
   setEmpresaActiva,
   crearEmpresa,
   eliminarEmpresa,
-  subscribeEmpresas
+  subscribeEmpresas,
+  empresaElegidaEnSesion,
+  empresaMatriz,
+  matrizDeEmpresa,
+  marcarEmpresaMatriz,
+  actualizarEmpresa
 } from '../src/utils/empresa.js'
 
 // Nota: empresa.js mantiene estado en el módulo (sin localStorage en
@@ -190,4 +195,118 @@ test('subscribeEmpresas avisa al cambiar de empresa y se puede cancelar', () => 
   cancelar()
   setEmpresaActiva(listarEmpresas().find((e) => e.id !== otra.id).id)
   assert.equal(avisos, 1, 'tras cancelar ya no avisa')
+})
+
+// === Selector inicial: se elige empresa una vez por sesión ===
+
+test('la marca de sesión del selector se pone al elegir empresa', () => {
+  // Node 26 ya trae sessionStorage en memoria; se parte de una sesión limpia.
+  globalThis.sessionStorage.removeItem('dualledger.empresaElegidaSesion.v1')
+  assert.equal(empresaElegidaEnSesion(), false, 'al iniciar la sesión no hay marca')
+  const r = setEmpresaActiva(listarEmpresas()[0].id)
+  assert.equal(r.ok, true)
+  assert.equal(empresaElegidaEnSesion(), true, 'tras elegir, el selector no vuelve')
+  // Una sesión nueva (sin la clave) vuelve a mostrar el selector.
+  globalThis.sessionStorage.removeItem('dualledger.empresaElegidaSesion.v1')
+  assert.equal(empresaElegidaEnSesion(), false)
+})
+
+// === Empresa matriz (solo Administrador) ===
+
+test('solo el Administrador puede marcar la matriz', () => {
+  const emp = listarEmpresas()[0]
+  const r = marcarEmpresaMatriz(emp.id, true, 'Consultor')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /Administrador/)
+  assert.equal(empresaMatriz(), null, 'el consultor no cambia nada')
+})
+
+test('marcar matriz: única y se mueve al marcar otra', () => {
+  const lista = listarEmpresas()
+  const a = lista[0]
+  const b = lista[1]
+  assert.ok(b, 'se necesitan 2 empresas')
+  assert.equal(marcarEmpresaMatriz(a.id, true, 'Administrador').ok, true)
+  assert.equal(empresaMatriz().id, a.id)
+  // Marcar otra mueve la matriz (solo hay una).
+  assert.equal(marcarEmpresaMatriz(b.id, true, 'Administrador').ok, true)
+  assert.equal(empresaMatriz().id, b.id)
+  assert.ok(!listarEmpresas().find((e) => e.id === a.id).esMatriz)
+  // Desmarcar
+  assert.equal(marcarEmpresaMatriz(b.id, false, 'Administrador').ok, true)
+  assert.equal(empresaMatriz(), null)
+})
+
+test('crear una hija desde la matriz guarda su matrizId', () => {
+  const m = listarEmpresas()[0]
+  marcarEmpresaMatriz(m.id, true, 'Administrador')
+  const hija = crearEmpresa({ nombre: 'HIJA MATRIZ', rif: 'J-123123123', matrizId: m.id }, 'Administrador')
+  assert.equal(hija.ok, true, hija.error)
+  assert.equal(hija.empresa.matrizId, m.id)
+  assert.deepEqual(matrizDeEmpresa(hija.empresa.id).id, m.id)
+})
+
+test('crear desde una matriz inexistente falla', () => {
+  const r = crearEmpresa({ nombre: 'X', rif: 'J-321321321', matrizId: 'no-existe' }, 'Administrador')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /matriz/i)
+})
+
+test('eliminar la matriz deja a las hijas sin herencia (sin perder datos)', () => {
+  const m = empresaMatriz()
+  const hija = listarEmpresas().find((e) => e.matrizId === m.id)
+  assert.ok(hija)
+  // La matriz no puede ser la activa para poder eliminarla.
+  setEmpresaActiva(hija.id)
+  const r = eliminarEmpresa(m.id, 'Administrador')
+  assert.equal(r.ok, true)
+  const despues = listarEmpresas().find((e) => e.id === hija.id)
+  assert.equal(despues.matrizId, undefined)
+  assert.equal(matrizDeEmpresa(hija.id), null)
+})
+
+// === Edición de una empresa ya creada ===
+
+test('actualizarEmpresa: solo Administrador', () => {
+  const e = listarEmpresas()[0]
+  const r = actualizarEmpresa(e.id, { nombre: 'X' }, 'Consultor')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /Administrador/)
+})
+
+test('actualizarEmpresa: edita en sitio (mismo id: no se pierden sus datos)', () => {
+  const e = listarEmpresas()[0]
+  const r = actualizarEmpresa(
+    e.id,
+    { nombre: 'EDITADA C.A.', rif: 'J-505050505', ejercicioDesde: '02-01' },
+    'Administrador'
+  )
+  assert.equal(r.ok, true, r.error)
+  assert.equal(r.empresa.id, e.id, 'conserva el id (y su IndexedDB)')
+  const despues = listarEmpresas().find((x) => x.id === e.id)
+  assert.equal(despues.nombre, 'EDITADA C.A.')
+  assert.equal(despues.rif, 'J-505050505')
+  assert.equal(despues.ejercicioDesde, '02-01')
+  assert.equal(despues.ejercicioHasta, e.ejercicioHasta, 'lo no enviado no cambia')
+})
+
+test('actualizarEmpresa: RIF de otra empresa falla', () => {
+  const lista = listarEmpresas()
+  const a = lista[0]
+  const b = lista[1]
+  const r = actualizarEmpresa(a.id, { rif: b.rif }, 'Administrador')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /RIF/)
+})
+
+test('actualizarEmpresa: conserva la imagen existente y la borra con cadena vacía', () => {
+  const e = listarEmpresas()[0]
+  const png = 'data:image/png;base64,iVBORw0KGgo='
+  assert.equal(actualizarEmpresa(e.id, { logo: png }, 'Administrador').ok, true)
+  // Sin enviar logo -> se conserva
+  assert.equal(actualizarEmpresa(e.id, { nombre: 'EDITADA 2 C.A.' }, 'Administrador').ok, true)
+  assert.equal(listarEmpresas().find((x) => x.id === e.id).logo, png)
+  // Con '' -> se borra
+  assert.equal(actualizarEmpresa(e.id, { logo: '' }, 'Administrador').ok, true)
+  assert.equal(listarEmpresas().find((x) => x.id === e.id).logo, undefined)
 })

@@ -17,6 +17,10 @@ import { puede } from './roles.js'
 
 const CLAVE_LISTA = 'dualledger.empresas.v1'
 const CLAVE_ACTIVA = 'dualledger.empresaActiva.v1'
+// Marca de sesión del selector inicial: al iniciar la aplicación (o un
+// tab nuevo) se pide elegir el cliente/empresa antes de entrar. Se
+// guarda en sessionStorage para no repetir el selector en cada recarga.
+const CLAVE_ELEGIDA_SESION = 'dualledger.empresaElegidaSesion.v1'
 
 const EMPRESA_DEFECTO = Object.freeze({
   id: 'emp-1',
@@ -37,6 +41,36 @@ function storage() {
   }
 }
 
+// sessionStorage tampoco existe en Node: se usa sin persistencia.
+function storageSesion() {
+  try {
+    return typeof sessionStorage !== 'undefined' ? sessionStorage : null
+  } catch {
+    return null
+  }
+}
+
+// ¿El usuario ya eligió empresa en esta sesión del navegador?
+// El router lo usa para mostrar el selector inicial "Seleccionar
+// Cliente" al iniciar, una sola vez por sesión.
+export function empresaElegidaEnSesion() {
+  const s = storageSesion()
+  try {
+    return !!(s && s.getItem(CLAVE_ELEGIDA_SESION))
+  } catch {
+    return false
+  }
+}
+
+function marcarEmpresaElegida() {
+  const s = storageSesion()
+  try {
+    if (s) s.setItem(CLAVE_ELEGIDA_SESION, '1')
+  } catch {
+    // Sin sessionStorage el selector reaparece: tolerable.
+  }
+}
+
 function cargar() {
   if (empresas) return
   const s = storage()
@@ -51,7 +85,9 @@ function cargar() {
   empresas = Array.isArray(lista)
     ? lista.filter((e) => e && e.id && e.nombre && e.rif)
     : []
-  if (!empresas.length) empresas = [EMPRESA_DEFECTO]
+  // Copia (no el objeto congelado): las empresas se editan en memoria
+  // (marcar matriz, cambiar ejercicio...) antes de persistir.
+  if (!empresas.length) empresas = [{ ...EMPRESA_DEFECTO }]
   const guardada = s ? s.getItem(CLAVE_ACTIVA) : null
   activaId = empresas.some((e) => e.id === guardada) ? guardada : empresas[0].id
 }
@@ -132,6 +168,9 @@ export function setEmpresaActiva(id) {
   }
   activaId = id
   persistir()
+  // Elección explícita del usuario: el selector inicial no vuelve a
+  // aparecer en esta sesión.
+  marcarEmpresaElegida()
   notificar()
   return { ok: true, empresa: empresaActiva() }
 }
@@ -152,6 +191,18 @@ export function crearEmpresa(datos, rol) {
   if (empresas.some((e) => e.rif.toUpperCase() === rif)) {
     return { ok: false, error: 'Ya existe una empresa con ese RIF' }
   }
+  // Marcar como matriz es configuración de empresas: solo Administrador.
+  const esMatriz = !!(datos && datos.esMatriz)
+  if (esMatriz && !puede(rol, 'empresa_editar')) {
+    return { ok: false, error: 'Requiere rol Administrador' }
+  }
+  const matrizId = (datos && datos.matrizId) || null
+  if (matrizId) {
+    const matriz = empresas.find((e) => e.id === matrizId)
+    if (!matriz || !matriz.esMatriz) {
+      return { ok: false, error: 'La empresa matriz no existe' }
+    }
+  }
   const errorLogo = validarImagen(datos.logo, 'El logo')
   if (errorLogo) return { ok: false, error: errorLogo }
   const errorFirma = validarImagen(datos.firma, 'La firma')
@@ -168,7 +219,87 @@ export function crearEmpresa(datos, rol) {
   if (datos.logo) empresa.logo = datos.logo
   if (datos.firma) empresa.firma = datos.firma
   if (datos.sello) empresa.sello = datos.sello
+  if (esMatriz) {
+    // Solo puede haber una matriz: se mueve la marca.
+    for (const e of empresas) delete e.esMatriz
+    empresa.esMatriz = true
+  }
+  if (matrizId && !esMatriz) empresa.matrizId = matrizId
   empresas.push(empresa)
+  persistir()
+  notificar()
+  return { ok: true, empresa: { ...empresa } }
+}
+
+// Edición de una empresa ya creada: se modifica en sitio (mismo id),
+// así conserva todos sus datos (su IndexedDB va por id).
+export function actualizarEmpresa(id, datos, rol) {
+  if (!puede(rol, 'empresa_editar')) {
+    return { ok: false, error: 'Requiere rol Administrador' }
+  }
+  cargar()
+  const empresa = empresas.find((e) => e.id === id)
+  if (!empresa) return { ok: false, error: 'Empresa no encontrada' }
+  const d = datos || {}
+  const nombre = String(d.nombre !== undefined ? d.nombre : empresa.nombre).trim()
+  const rif = String(d.rif !== undefined ? d.rif : empresa.rif).trim().toUpperCase()
+  if (!nombre) return { ok: false, error: 'Falta el nombre de la empresa' }
+  if (!rif) return { ok: false, error: 'Falta el RIF' }
+  if (empresas.some((e) => e.id !== id && e.rif.toUpperCase() === rif)) {
+    return { ok: false, error: 'Ya existe una empresa con ese RIF' }
+  }
+  for (const [campo, etiqueta] of [['logo', 'El logo'], ['firma', 'La firma'], ['sello', 'El sello']]) {
+    const error = validarImagen(d[campo], etiqueta)
+    if (error) return { ok: false, error }
+  }
+  empresa.nombre = nombre
+  empresa.rif = rif
+  if (d.ejercicioDesde) empresa.ejercicioDesde = d.ejercicioDesde
+  if (d.ejercicioHasta) empresa.ejercicioHasta = d.ejercicioHasta
+  for (const campo of ['logo', 'firma', 'sello']) {
+    if (d[campo]) empresa[campo] = d[campo]
+    else if (d[campo] === '') delete empresa[campo]
+  }
+  persistir()
+  notificar()
+  return { ok: true, empresa: { ...empresa } }
+}
+
+// La empresa matriz (o null). Solo hay una.
+export function empresaMatriz() {
+  cargar()
+  const m = empresas.find((e) => e.esMatriz)
+  return m ? { ...m } : null
+}
+
+// Matriz de la que hereda una empresa (o null).
+export function matrizDeEmpresa(empresaId) {
+  cargar()
+  const e = empresas.find((x) => x.id === empresaId)
+  if (!e || !e.matrizId) return null
+  const m = empresas.find((x) => x.id === e.matrizId)
+  return m ? { ...m } : null
+}
+
+// Marca/desmarca una empresa como matriz (solo Administrador).
+// Al marcar una, se desmarca la anterior: la matriz es única.
+export function marcarEmpresaMatriz(id, esMatriz, rol) {
+  if (!puede(rol, 'empresa_editar')) {
+    return { ok: false, error: 'Solo el Administrador puede configurar la matriz' }
+  }
+  cargar()
+  const empresa = empresas.find((e) => e.id === id)
+  if (!empresa) return { ok: false, error: 'Empresa no encontrada' }
+  if (esMatriz) {
+    for (const e of empresas) {
+      if (e.id !== id) delete e.esMatriz
+    }
+    empresa.esMatriz = true
+    // La matriz no puede ser hija de otra.
+    delete empresa.matrizId
+  } else {
+    delete empresa.esMatriz
+  }
   persistir()
   notificar()
   return { ok: true, empresa: { ...empresa } }
@@ -187,6 +318,10 @@ export function eliminarEmpresa(id, rol) {
     return { ok: false, error: 'Empresa no encontrada' }
   }
   empresas = empresas.filter((e) => e.id !== id)
+  // Si era la matriz, las hijas quedan sin herencia (conservan sus datos).
+  for (const e of empresas) {
+    if (e.matrizId === id) delete e.matrizId
+  }
   persistir()
   notificar()
   return { ok: true }

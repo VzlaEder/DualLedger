@@ -1,7 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nombreDbEmpresa } from '../src/stores/maestrosDb.js'
+import { nombreDbEmpresa, borrarBaseDeEmpresa } from '../src/stores/maestrosDb.js'
 import { filtrarPorEmpresa } from '../src/services/aislamientoServidor.js'
+
+test('borrarBaseDeEmpresa no rompe sin IndexedDB (Node) y lo reporta', async () => {
+  const r = await borrarBaseDeEmpresa('emp-x')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /IndexedDB/i)
+})
 
 // ============================================================
 // Aislamiento de datos por empresa (requisito del cliente:

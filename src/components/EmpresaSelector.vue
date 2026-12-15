@@ -3,7 +3,7 @@
     <div class="selector-card">
       <div class="selector-header">
         <div class="logo-area">
-          <img v-if="empresaActiva?.logo" :src="empresaActiva.logo" alt="Logo" class="logo-img" />
+          <img v-if="activa?.logo" :src="activa.logo" alt="Logo" class="logo-img" />
           <div v-else class="logo-placeholder">🏢</div>
         </div>
         <div class="titulo-area">
@@ -42,15 +42,19 @@
               </div>
             </div>
             <div class="empresa-acciones">
+              <span v-if="e.esMatriz" class="badge-matriz">MATRIZ</span>
               <span v-if="e.id === empresaActivaId" class="badge-activa">ACTIVA</span>
               <button v-else class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
+              <button v-if="puedeCrear && matriz && e.matrizId === matriz.id" class="btn btn-small" @click.stop="actualizarDesdeMatriz(e)">↻ Desde matriz</button>
+              <button v-if="puedeCrear" class="btn btn-small" @click.stop="alternarMatriz(e)">{{ e.esMatriz ? 'Quitar matriz' : 'Marcar matriz' }}</button>
+              <button v-if="puedeCrear" class="btn btn-small" @click.stop="editarEmpresa(e)">Editar</button>
               <button v-if="puedeCrear" class="btn btn-small btn-danger" @click.stop="confirmarEliminar(e)">Eliminar</button>
             </div>
           </div>
         </div>
 
         <div class="acciones-pie">
-          <button class="btn btn-ghost" @click="$router.push({ name: 'dashboard' })">← Volver al dashboard</button>
+          <button class="btn btn-ghost" @click="continuarConActiva">← Volver al dashboard</button>
           <button v-if="puedeCrear" class="btn btn-primary" @click="abrirCrear">+ Nueva empresa</button>
         </div>
       </div>
@@ -91,6 +95,18 @@
               <input type="file" accept="image/*" @change="onImagenChange('sello')" class="input" />
               <img v-if="form.sello" :src="form.sello" alt="Sello preview" class="preview-img" />
             </div>
+            <div v-if="!editandoEmpresa" class="field field-wide">
+              <label class="check-line">
+                <input v-model="form.esMatriz" type="checkbox" />
+                Marcar como empresa matriz (modelo para otras empresas)
+              </label>
+            </div>
+            <div v-if="!editandoEmpresa && matriz && !form.esMatriz" class="field field-wide">
+              <label class="check-line">
+                <input v-model="form.usarMatriz" type="checkbox" />
+                Generar datos predeterminados desde la matriz: {{ matriz.nombre }}
+              </label>
+            </div>
           </div>
           <div class="modal-actions">
             <button class="btn" @click="cerrarModal">Cancelar</button>
@@ -106,10 +122,32 @@
         <div class="modal">
           <h3>Confirmar eliminación</h3>
           <p>¿Eliminar la empresa <strong>{{ empresaEliminar?.nombre }}</strong> ({{ empresaEliminar?.rif }})?</p>
-          <p class="aviso">Esta acción no se puede deshacer. Se borrarán todos sus datos locales.</p>
+          <p class="aviso">Esta acción no se puede deshacer. Se borrarán todos sus datos locales.
+            <span v-if="empresaEliminar && empresaEliminar.id === empresaActivaId && empresas.length > 1">
+              Es la empresa activa: se cambiará la activa a otra antes de eliminarla.
+            </span>
+            <span v-if="empresaEliminar && empresaEliminar.id === empresaActivaId && empresas.length === 1">
+              No puedes eliminar la única empresa.
+            </span>
+          </p>
           <div class="modal-actions">
             <button class="btn" @click="cerrarModalEliminar">Cancelar</button>
             <button class="btn btn-danger" @click="eliminarEmpresaConfirmada">Eliminar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal confirmar actualización desde la matriz -->
+      <div v-if="modalMatriz" class="modal-backdrop" @click.self="cerrarModalMatriz">
+        <div class="modal">
+          <h3>Aplicar configuración de la matriz</h3>
+          <p>¿Aplicar la configuración de <strong>{{ matriz?.nombre }}</strong> a
+            <strong>{{ empresaMatrizDestino?.nombre }}</strong>?</p>
+          <p class="aviso">Se reemplazarán plan de cuentas, parámetros y conceptos.
+            Los documentos y maestros de {{ empresaMatrizDestino?.nombre }} NO se tocan.</p>
+          <div class="modal-actions">
+            <button class="btn" @click="cerrarModalMatriz">Cancelar</button>
+            <button class="btn btn-primary" :disabled="guardando" @click="aplicarMatrizConfirmada">Aplicar desde matriz</button>
           </div>
         </div>
       </div>
@@ -128,8 +166,13 @@ import {
   empresaActiva,
   setEmpresaActiva,
   crearEmpresa,
-  eliminarEmpresa
+  actualizarEmpresa,
+  eliminarEmpresa,
+  marcarEmpresaMatriz
 } from '../utils/empresa.js'
+import { copiarConfiguracionDeMatriz } from '../services/matrizEmpresa.js'
+import { borrarBaseDeEmpresa } from '../stores/maestrosDb.js'
+import { can, state } from '../utils/auth.js'
 
 const RE_IMG = /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i
 
@@ -158,15 +201,30 @@ export default {
       empresaActivaId: null,
       modalCrear: false,
       editandoEmpresa: false,
-      form: { nombre: '', rif: '', ejercicioDesde: '01-01', ejercicioHasta: '12-31', logo: '', firma: '', sello: '' },
+      form: { nombre: '', rif: '', ejercicioDesde: '01-01', ejercicioHasta: '12-31', logo: '', firma: '', sello: '', esMatriz: false, usarMatriz: false },
       guardando: false,
       modalEliminar: false,
-      empresaEliminar: null
+      empresaEliminar: null,
+      modalMatriz: false,
+      empresaMatrizDestino: null
     }
   },
   computed: {
     puedeCrear() {
-      return this.$store?.state?.user?.rol === 'Administrador' || true // por ahora true para testing
+      // Crear/editar/eliminar empresas y configurar la matriz es
+      // exclusivo del Administrador (utils/roles.js).
+      return can('empresa_crear')
+    },
+    rolActual() {
+      return (state.currentUser && state.currentUser.rol) || null
+    },
+    matriz() {
+      // Desde la lista reactiva de empresas (no de empresaMatriz(), que
+      // no es reactivo y dejaría el valor viejo tras marcar la matriz).
+      return this.empresas.find((e) => e.esMatriz) || null
+    },
+    activa() {
+      return empresaActiva()
     }
   },
   async mounted() {
@@ -187,14 +245,53 @@ export default {
       if (res.ok) {
         this.empresaActivaId = id
         showToast(`Empresa activa: ${res.empresa.nombre}`)
-        this.$router.push({ name: 'dashboard' })
+        this.irADestino()
       } else {
         showToast(res.error, { type: 'error' })
       }
     },
+    // Continuar con la empresa activa también cuenta como elección:
+    // si no, el guard del router volvería a traer al selector.
+    continuarConActiva() {
+      if (this.empresaActivaId) setEmpresaActiva(this.empresaActivaId)
+      this.irADestino()
+    },
+    // Vuelve a donde el usuario quería ir antes del selector inicial.
+    irADestino() {
+      const redirect = this.$route.query.redirect
+      if (typeof redirect === 'string' && redirect.startsWith('/')) {
+        this.$router.push(redirect)
+      } else {
+        this.$router.push({ name: 'dashboard' })
+      }
+    },
     abrirCrear() {
-      this.form = { nombre: '', rif: '', ejercicioDesde: '01-01', ejercicioHasta: '12-31', logo: '', firma: '', sello: '' }
+      this.form = {
+        nombre: '', rif: '', ejercicioDesde: '01-01', ejercicioHasta: '12-31',
+        logo: '', firma: '', sello: '',
+        esMatriz: false,
+        // Si hay matriz, se ofrece generar los datos predeterminados.
+        usarMatriz: !!this.matriz
+      }
       this.editandoEmpresa = false
+      this.modalCrear = true
+    },
+    // Editar una empresa ya creada (solo Administrador). Se conserva su
+    // id: su base de datos y todos sus registros siguen intactos.
+    editarEmpresa(e) {
+      if (!this.puedeCrear || !e) return
+      this.form = {
+        nombre: e.nombre || '',
+        rif: e.rif || '',
+        ejercicioDesde: e.ejercicioDesde || '01-01',
+        ejercicioHasta: e.ejercicioHasta || '12-31',
+        logo: e.logo || '',
+        firma: e.firma || '',
+        sello: e.sello || '',
+        esMatriz: false,
+        usarMatriz: false
+      }
+      this.editandoEmpresa = e.id
       this.modalCrear = true
     },
     async onImagenChange(campo) {
@@ -217,15 +314,29 @@ export default {
       }
       this.guardando = true
       try {
+        const rol = this.rolActual
         let res
         if (this.editandoEmpresa) {
-          // Para editar, eliminamos y recreamos (simplificado)
-          await eliminarEmpresa(this.editandoEmpresa, 'Administrador')
-          res = await crearEmpresa(this.form, 'Administrador')
+          // Edición en sitio: mismo id -> conserva todos sus datos.
+          res = actualizarEmpresa(this.editandoEmpresa, this.form, rol)
         } else {
-          res = await crearEmpresa(this.form, 'Administrador')
+          res = await crearEmpresa({
+            ...this.form,
+            matrizId: this.form.usarMatriz && this.matriz ? this.matriz.id : null
+          }, rol)
         }
         if (res.ok) {
+          // Datos predeterminados desde la matriz (solo configuración:
+          // plan de cuentas, parámetros, conceptos...).
+          if (!this.editandoEmpresa && this.form.usarMatriz && this.matriz) {
+            try {
+              const copia = await copiarConfiguracionDeMatriz(this.matriz.id, res.empresa.id)
+              if (copia.ok) showToast('Datos de la matriz aplicados a la nueva empresa', { type: 'success' })
+              else showToast(copia.error, { type: 'warning' })
+            } catch (err) {
+              showToast('No se pudo copiar la matriz: ' + (err.message || err), { type: 'warning' })
+            }
+          }
           showToast(this.editandoEmpresa ? 'Empresa actualizada' : 'Empresa creada')
           this.modalCrear = false
           await this.cargar()
@@ -233,6 +344,47 @@ export default {
         } else {
           showToast(res.error, { type: 'error' })
         }
+      } finally {
+        this.guardando = false
+      }
+    },
+
+    // Marca/desmarca la empresa como matriz (solo Administrador).
+    async alternarMatriz(e) {
+      if (!this.puedeCrear) return
+      const res = marcarEmpresaMatriz(e.id, !e.esMatriz, this.rolActual)
+      if (!res.ok) {
+        showToast(res.error, { type: 'error' })
+        return
+      }
+      showToast(res.empresa.esMatriz
+        ? `${res.empresa.nombre} es ahora la empresa matriz`
+        : `Matriz desmarcada: ${res.empresa.nombre}`)
+      await this.cargar()
+    },
+
+    // Aplica de nuevo la configuración de la matriz a una hija,
+    // con confirmación (requisito: confirmación manual por empresa).
+    actualizarDesdeMatriz(e) {
+      if (!this.puedeCrear || !this.matriz) return
+      this.empresaMatrizDestino = e
+      this.modalMatriz = true
+    },
+    cerrarModalMatriz() {
+      this.modalMatriz = false
+      this.empresaMatrizDestino = null
+    },
+    async aplicarMatrizConfirmada() {
+      if (!this.matriz || !this.empresaMatrizDestino) return
+      const destino = this.empresaMatrizDestino
+      this.guardando = true
+      try {
+        const copia = await copiarConfiguracionDeMatriz(this.matriz.id, destino.id)
+        if (copia.ok) showToast(`Configuración de la matriz aplicada a ${destino.nombre}`, { type: 'success' })
+        else showToast(copia.error, { type: 'error' })
+        this.cerrarModalMatriz()
+      } catch (err) {
+        showToast('No se pudo aplicar la matriz: ' + (err.message || err), { type: 'error' })
       } finally {
         this.guardando = false
       }
@@ -249,13 +401,35 @@ export default {
       this.modalEliminar = false
       this.empresaEliminar = null
     },
-    async eliminarEmpresaConfirmada() {
+    eliminarEmpresaConfirmada() {
       if (!this.empresaEliminar) return
-      const res = await eliminarEmpresa(this.empresaEliminar.id, 'Administrador')
+      const id = this.empresaEliminar.id
+      const activa = id === this.empresaActivaId
+      const otras = this.empresas.filter((e) => e.id !== id)
+      if (activa) {
+        // La empresa activa no se puede borrar directamente: si hay
+        // otra, se cambia la activa y se elimina; si es la única, se
+        // avisa claro (la app necesita al menos una).
+        if (!otras.length) {
+          showToast('No puedes eliminar la única empresa', { type: 'error' })
+          this.cerrarModalEliminar()
+          return
+        }
+        setEmpresaActiva(otras[0].id)
+        this.empresaActivaId = otras[0].id
+      }
+      const res = eliminarEmpresa(id, this.rolActual)
       if (res.ok) {
-        showToast('Empresa eliminada')
+        // El modal promete borrar los datos locales: se borra la base
+        // IndexedDB de esa empresa (si no está en uso en otra pestaña).
+        borrarBaseDeEmpresa(id).then((borrado) => {
+          if (!borrado.ok && borrado.error) {
+            showToast('Empresa eliminada, pero su base local no se pudo borrar: ' + borrado.error, { type: 'warning' })
+          }
+        })
+        showToast(activa ? `Empresa eliminada. Activa ahora: ${otras[0].nombre}` : 'Empresa eliminada')
         this.cerrarModalEliminar()
-        await this.cargar()
+        this.cargar()
       } else {
         showToast(res.error, { type: 'error' })
       }
@@ -282,6 +456,23 @@ export default {
   width: 100%;
   max-width: 720px;
 }
+.badge-matriz {
+  background: #7c3aed;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-transform: none;
+}
+.check-line input { width: auto; }
 .selector-header {
   display: flex;
   align-items: center;
