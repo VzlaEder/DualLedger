@@ -1,5 +1,6 @@
-import { getApiUrl } from './settings.js'
+import { getApiUrl, getSeniatConfig } from './settings.js'
 import { leerToken, limpiarSesion } from './session.js'
+import { empresaActiva } from './empresa.js'
 
 // Evento global: la API rechazó la sesión (token vencido o
 // inválido). main.js lo escucha y devuelve al login.
@@ -19,6 +20,13 @@ export function resolveApiBase() {
   return (override || DEFAULT_BASE).replace(/\/+$/, '')
 }
 
+// Endpoints que usan la configuración del SENIAT
+const SENIAT_ENDPOINTS = ['/captcha', '/lookup', '/verify']
+
+function isSeniatEndpoint(path) {
+  return SENIAT_ENDPOINTS.some(ep => path.startsWith(ep))
+}
+
 async function request(path, { method = 'GET', body, signal, base } = {}) {
   const url = `${base || resolveApiBase()}${path}`
   // JWT de la sesión: todas las rutas de negocio lo exigen.
@@ -26,6 +34,18 @@ async function request(path, { method = 'GET', body, signal, base } = {}) {
   const headers = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
+  // Contexto de empresa: el back lo usa para guardar/leer en el
+  // tenant correcto (requisito: todo lo registrado queda en la
+  // empresa seleccionada). Viaja en header para no alterar los bodies.
+  const empresa = empresaActiva()
+  if (empresa && empresa.id) headers['X-Empresa-Id'] = empresa.id
+  // Configuración del SENIAT (para endpoints que la necesitan).
+  // Solo viaja la URL base: el back deriva el resto de rutas.
+  if (isSeniatEndpoint(path)) {
+    const seniat = getSeniatConfig()
+    headers['X-Seniat-Base-Url'] = seniat.baseUrl
+    headers['X-Seniat-User-Agent'] = seniat.userAgent
+  }
   const res = await fetch(url, {
     method,
     headers,

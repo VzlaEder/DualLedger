@@ -129,7 +129,7 @@
           &#9997; Factura manuscrita: revisa los campos marcados en naranja
         </div>
 
-        <div class="record-body" v-if="editingIndex !== index">
+        <div class="record-body" v-if="editingUid !== record.uid">
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'fecha') }">
             <span class="field-label">Fecha:</span>
             <span class="field-value">{{ record.fecha || '-' }}</span>
@@ -396,8 +396,8 @@ export default {
       seniatBusy: {},
       seniatError: {},
       seniatControllers: {},
-      captchaModalVisible: {},
-      captchaImage: {},
+      captchaModalVisible: false,
+      captchaImage: '',
       captchaPromiseResolve: {},
       captchaPromiseReject: {},
       captchaPromiseCleanup: {},
@@ -446,11 +446,8 @@ export default {
     getSeniatError(uid) {
       return this.seniatError[uid] || ''
     },
-    getCaptchaModalVisible(uid) {
-      return !!this.captchaModalVisible[uid]
-    },
-    getCaptchaImage(uid) {
-      return this.captchaImage[uid] || ''
+    getCaptchaImage() {
+      return this.captchaImage || ''
     },
   },
   methods: {
@@ -650,30 +647,31 @@ export default {
         record.porcentajeContribucion !== ''
     },
 
-    async verificarSENIAT(index) {
-      const record = this.records[index]
+    async verificarSENIAT(uid) {
+      const record = this.records.find((r) => r.uid === uid)
+      if (!record) return
       const rif = this.normalizeRif(record.rif)
       if (!rif) return
 
       const ERROR_NAME = /no\s+coincide|el\s+c[dó]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
       if (record.nombreRazon && ERROR_NAME.test(record.nombreRazon)) {
         const cleaned = { ...record, nombreRazon: '' }
-        this.$emit('update-record', index, cleaned)
+        this.$emit('update-record', uid, cleaned)
       }
 
       const controller = new AbortController()
-      this.seniatControllers = { ...this.seniatControllers, [index]: controller }
-      this.seniatBusy = { ...this.seniatBusy, [index]: true }
-      this.seniatError = { ...this.seniatError, [index]: '' }
+      this.seniatControllers = { ...this.seniatControllers, [uid]: controller }
+      this.seniatBusy = { ...this.seniatBusy, [uid]: true }
+      this.seniatError = { ...this.seniatError, [uid]: '' }
       try {
         const res = await verificarRifEnSeniat(rif, {
           forceRefresh: true,
           signal: controller.signal,
           onCaptchaNeeded: (captcha) => this.requestManualCaptcha(controller.signal, captcha)
         })
-        const current = this.records[index]
+        const current = this.records.find((r) => r.uid === uid)
         if (!current || this.normalizeRif(current.rif) !== rif) return
-        this.$emit('update-record', index, {
+        this.$emit('update-record', uid, {
           ...current,
           nombreRazon: res.nombreRazon || current.nombreRazon,
           porcentajeContribucion: res.porcentajeContribucion,
@@ -688,20 +686,20 @@ export default {
         const cancelled = e && (e.name === 'AbortError' ||
           (e.message && e.message.startsWith('Verificación cancelada')))
         if (cancelled) {
-          this.seniatError = { ...this.seniatError, [index]: '' }
+          this.seniatError = { ...this.seniatError, [uid]: '' }
           playErrorSound()
           showToast('Verificación cancelada', { type: 'warning' })
         } else {
           this.seniatError = {
             ...this.seniatError,
-            [index]: (e && e.message) || 'No se pudo verificar el RIF'
+            [uid]: (e && e.message) || 'No se pudo verificar el RIF'
           }
         }
       } finally {
-        this.seniatBusy = { ...this.seniatBusy, [index]: false }
-        const c = this.seniatControllers[index]
+        this.seniatBusy = { ...this.seniatBusy, [uid]: false }
+        const c = this.seniatControllers[uid]
         if (c && !c.signal.aborted) c.abort()
-        this.seniatControllers = { ...this.seniatControllers, [index]: null }
+        this.seniatControllers = { ...this.seniatControllers, [uid]: null }
         this.closeCaptchaModal()
       }
     },
@@ -802,39 +800,52 @@ export default {
       }
     },
 
-    cancelarSENIAT(index) {
-      const c = this.seniatControllers[index]
+    cancelarSENIAT(uid) {
+      const c = this.seniatControllers[uid]
       if (c) c.abort()
     },
 
-    toggleEdit(index) {
-      if (this.editingIndex === index) {
-        const original = this.records[index] || {}
-        const updated = { ...this.editForm }
-        if (this.normalizeRif(updated.rif) !== this.normalizeRif(original.rif)) {
+    // Edición por uid (nunca por posición: al borrar una fila los
+    // índices se desalinean y se editaba/borraba el registro equivocado).
+    toggleEdit(uid) {
+      const original = this.records.find((r) => r.uid === uid)
+      if (!original) return
+      if (this.editingUid === uid) {
+        const updated = { ...this.editForm, uid }
+        // Si el RIF ya existía y cambió, el nombre/% vienen del SENIAT
+        // anterior: se limpian para forzar la re-verificación. En un
+        // registro nuevo (RIF vacío -> escrito) no se borra nada, o se
+        // perdería lo que el usuario acaba de tipear.
+        const rifPrevia = this.normalizeRif(original.rif)
+        const rifNueva = this.normalizeRif(updated.rif)
+        if (rifPrevia && rifNueva && rifNueva !== rifPrevia) {
           updated.nombreRazon = ''
           updated.porcentajeContribucion = null
           updated.condicion = ''
-          this.seniatError = { ...this.seniatError, [index]: '' }
+          this.seniatError = { ...this.seniatError, [uid]: '' }
         }
         const changed = Object.keys(updated).some((k) => updated[k] !== original[k])
-        this.$emit('update-record', index, updated)
+        this.$emit('update-record', uid, updated)
         if (changed) showToast('Registro actualizado')
-        this.editingIndex = -1
+        this.editingUid = null
+        this.editForm = {}
       } else {
-        this.editForm = { ...this.records[index] }
-        this.editingIndex = index
+        this.editForm = { ...original }
+        this.editingUid = uid
       }
     },
 
-    async handleDelete(index) {
+    async handleDelete(uid) {
       const confirmed = await showConfirm('¿Eliminar este registro?', {
         confirmText: 'Eliminar',
         danger: true
       })
       if (confirmed) {
-        this.$emit('delete-record', index)
-        if (this.editingIndex === index) this.editingIndex = -1
+        this.$emit('delete-record', uid)
+        if (this.editingUid === uid) {
+          this.editingUid = null
+          this.editForm = {}
+        }
       }
     },
 

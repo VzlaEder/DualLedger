@@ -294,8 +294,12 @@ export default {
       }
     },
 
-    handleUpdateRecord(index, updatedRecord) {
-      this.records[index] = { ...updatedRecord }
+    // El hijo emite por uid (nunca por posición: al borrar una fila
+    // los índices se desalinean y se actualizaba el registro equivocado).
+    handleUpdateRecord(uid, updatedRecord) {
+      const index = this.records.findIndex((r) => r.uid === uid)
+      if (index < 0) return
+      this.records[index] = { ...updatedRecord, uid }
       this.recalculate(index)
     },
 
@@ -303,7 +307,9 @@ export default {
       this.docsRefrescarKey++
     },
 
-    handleDeleteRecord(index) {
+    handleDeleteRecord(uid) {
+      const index = this.records.findIndex((r) => r.uid === uid)
+      if (index < 0) return
       this.records.splice(index, 1)
       this.renumberRecords()
       showToast('Registro eliminado')

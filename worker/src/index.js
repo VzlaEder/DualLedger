@@ -3,20 +3,14 @@ import { corsParaOrigen, deployAutorizado } from './security.mjs'
 // (shared/seniat.mjs: antes duplicado en worker y server,
 // con parseResult divergente — hallazgo P1 del análisis).
 import {
-  SENIAT_BASE,
-  FORM_URL,
-  CAPTCHA_URL,
-  SENIAT_UA,
-  readCookies,
+  getSeniatConfig,
   normalizeCookies,
   stripCookieParts,
-  decodeHtml,
-  isLikelyImage,
-  arrayBufferToBase64,
-  fetchWithTimeout,
-  fetchWithRetry,
-  parseResult,
-  looksLikeRetry
+  normalizarRifSeniat,
+  obtenerCaptchaSeniat,
+  validarCaptchaSeniat,
+  consultarRifSeniat,
+  parseConsultaRif
 } from '../../shared/seniat.mjs'
 
 const CF_API = 'https://api.cloudflare.com/client/v4'
@@ -162,38 +156,16 @@ export default {
     }
 
     if (url.pathname === '/captcha' && request.method === 'POST') {
+      // Configuración del SENIAT (headers > env > defaults). Solo se
+      // configura la URL base: el resto de rutas se deriva de ella.
+      const reqHeaders = Object.fromEntries(request.headers.entries())
+      const seniat = getSeniatConfig(reqHeaders)
+
       try {
-        const { cookies, imageBase64 } = await fetchWithRetry(async () => {
-          const formRes = await fetchWithTimeout(FORM_URL, { redirect: 'follow', headers: { 'User-Agent': SENIAT_UA } })
-          const formCookies = stripCookieParts(readCookies(formRes.headers))
-          const cookieHeader = formCookies.join('; ')
-          const captchaRes = await fetchWithTimeout(CAPTCHA_URL, {
-            headers: { 'User-Agent': SENIAT_UA, ...(cookieHeader ? { Cookie: cookieHeader, Referer: FORM_URL } : { Referer: FORM_URL }) }
-          })
-          const captchaCookies = stripCookieParts(readCookies(captchaRes.headers))
-          const cookies = [...formCookies, ...captchaCookies.reduce((acc, c) => {
-            const name = c.split('=')[0]
-            if (acc.some((x) => x.split('=')[0] === name)) return acc
-            acc.push(c)
-            return acc
-          }, [])]
-          // fetch no lanza excepción en respuestas HTTP 5xx: validar status,
-          // content-type y magic bytes para no devolver texto como imagen.
-          if (!captchaRes.ok) {
-            throw new Error(`SENIAT respondió HTTP ${captchaRes.status} en el captcha`)
-          }
-          const ctype = String(captchaRes.headers.get('content-type') || '')
-          if (!/^image\//i.test(ctype)) {
-            throw new Error(`SENIAT no devolvió una imagen de captcha (content-type: ${ctype || 'desconocido'})`)
-          }
-          const buf = await captchaRes.arrayBuffer()
-          if (!buf || buf.byteLength === 0) throw new Error('SENIAT no devolvi\u00f3 imagen de captcha')
-          if (!isLikelyImage(buf)) {
-            throw new Error('SENIAT devolvi\u00f3 contenido que no es una imagen de captcha')
-          }
-          return { cookies, imageBase64: arrayBufferToBase64(buf) }
-        })
-        return responder({ ok: true, imageBase64, cookies })
+        const { token, imageBase64, cookies } = await obtenerCaptchaSeniat(seniat)
+        // `token` y `cookies` viajan al cliente y vuelven en /verify:
+        // el SENIAT exige que las cuatro llamadas compartan la sesión.
+        return responder({ ok: true, imageBase64, cookies, token })
       } catch (e) {
         return responder({ ok: false, error: 'No se pudo contactar el SENIAT', detail: String((e && e.message) || e) }, 502)
       }
@@ -206,7 +178,7 @@ export default {
       } catch {
         return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
-      const rif = String(body.rif || '').replace(/\s+/g, '').replace(/-/g, '').toUpperCase()
+      const rif = normalizarRifSeniat(body.rif || '')
       if (!rif) return responder({ ok: false, error: 'Falta rif' }, 400)
       if (!env.RIF_CACHE) return responder({ ok: false, hit: false })
 
@@ -227,14 +199,20 @@ export default {
         return responder({ ok: false, error: 'JSON inv\u00e1lido' }, 400)
       }
 
-      const rif = String(body.rif || '').replace(/\s+/g, '').replace(/-/g, '').toUpperCase()
+      const rif = normalizarRifSeniat(body.rif || '')
       const codigo = String(body.codigo || '').trim()
-      const cookieHeader = stripCookieParts(normalizeCookies(body.cookies)).join('; ')
+      // Mismos valores que devolvió /captcha: sin ellos el SENIAT
+      // responde 400 RIF_INQUIRY_CAPTCHA_INVALID.
+      const token = String(body.token || '').trim()
+      const cookies = stripCookieParts(normalizeCookies(body.cookies))
       const forceRefresh = !!body.forceRefresh
       const debug = !!body.debug
 
       if (!rif || !codigo) {
         return responder({ ok: false, error: 'Faltan rif o codigo' }, 400)
+      }
+      if (!token) {
+        return responder({ ok: false, error: 'Falta el token de captcha: pide uno nuevo con /captcha' }, 400)
       }
 
       try {
@@ -249,65 +227,41 @@ export default {
           }
         }
 
-        const form = new URLSearchParams()
-        form.set('p_rif', rif)
-        form.set('p_cedula', '')
-        form.set('codigo', codigo)
-        form.set('busca', 'Buscar')
+        // Configuración del SENIAT (headers > env > defaults)
+        const reqHeaders = Object.fromEntries(request.headers.entries())
+        const seniat = getSeniatConfig(reqHeaders)
 
-        const headers = {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': SENIAT_UA,
-          Referer: FORM_URL,
-          Origin: SENIAT_BASE
-        }
-        if (cookieHeader) headers.Cookie = cookieHeader
-
-        const postRes = await fetchWithRetry(() =>
-          fetchWithTimeout(FORM_URL, {
-            method: 'POST',
-            headers,
-            body: form.toString(),
-            redirect: 'follow'
-          })
-        )
-
-        const html = decodeHtml(await postRes.arrayBuffer())
-        const parsed = parseResult(html, debug)
-        const { name, pct } = parsed
-
-        if (looksLikeRetry(html)) {
-          const resp = { ok: false, captchaError: true, retryHint: MAX_RETRY_HINT }
-          if (debug) {
-            resp.rawHtml = html.slice(0, 8000)
-            resp.rawLength = html.length
-            resp.parsed = parsed
-            resp.meta = {
-              status: postRes.status,
-              headers: Object.fromEntries(postRes.headers.entries())
-            }
+        // 1) El código escrito por el usuario, contra la imagen servida.
+        const validado = await validarCaptchaSeniat(seniat, { token, codigo, cookies })
+        if (!validado.ok) {
+          if (validado.motivo === 'captcha') {
+            return responder({ ok: false, captchaError: true, retryHint: MAX_RETRY_HINT, detail: validado.mensaje })
           }
-          return responder(resp)
+          return responder({ ok: false, error: 'No se pudo validar el captcha con el SENIAT', detail: validado.mensaje }, 502)
         }
 
-        if (!name && !pct) {
-          const resp = { ok: false, error: 'No se encontraron datos para ese RIF', rawLength: html.length }
-          if (debug) {
-            resp.rawHtml = html.slice(0, 4000)
-            resp.parsed = parsed
-            resp.meta = {
-              status: postRes.status,
-              headers: Object.fromEntries(postRes.headers.entries())
-            }
+        // 2) Los datos del contribuyente.
+        const consulta = await consultarRifSeniat(seniat, { rif, token, cookies })
+        if (!consulta.ok) {
+          if (consulta.motivo === 'no-encontrado') return responder({ ok: false, notFound: true, rif })
+          if (consulta.motivo === 'captcha') {
+            return responder({ ok: false, captchaError: true, retryHint: MAX_RETRY_HINT, detail: consulta.mensaje })
           }
-          return responder(resp)
+          if (consulta.motivo === 'rif-invalido') return responder({ ok: false, error: consulta.mensaje, rif })
+          return responder({ ok: false, error: 'No se pudo consultar el SENIAT', detail: consulta.mensaje }, 502)
         }
 
+        const parsed = parseConsultaRif(consulta.datos)
         const data = {
           rif,
-          nombreRazon: name || '',
-          porcentajeContribucion: pct,
-          condicion: parsed.condicion || ''
+          nombreRazon: parsed.nombreRazon || '',
+          porcentajeContribucion: parsed.porcentajeContribucion,
+          condicion: parsed.condicion || '',
+          actividadEconomica: parsed.actividadEconomica || ''
+        }
+
+        if (!data.nombreRazon) {
+          return responder({ ok: false, notFound: true, rif })
         }
 
         if (env.RIF_CACHE) {
@@ -315,7 +269,7 @@ export default {
         }
 
         if (debug) {
-          return responder({ ...data, ok: true, fromCache: false, rawHtml: html.slice(0, 4000), rawLength: html.length, meta: { status: postRes.status, headers: Object.fromEntries(postRes.headers.entries()) } })
+          return responder({ ...data, ok: true, fromCache: false, rawLength: 0 })
         }
         return responder({ ...data, ok: true, fromCache: false })
       } catch (e) {

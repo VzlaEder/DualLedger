@@ -46,12 +46,42 @@
       </button>
     </div>
 
+    <hr class="section-divider" />
+
+    <h4 class="section-title">Configuración del SENIAT</h4>
+    <p class="modal-subtitle">
+      Si el SENIAT cambia de dominio, actualiza la <strong>URL base</strong> aquí.
+      Las rutas de captcha y de consulta se construyen automáticamente.
+      Valor actual: <code>{{ seniatConfig.baseUrl }}</code>
+    </p>
+
+    <div class="field">
+      <label>URL Base del SENIAT</label>
+      <input v-model="seniatBaseUrl" type="url" placeholder="https://apicontri.seniat.gob.ve" />
+      <small>Solo la raíz del dominio de la API (p. ej. <code>https://apicontri.seniat.gob.ve</code>). Sin barra final.</small>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" @click="saveSeniatConfig" :disabled="busy">
+        {{ busy ? 'Guardando...' : 'Guardar URL base' }}
+      </button>
+      <button class="btn btn-outline" @click="resetSeniatConfig" :disabled="busy">
+        Restablecer por defecto
+      </button>
+    </div>
+
     <div v-if="error" class="error-box">&#9888; {{ error }}</div>
+    <div v-if="success" class="success-box">✓ {{ success }}</div>
   </div>
 </template>
 
 <script>
-import { getApiUrl, setApiUrl, clearApiUrl } from '../utils/settings.js'
+import { getApiUrl, setApiUrl, clearApiUrl, getSeniatConfig, buildSeniatConfig, normalizeSeniatBaseUrl, setSeniatConfigCache, clearSeniatConfigCache } from '../utils/settings.js'
+import { cargarSeniatConfig, guardarSeniatConfig } from '../services/parametros.js'
+import * as parametrosSvc from '../services/parametros.js'
+import { showToast } from '../utils/dialog.js'
+import { agregarPendiente } from '../stores/maestrosDb.js'
+import { postJson } from '../utils/api.js'
 
 const LOCAL_PROXY = '/api'
 
@@ -61,8 +91,10 @@ export default {
     return {
       busy: false,
       urlOverride: getApiUrl() || '',
+      seniatBaseUrl: getSeniatConfig().baseUrl,
       status: null,
-      error: ''
+      error: '',
+      success: ''
     }
   },
   computed: {
@@ -71,11 +103,30 @@ export default {
     },
     hasOverride() {
       return !!getApiUrl()
+    },
+    seniatConfig() {
+      // Se deriva todo de la URL base que esté escribiendo el usuario.
+      return buildSeniatConfig({ baseUrl: this.seniatBaseUrl })
     }
   },
+  async mounted() {
+    await this.cargarSeniatConfig()
+  },
   methods: {
+    async cargarSeniatConfig() {
+      try {
+        const config = await cargarSeniatConfig()
+        // Los dominios viejos (BuscaRif.jsp) ya no son la API: aquí
+        // se muestra la URL que realmente se va a usar.
+        this.seniatBaseUrl = normalizeSeniatBaseUrl(config.baseUrl)
+        setSeniatConfigCache(config)
+      } catch (e) {
+        console.warn('[SeniatSetup] Error cargando config:', e)
+      }
+    },
     async testConnection() {
       this.error = ''
+      this.success = ''
       this.status = null
       this.busy = true
       try {
@@ -101,14 +152,78 @@ export default {
     },
     saveOverride() {
       this.error = ''
+      this.success = ''
       setApiUrl(this.urlOverride)
       this.status = null
     },
     resetToLocal() {
       this.error = ''
+      this.success = ''
       clearApiUrl()
       this.urlOverride = ''
       this.status = null
+    },
+    async saveSeniatConfig() {
+      this.error = ''
+      this.success = ''
+      this.busy = true
+      try {
+        // Solo se guarda la URL base: las rutas de la API se derivan
+        // de ella (buildSeniatConfig) y viajan al back en X-Seniat-*.
+        const config = buildSeniatConfig({ baseUrl: this.seniatBaseUrl })
+        await guardarSeniatConfig({ baseUrl: config.baseUrl, userAgent: config.userAgent })
+        setSeniatConfigCache(config)
+        this.seniatBaseUrl = config.baseUrl
+        this.success = 'Configuración SENIAT guardada para esta empresa.'
+        showToast('Configuración SENIAT guardada', { type: 'success' })
+        // Sincronizar en background (no bloquea la UI)
+        this.sincronizarSeniat()
+      } catch (e) {
+        this.error = 'Error guardando: ' + (e.message || e)
+      } finally {
+        this.busy = false
+      }
+    },
+    async sincronizarSeniat() {
+      try {
+        // Cargar parámetros actuales para incluirlos en el sync
+        const parametros = await parametrosSvc.cargarParametros()
+        const seniatConfig = await parametrosSvc.cargarSeniatConfig()
+        const payload = {
+          parametros: parametrosSvc.parametrosAArray(parametros),
+          seniatConfig: parametrosSvc.seniatConfigAArray(seniatConfig)
+        }
+        const res = await postJson('/parametros/sync', payload)
+        showToast(`SENIAT sincronizado (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados)`, { type: 'success' })
+      } catch {
+        // Si falla, se queda en cola para reintento automático
+        const parametros = await parametrosSvc.cargarParametros()
+        const seniatConfig = await parametrosSvc.cargarSeniatConfig()
+        await agregarPendiente('parametros', {
+          parametros: parametrosSvc.parametrosAArray(parametros),
+          seniatConfig: parametrosSvc.seniatConfigAArray(seniatConfig)
+        }, { motivo: 'sync_seniat' })
+        showToast('SENIAT guardado localmente; se sincronizará cuando haya conexión', { type: 'warning' })
+      }
+    },
+    async resetSeniatConfig() {
+      this.error = ''
+      this.success = ''
+      this.busy = true
+      try {
+        // Guardar config vacía para que use defaults
+        await guardarSeniatConfig({})
+        clearSeniatConfigCache()
+        const defaults = await cargarSeniatConfig()
+        this.seniatBaseUrl = defaults.baseUrl
+        setSeniatConfigCache(defaults)
+        this.success = 'Valores por defecto restablecidos.'
+        showToast('Configuración SENIAT restablecida', { type: 'info' })
+      } catch (e) {
+        this.error = 'Error: ' + (e.message || e)
+      } finally {
+        this.busy = false
+      }
     }
   }
 }
@@ -241,5 +356,27 @@ export default {
 
 code {
   font-family: inherit;
+}
+
+.section-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 14px 0 6px;
+}
+
+.section-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 8px;
+}
+
+.success-box {
+  background: rgba(var(--success-rgb), 0.08);
+  color: var(--success);
+  border: 1px solid rgba(var(--success-rgb), 0.4);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 0.82rem;
 }
 </style>

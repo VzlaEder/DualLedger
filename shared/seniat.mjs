@@ -16,12 +16,123 @@
 // ============================================================
 
 // === Constantes del SENIAT ===
+//
+// El SENIAT retiró el formulario BuscaRif.jsp. La consulta oficial
+// vive ahora en la SPA https://www.seniat.gob.ve/consultas/rif, que
+// habla con la API de contribuyentes declarada en su config.js:
+//
+//   window.__ENV__ = { API_URL: "https://apicontri.seniat.gob.ve", ... }
+//
+// y con estas rutas (descubiertas en los bundles /assets/*.js):
+//
+//   GET  {base}/api/captcha/token                    -> token (text/plain)
+//   GET  {base}/api/captcha?token=<token>            -> imagen PNG
+//   POST {base}/api/captcha      {token, code}       -> true
+//   GET  {base}/api/v1/consulta-rif?rif=..&captchaToken=<token> -> JSON
+//
+// Dos reglas que hay que respetar si no, el SENIAT responde 400
+// RIF_INQUIRY_CAPTCHA_INVALID:
+//   1. Las cuatro llamadas comparten las cookies de la sesión.
+//   2. El código se valida (paso 3) ANTES de consultar (paso 4).
+// No hizo falta Origin/Referer: basta User-Agent.
+//
+// Configurable es SOLO la URL base (se deriva el resto):
+// X-Seniat-Base-Url / SENIAT_BASE_URL.
 
-export const SENIAT_BASE = 'https://contribuyente.seniat.gob.ve'
-export const FORM_URL = `${SENIAT_BASE}/BuscaRif/BuscaRif.jsp`
-export const CAPTCHA_URL = `${SENIAT_BASE}/BuscaRif/Captcha.jpg`
-export const SENIAT_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+const DEFAULT_SENIAT_BASE = 'https://apicontri.seniat.gob.ve'
+const API_PREFIX = '/api'
+const TOKEN_PATH = '/captcha/token'
+const CAPTCHA_PATH = '/captcha'
+const CONSULTA_PATH = '/v1/consulta-rif'
+const DEFAULT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+// Dominios que en su momento fueron válidos pero hoy NO son la API
+// del SENIAT: sirven portales en SPA y responden HTML en lugar de
+// JSON (verificado: /api/captcha/token devuelve la home). Si están
+// guardados en la configuración anterior, se sustituye por la API
+// actual para que la verificación vuelva a funcionar sin que el
+// usuario tenga que tocar nada.
+const BASES_LEGADAS = [
+  'contribuyente.seniat.gob.ve',
+  'contribuyentes.seniat.gob.ve',
+  'www.seniat.gob.ve',
+  'seniat.gob.ve'
+]
+
+function getEnv(key, fallback) {
+  // Soporta tanto import.meta.env (Vite) como process.env (Node)
+  const env = (typeof process !== 'undefined' && process.env) ? process.env : {}
+  const viteEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {}
+  return env[key] || viteEnv[key] || fallback
+}
+
+/**
+ * Normaliza la URL base que haya configurado el usuario.
+ * - agrega https:// si falta el esquema
+ * - quita barra final
+ * - quita un /api final (el portal lo añade solo, igual que su
+ *   propia función js(): "t.endsWith('/api') && t.slice(0,-4)")
+ * @param {string} [url]
+ * @returns {string}
+ */
+export function normalizeSeniatBaseUrl(url) {
+  let base = String(url == null ? '' : url).trim().replace(/\/+$/, '')
+  if (!base) base = DEFAULT_SENIAT_BASE
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(base)) base = `https://${base}`
+  if (/\/api$/i.test(base)) base = base.slice(0, -4).replace(/\/+$/, '')
+  let host = ''
+  try {
+    host = new URL(base).host.toLowerCase()
+  } catch {
+    /* URL irreparable: se deja como vino y la llamada fallará con
+       un mensaje claro en obtenerCaptchaSeniat. */
+  }
+  if (host && BASES_LEGADAS.includes(host)) return DEFAULT_SENIAT_BASE
+  return base
+}
+
+/**
+ * Deriva todas las rutas de la API a partir de la URL base.
+ * @param {string} [baseUrl]
+ * @returns {{baseUrl:string, tokenUrl:string, captchaUrl:string, consultaUrl:string}}
+ */
+export function seniatPaths(baseUrl) {
+  const base = normalizeSeniatBaseUrl(baseUrl)
+  return {
+    baseUrl: base,
+    tokenUrl: `${base}${API_PREFIX}${TOKEN_PATH}`,
+    captchaUrl: `${base}${API_PREFIX}${CAPTCHA_PATH}`,
+    consultaUrl: `${base}${API_PREFIX}${CONSULTA_PATH}`
+  }
+}
+
+const DEFAULT_CONFIG = {
+  baseUrl: normalizeSeniatBaseUrl(getEnv('SENIAT_BASE_URL', DEFAULT_SENIAT_BASE)),
+  userAgent: getEnv('SENIAT_USER_AGENT', DEFAULT_UA)
+}
+
+/**
+ * Obtiene la configuración del SENIAT combinando:
+ * 1. Headers HTTP (prioridad más alta - viene del frontend)
+ * 2. Variables de entorno
+ * 3. Valores por defecto
+ * @param {Object} headers - Headers HTTP de la petición
+ * @returns {Object} Configuración resuelta
+ */
+export function getSeniatConfig(headers = {}) {
+  const h = headers || {}
+  return {
+    ...seniatPaths(h['x-seniat-base-url'] || DEFAULT_CONFIG.baseUrl),
+    userAgent: h['x-seniat-user-agent'] || DEFAULT_CONFIG.userAgent
+  }
+}
+
+// Exportaciones para compatibilidad hacia atrás (usan config por defecto)
+export const SENIAT_BASE = DEFAULT_CONFIG.baseUrl
+export const TOKEN_URL = seniatPaths(SENIAT_BASE).tokenUrl
+export const CAPTCHA_URL = seniatPaths(SENIAT_BASE).captchaUrl
+export const CONSULTA_URL = seniatPaths(SENIAT_BASE).consultaUrl
+export const SENIAT_UA = DEFAULT_CONFIG.userAgent
 
 export const FETCH_ATTEMPTS = 2
 export const FETCH_RETRY_DELAY_MS = 2000
@@ -57,6 +168,20 @@ export function stripCookieParts(cookies) {
     .filter((c) => typeof c === 'string')
     .map((c) => c.split(';')[0].trim())
     .filter((c) => c && c.includes('=') && !c.startsWith('HttpOnly') && !c.startsWith('Secure'))
+}
+
+// Une dos listas de cookies conservando la última versión de cada
+// nombre. El SENIAT renueva __uzma/TS010... en varias respuestas y
+// el token solo vale con el conjunto completo de la sesión.
+export function mergeCookies(existentes, nuevas) {
+  const out = [...(existentes || [])]
+  for (const c of stripCookieParts(nuevas || [])) {
+    const name = c.split('=')[0]
+    const i = out.findIndex((x) => x.split('=')[0] === name)
+    if (i >= 0) out[i] = c
+    else out.push(c)
+  }
+  return out
 }
 
 // === HTML y binario ===
@@ -313,4 +438,218 @@ export function parseResult(html, debug = false) {
     result.rawLength = String(html || '').length
   }
   return result
+}
+
+// === Flujo nuevo (API de contribuyentes, JSON) ===
+//
+// Cuatro pasos que comparten cookies:
+//   1. obtenerCaptchaSeniat   -> token + imagen
+//   2. el usuario escribe el código
+//   3. validarCaptchaSeniat   -> true
+//   4. consultarRifSeniat     -> datos del contribuyente
+//
+// Todo vive aquí para que server/index.js y worker/src/index.js
+// hagan exactamente lo mismo (antes quedaban divergentes).
+
+// RIF oficial: letra (V, E, J, P, G o C) + nueve dígitos, SIN
+// guiones ni espacios (así lo rechaza/acepta TAXPAYER_RIF_INVALID).
+// La forma con guiones trae además el dígito de verificación
+// (J-500821484-4): ese último grupo se descarta, el SENIAT no lo
+// tiene en cuenta.
+export function normalizarRifSeniat(rif) {
+  const crudo = String(rif || '').trim().toUpperCase()
+  const oficial = crudo.match(/^([VEJPGC])-(\d{9})-(\d)$/)
+  if (oficial) return oficial[1] + oficial[2]
+  return crudo.replace(/[\s-]/g, '')
+}
+
+export function esRifValidoSeniat(rif) {
+  return /^[VEJPGC]\d{9}$/.test(normalizarRifSeniat(rif))
+}
+
+function cabecerasSeniat(cfg, cookies) {
+  const cookieHeader = (cookies || []).join('; ')
+  return {
+    'User-Agent': cfg.userAgent || DEFAULT_UA,
+    Accept: 'application/json, text/plain, */*',
+    ...(cookieHeader ? { Cookie: cookieHeader } : {})
+  }
+}
+
+// El SENIAT (F5 BIG-IP ASM) devuelve 403 cuando detecta demasiadas
+// consultas desde la misma red, y 429 cuando pide ir más despacio.
+// No son errores de configuración: hay que decirlo claro.
+function mensajeEstadoSeniat(status) {
+  if (status === 403) {
+    return 'El SENIAT está rechazando las consultas desde esta red (HTTP 403). Espera unos minutos y vuelve a intentarlo.'
+  }
+  if (status === 429) {
+    return 'El SENIAT pide hacer las consultas más despacio (HTTP 429). Espera unos minutos y vuelve a intentarlo.'
+  }
+  return `SENIAT respondió HTTP ${status}`
+}
+
+// El SENIAT devuelve errores JSON con un "code" estable:
+// RIF_INQUIRY_CAPTCHA_INVALID, RIF_INQUIRY_NOT_FOUND,
+// TAXPAYER_RIF_INVALID... Se extrae para que server y worker
+// clasifiquen igual.
+async function leerErrorSeniat(res) {
+  let body = null
+  try {
+    body = await res.json()
+  } catch {
+    /* respuesta sin cuerpo JSON (502 en HTML, p. ej.) */
+  }
+  return {
+    status: res.status,
+    code: body && typeof body.code === 'string' ? body.code : '',
+    message: (body && (body.message || body.error)) || `HTTP ${res.status}`
+  }
+}
+
+// 1 + 2: pide el token y baja la imagen, devolviendo las cookies
+// acumuladas (el token solo vale con esa sesión).
+export async function obtenerCaptchaSeniat(cfg) {
+  return fetchWithRetry(async () => {
+    const tokenRes = await fetchWithTimeout(cfg.tokenUrl, {
+      headers: {
+        'User-Agent': cfg.userAgent || DEFAULT_UA,
+        Accept: 'text/plain, */*'
+      }
+    })
+    if (!tokenRes.ok) {
+      throw new Error(
+        tokenRes.status === 403 || tokenRes.status === 429
+          ? mensajeEstadoSeniat(tokenRes.status)
+          : `SENIAT respondió HTTP ${tokenRes.status} al pedir el token de captcha`
+      )
+    }
+    const token = (await tokenRes.text()).replace(/^"+|"+$/g, '').trim()
+    if (!token) throw new Error('SENIAT no devolvió un token de captcha')
+    // Si la URL base no es la API (p. ej. el portal en SPA), aquí
+    // llega una página HTML en lugar del token: se detecta para que
+    // el error diga qué hay que revisar y no "captcha inválido".
+    if (token.includes('<') || !/^[A-Za-z0-9._-]{8,128}$/.test(token)) {
+      throw new Error(
+        'La URL base del SENIAT no apunta a la API de contribuyentes. ' +
+          'Revísala en Herramientas → Configuración del SENIAT (debe ser https://apicontri.seniat.gob.ve).'
+      )
+    }
+
+    let cookies = mergeCookies([], stripCookieParts(readCookies(tokenRes.headers)))
+
+    const captchaRes = await fetchWithTimeout(
+      `${cfg.captchaUrl}?token=${encodeURIComponent(token)}`,
+      { headers: cabecerasSeniat(cfg, cookies) }
+    )
+    cookies = mergeCookies(cookies, stripCookieParts(readCookies(captchaRes.headers)))
+
+    // Un 502/503 no lanza excepción en fetch: validar status,
+    // content-type y magic bytes para no devolver texto como imagen.
+    if (!captchaRes.ok) {
+      throw new Error(`SENIAT respondió HTTP ${captchaRes.status} en el captcha`)
+    }
+    const ctype = String(captchaRes.headers.get('content-type') || '')
+    if (!/^image\//i.test(ctype)) {
+      throw new Error(`SENIAT no devolvió una imagen de captcha (content-type: ${ctype || 'desconocido'})`)
+    }
+    const buf = await captchaRes.arrayBuffer()
+    if (!buf || buf.byteLength === 0) throw new Error('SENIAT no devolvió imagen de captcha')
+    if (!isLikelyImage(buf)) {
+      throw new Error('SENIAT devolvió contenido que no es una imagen de captcha')
+    }
+    return { token, imageBase64: arrayBufferToBase64(buf), cookies }
+  })
+}
+
+// 3: valida el código escrito contra la imagen. Devuelve
+// { ok: true } o { ok: false, motivo: 'captcha' | 'error', mensaje }.
+export async function validarCaptchaSeniat(cfg, { token, codigo, cookies = [] }) {
+  const res = await fetchWithTimeout(cfg.captchaUrl, {
+    method: 'POST',
+    headers: {
+      ...cabecerasSeniat(cfg, cookies),
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ token, code: String(codigo || '').trim().toUpperCase() })
+  })
+  if (!res.ok) {
+    const err = await leerErrorSeniat(res)
+    const bloqueado = res.status === 403 || res.status === 429
+    return {
+      ok: false,
+      motivo: !bloqueado && /CAPTCHA/i.test(err.code) ? 'captcha' : 'error',
+      mensaje: bloqueado ? mensajeEstadoSeniat(res.status) : err.message
+    }
+  }
+  const body = await res.text()
+  const ok = body === 'true' || body.trim() === '"true"'
+  return ok ? { ok: true } : { ok: false, motivo: 'captcha', mensaje: 'El código no coincide con la imagen.' }
+}
+
+// 4: consulta el RIF. Devuelve { ok: true, datos } o
+// { ok: false, motivo, mensaje }.
+export async function consultarRifSeniat(cfg, { rif, token, cookies = [] }) {
+  const limpio = normalizarRifSeniat(rif)
+  if (!esRifValidoSeniat(limpio)) {
+    return {
+      ok: false,
+      motivo: 'rif-invalido',
+      mensaje: 'El RIF debe tener una letra (V, E, J, P, G o C) seguida de nueve dígitos.'
+    }
+  }
+  const url = `${cfg.consultaUrl}?rif=${encodeURIComponent(limpio)}&captchaToken=${encodeURIComponent(token)}`
+  const res = await fetchWithTimeout(url, { headers: cabecerasSeniat(cfg, cookies) })
+  if (!res.ok) {
+    if (res.status === 403 || res.status === 429) {
+      return { ok: false, motivo: 'error', mensaje: mensajeEstadoSeniat(res.status) }
+    }
+    const err = await leerErrorSeniat(res)
+    if (/CAPTCHA/i.test(err.code)) return { ok: false, motivo: 'captcha', mensaje: err.message }
+    if (/NOT_FOUND/i.test(err.code)) return { ok: false, motivo: 'no-encontrado', mensaje: err.message }
+    if (/RIF_INVALID/i.test(err.code)) return { ok: false, motivo: 'rif-invalido', mensaje: err.message }
+    return { ok: false, motivo: 'error', mensaje: err.message }
+  }
+  const datos = await res.json()
+  if (!datos || typeof datos !== 'object' || !datos.name) {
+    return { ok: false, motivo: 'no-encontrado', mensaje: 'El SENIAT no devolvió datos para ese RIF' }
+  }
+  return { ok: true, datos }
+}
+
+// JSON de /v1/consulta-rif -> misma forma que parseResult para que
+// el resto de la app (DataPreview, reportes) no cambie:
+//   { nombreRazon, porcentajeContribucion, condicion, ... }
+//
+// Campos reales del SENIAT (verificado con J500821484):
+//   rif, name, expired, personalSignatures, economicActivity,
+//   condition, retentionNote
+export function parseConsultaRif(datos) {
+  const d = datos || {}
+  const note = String(d.retentionNote || '')
+
+  // "…requiere la retención del 75 % del impuesto causado."
+  let pct = null
+  const patrones = [
+    /retenci[oó]n\s*(?:del|de\s+un)\s+(\d{1,3}(?:[.,]\d{1,2})?)\s*%/i,
+    /(\d{1,3}(?:[.,]\d{1,2})?)\s*%\s*(?:de\s*)?contribuci[oó]n/i,
+    /contribuci[oó]n[^%]*?(\d{1,3}(?:[.,]\d{1,2})?)\s*%/i
+  ]
+  for (const re of patrones) {
+    const m = note.match(re)
+    if (m) {
+      pct = parseFloat(m[1].replace(',', '.'))
+      break
+    }
+  }
+
+  const nombre = typeof d.name === 'string' ? d.name.trim() : ''
+  return {
+    nombreRazon: isErrorMessageLike(nombre) ? '' : nombre,
+    porcentajeContribucion: pct,
+    condicion: typeof d.condition === 'string' ? d.condition.trim() : '',
+    actividadEconomica: typeof d.economicActivity === 'string' ? d.economicActivity.trim() : '',
+    rif: typeof d.rif === 'string' ? d.rif : '',
+    expirado: d.expired === true
+  }
 }

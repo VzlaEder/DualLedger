@@ -2,8 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   SENIAT_BASE,
-  FORM_URL,
+  TOKEN_URL,
   CAPTCHA_URL,
+  CONSULTA_URL,
+  getSeniatConfig,
+  normalizeSeniatBaseUrl,
+  seniatPaths,
+  normalizarRifSeniat,
+  esRifValidoSeniat,
+  mergeCookies,
+  parseConsultaRif,
   readCookies,
   normalizeCookies,
   stripCookieParts,
@@ -19,13 +27,75 @@ import {
   parseResult
 } from '../shared/seniat.mjs'
 
-// === Constantes ===
+// === Constantes (API nueva: apicontri + /api) ===
 
-test('las URLs del SENIAT cuelgan de SENIAT_BASE', () => {
-  assert.ok(FORM_URL.startsWith(SENIAT_BASE))
+test('las rutas del SENIAT cuelgan de la URL base', () => {
+  assert.equal(SENIAT_BASE, 'https://apicontri.seniat.gob.ve')
+  assert.ok(TOKEN_URL.startsWith(SENIAT_BASE))
   assert.ok(CAPTCHA_URL.startsWith(SENIAT_BASE))
-  assert.match(FORM_URL, /BuscaRif\.jsp$/)
-  assert.match(CAPTCHA_URL, /Captcha\.jpg$/)
+  assert.ok(CONSULTA_URL.startsWith(SENIAT_BASE))
+  assert.match(TOKEN_URL, /\/api\/captcha\/token$/)
+  assert.match(CAPTCHA_URL, /\/api\/captcha$/)
+  assert.match(CONSULTA_URL, /\/api\/v1\/consulta-rif$/)
+})
+
+test('normalizeSeniatBaseUrl: solo la raíz (sin /api ni barra final)', () => {
+  assert.equal(normalizeSeniatBaseUrl('https://apicontri.seniat.gob.ve/'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl('https://apicontri.seniat.gob.ve/api'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl('apicontri.seniat.gob.ve'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl(''), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl(null), 'https://apicontri.seniat.gob.ve')
+})
+
+test('normalizeSeniatBaseUrl: los dominios viejos migran a la API actual', () => {
+  // Estos ya NO son la API: sirven portales en SPA y responden HTML.
+  assert.equal(normalizeSeniatBaseUrl('https://contribuyente.seniat.gob.ve'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl('https://contribuyentes.seniat.gob.ve'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl('https://www.seniat.gob.ve'), 'https://apicontri.seniat.gob.ve')
+  assert.equal(normalizeSeniatBaseUrl('https://www.seniat.gob.ve/consultas/rif'), 'https://apicontri.seniat.gob.ve')
+  // Un dominio propio (espejo) no se toca.
+  assert.equal(normalizeSeniatBaseUrl('https://mi-espejo.example.com'), 'https://mi-espejo.example.com')
+})
+
+test('seniatPaths deriva las tres rutas de la API', () => {
+  assert.deepEqual(seniatPaths('https://api.ejemplo.gob.ve/api'), {
+    baseUrl: 'https://api.ejemplo.gob.ve',
+    tokenUrl: 'https://api.ejemplo.gob.ve/api/captcha/token',
+    captchaUrl: 'https://api.ejemplo.gob.ve/api/captcha',
+    consultaUrl: 'https://api.ejemplo.gob.ve/api/v1/consulta-rif'
+  })
+})
+
+test('getSeniatConfig: el header X-Seniat-Base-Url manda sobre el default', () => {
+  const cfg = getSeniatConfig({ 'x-seniat-base-url': 'https://otro.example/api' })
+  assert.equal(cfg.baseUrl, 'https://otro.example')
+  assert.equal(cfg.tokenUrl, 'https://otro.example/api/captcha/token')
+  assert.equal(cfg.captchaUrl, 'https://otro.example/api/captcha')
+  assert.ok(cfg.userAgent.includes('Mozilla'), 'user-agent por defecto')
+
+  const defecto = getSeniatConfig({})
+  assert.equal(defecto.baseUrl, 'https://apicontri.seniat.gob.ve')
+})
+
+test('normalizarRifSeniat / esRifValidoSeniat (formato que exige el SENIAT)', () => {
+  assert.equal(normalizarRifSeniat('j-500821484-4'), 'J500821484', 'quita el dígito de verificación')
+  assert.equal(normalizarRifSeniat(' J 5008 21484 '), 'J500821484')
+  assert.equal(normalizarRifSeniat('J500821484'), 'J500821484')
+  assert.equal(esRifValidoSeniat('J500821484'), true)
+  assert.equal(esRifValidoSeniat('J-500821484-4'), true, 'formato oficial completo')
+  assert.equal(esRifValidoSeniat('V123456789'), true)
+  assert.equal(esRifValidoSeniat('E123456789'), true)
+  assert.equal(esRifValidoSeniat('X500821484'), false, 'letra fuera de V,E,J,P,G,C')
+  assert.equal(esRifValidoSeniat('J50082148'), false, 'le faltan dígitos')
+  assert.equal(esRifValidoSeniat(''), false)
+})
+
+test('mergeCookies: conserva la última versión de cada nombre', () => {
+  const a = ['TS01=aaa; Path=/', 'otra=1']
+  const b = ['TS01=bbb; Path=/', 'nueva=2']
+  assert.deepEqual(mergeCookies(a, b), ['TS01=bbb', 'otra=1', 'nueva=2'])
+  assert.deepEqual(mergeCookies(undefined, ['x=1']), ['x=1'])
+  assert.deepEqual(mergeCookies(['x=1'], ['x=1; HttpOnly']), ['x=1'])
 })
 
 // === Cookies ===
@@ -194,4 +264,42 @@ test('parseResult: modo debug agrega rawHtml/rawLength', () => {
   assert.ok(r.rawHtml.includes('ACME'))
   assert.equal(r.rawLength, '<html>ACME</html>'.length)
   assert.equal(parseResult('<html>ACME</html>').rawHtml, undefined)
+})
+
+// === parseConsultaRif (JSON del nuevo /v1/consulta-rif) ===
+
+// Respuesta real capturada contra el SENIAT con el RIF de la empresa.
+const RESPUESTA_REAL = {
+  rif: 'J500821484',
+  name: 'GRUPO HIERROCA, C.A',
+  expired: false,
+  personalSignatures: null,
+  economicActivity:
+    'VENTA AL POR MAYOR DE MATERIALES DE CONSTRUCCION, ARTICULOS DE FERRETERIA Y EQUIPO Y MATERIALES DE FONTANERIA Y CALEFACCION',
+  condition: 'CONTRIBUYENTE ESPECIAL',
+  retentionNote: 'La condición de este contribuyente requiere la retención del 75 % del impuesto causado.'
+}
+
+test('parseConsultaRif: JSON real del SENIAT (GRUPO HIERROCA)', () => {
+  const r = parseConsultaRif(RESPUESTA_REAL)
+  assert.equal(r.nombreRazon, 'GRUPO HIERROCA, C.A')
+  assert.equal(r.porcentajeContribucion, 75)
+  assert.equal(typeof r.porcentajeContribucion, 'number', 'el porcentaje es number, como antes')
+  assert.equal(r.condicion, 'CONTRIBUYENTE ESPECIAL')
+  assert.match(r.actividadEconomica, /^VENTA AL POR MAYOR/)
+  assert.equal(r.rif, 'J500821484')
+  assert.equal(r.expirado, false)
+})
+
+test('parseConsultaRif: sin nota de retención el porcentaje queda null', () => {
+  const r = parseConsultaRif({ name: 'ACME, C.A.', condition: 'CONTRIBUYENTE ORDINARIO' })
+  assert.equal(r.porcentajeContribucion, null)
+  assert.equal(r.nombreRazon, 'ACME, C.A.')
+  assert.equal(r.expirado, false, 'expired ausente no es true')
+})
+
+test('parseConsultaRif: respuesta vacía o con mensaje de error no inventa nombre', () => {
+  assert.equal(parseConsultaRif(null).nombreRazon, '')
+  assert.equal(parseConsultaRif({}).nombreRazon, '')
+  assert.equal(parseConsultaRif({ name: 'El código no coincide con la imagen' }).nombreRazon, '')
 })

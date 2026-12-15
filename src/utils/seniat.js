@@ -2,6 +2,7 @@ import Tesseract from 'tesseract.js'
 import { transcribeCaptchaWithGemini } from './gemini'
 import { resolveApiBase } from './api.js'
 import { leerToken } from './session.js'
+import { normalizarRifSeniat } from '../../shared/seniat.mjs'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
@@ -17,7 +18,9 @@ function workerAvailable() {
 }
 
 function normalizeRif(rif) {
-  return String(rif || '').replace(/[\s-]/g, '').toUpperCase()
+  // Misma regla que el back (shared/seniat.mjs): una sola fuente
+  // para que la cache local, /lookup y /verify usen la misma clave.
+  return normalizarRifSeniat(rif)
 }
 
 function sanitizeCaptcha(text) {
@@ -289,7 +292,14 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
 
     let verify
     try {
-      verify = await postJson('/verify', { rif: normalized, codigo, cookies: captcha.cookies }, signal)
+      // `token` y `cookies` son la sesión del captcha: el SENIAT los
+      // exige en la consulta (sin ellos responde CAPTCHA_INVALID).
+      verify = await postJson('/verify', {
+        rif: normalized,
+        codigo,
+        token: captcha.token,
+        cookies: captcha.cookies
+      }, signal)
     } catch (e) {
       if (e && e.name === 'AbortError') throw e
       throw new Error((e && e.message) || 'Fall\u00f3 la consulta al SENIAT', { cause: e })
@@ -299,7 +309,8 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
         rif: normalized,
         nombreRazon: verify.nombreRazon || '',
         porcentajeContribucion: verify.porcentajeContribucion,
-        condicion: verify.condicion || ''
+        condicion: verify.condicion || '',
+        actividadEconomica: verify.actividadEconomica || ''
       }
       // Defensa: si el nombre devuelto parece mensaje de error del SENIAT,
       // no lo guardamos y volvemos a intentar (rechazo de captcha).
