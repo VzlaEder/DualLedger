@@ -69,6 +69,11 @@ export function generateExcel(records, dateRange = {}, empresa = null) {
   wsData.push(COLUMN_HEADERS)
 
   records.forEach((r, i) => {
+    // El Libro de Compras oficial no tiene una 3.ª columna de IVA: la
+    // alícuota adicional se suma a la base y al crédito fiscal
+    // nacionales para que los componentes cuadren con el total.
+    const baseAdic = Number(r.baseAdicional) || 0
+    const cfAdic = Number(r.creditoFiscalAdic) || 0
     wsData.push([
       r.nro || (i + 1),
       r.fecha || '',
@@ -82,9 +87,9 @@ export function generateExcel(records, dateRange = {}, empresa = null) {
       r.nroFacturaAfectada || '',
       r.totalComprasIVA || 0,
       r.noGravadas || 0,
-      r.baseNacional || 0,
+      (Number(r.baseNacional) || 0) + baseAdic,
       r.alicuotaNac || 16,
-      r.creditoFiscalNac || 0,
+      (Number(r.creditoFiscalNac) || 0) + cfAdic,
       r.baseImportacion || 0,
       r.alicuotaImp || 16,
       r.creditoFiscalImp || 0,

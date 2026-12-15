@@ -104,6 +104,10 @@ function emptyRecord(nro) {
     baseImportacion: 0,
     alicuotaImp: 16,
     creditoFiscalImp: 0,
+    baseAdicional: 0,
+    alicuotaAdic: 8,
+    creditoFiscalAdic: 0,
+    direccionFiscal: '',
     numExpediente: '',
     numPlanilla: '',
     fechaPlanilla: '',
@@ -131,11 +135,15 @@ export default {
       docsRefrescarKey: 0,
       records: [],
       rawTexts: [],
+      miniaturaUrls: [],
       loading: false,
       loadingMessage: '',
       progress: 0,
       processingAbortController: null
     }
+  },
+  beforeUnmount() {
+    this.liberarMiniaturas()
   },
   methods: {
     async handleProcessStart(pendingItems) {
@@ -239,6 +247,15 @@ export default {
         const pageName = pages.length > 1
           ? `${fileName} (pág. ${p + 1}/${pages.length})`
           : fileName
+        // Miniatura de la factura procesada (solo en memoria: no se
+        // persiste ni se sincroniza, y se libera al limpiar).
+        let miniatura = ''
+        try {
+          miniatura = URL.createObjectURL(page.blob)
+          this.miniaturaUrls.push(miniatura)
+        } catch {
+          miniatura = ''
+        }
 
         const result = await processImage(page.blob, (pr) => {
           this.loadingMessage = pr.status === 'recognizing text'
@@ -284,6 +301,7 @@ export default {
           r.source = pageName || 'Imagen'
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
+          if (miniatura) r.miniatura = miniatura
           if (!r.uid) r.uid = generarUid('doc')
           if (handwritten) r.handwritten = true
           if (r.confidencias && Object.keys(r.confidencias).length > 0) r.handwritten = true
@@ -321,10 +339,19 @@ export default {
         danger: true
       })
       if (confirmed) {
+        this.liberarMiniaturas()
         this.records = []
         this.rawTexts = []
         showToast('Registros de la sesión limpiados')
       }
+    },
+
+    // Las miniaturas son object URLs en memoria: hay que liberarlas.
+    liberarMiniaturas() {
+      for (const url of this.miniaturaUrls) {
+        try { URL.revokeObjectURL(url) } catch { /* ya liberada */ }
+      }
+      this.miniaturaUrls = []
     },
 
     handleAddRecord() {
