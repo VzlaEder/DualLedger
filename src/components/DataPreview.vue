@@ -251,6 +251,28 @@
               <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
             </span>
           </div>
+          <div class="field-row" v-if="Number(record.retIslr1) || Number(record.islr1)">
+            <span class="field-label">Ret ISLR 1:</span>
+            <span class="field-value">
+              {{ formatAmount(record.retIslr1) }}
+              <span class="field-note" v-if="Number(record.islr1)">· I.S.L.R. (1): {{ formatAmount(record.islr1) }}</span>
+            </span>
+          </div>
+          <div class="field-row" v-if="Number(record.retIslr2) || Number(record.islr2)">
+            <span class="field-label">Ret ISLR 2:</span>
+            <span class="field-value">
+              {{ formatAmount(record.retIslr2) }}
+              <span class="field-note" v-if="Number(record.islr2)">· I.S.L.R. (2): {{ formatAmount(record.islr2) }}</span>
+            </span>
+          </div>
+          <div class="field-row highlight" v-if="totalRetenidoDe(record) > 0">
+            <span class="field-label">Total retenido:</span>
+            <span class="field-value amount">{{ formatAmount(totalRetenidoDe(record)) }}</span>
+          </div>
+          <div class="field-row" v-if="totalRetenidoDe(record) > 0">
+            <span class="field-label">Total a pagar:</span>
+            <span class="field-value amount">{{ formatAmount(totalAPagarDe(record)) }}</span>
+          </div>
         </div>
 
         <div class="record-edit" v-else>
@@ -374,6 +396,22 @@
               <input v-model="editForm.fechaIVA" type="text" placeholder="DD/MM/AAAA" />
             </div>
             <div class="edit-field">
+              <label>Ret ISLR 1</label>
+              <input v-model.number="editForm.retIslr1" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>I.S.L.R. (1)</label>
+              <input v-model.number="editForm.islr1" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>Ret ISLR 2</label>
+              <input v-model.number="editForm.retIslr2" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>I.S.L.R. (2)</label>
+              <input v-model.number="editForm.islr2" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
               <label>Cuenta Contable</label>
               <input v-model="editForm.codigoCuenta" type="text" placeholder="5.1.1.01.001" />
             </div>
@@ -394,6 +432,10 @@
             <div v-for="(a, i) in avisosEditForm" :key="i" class="aviso" :class="a.nivel">
               {{ a.nivel === 'error' ? '✖' : '⚠' }} {{ a.mensaje }}
             </div>
+          </div>
+          <div class="edit-totales">
+            Total retenido: <b>{{ formatAmount(totalRetenidoEdit) }}</b> ·
+            Total a pagar: <b>{{ formatAmount(totalAPagarEdit) }}</b>
           </div>
         </div>
       </div>
@@ -429,6 +471,8 @@ import {
   calcularRetIva,
   validarDocumento,
   recalcularDocumento,
+  totalRetenido,
+  totalAPagar,
   esNotaCredito,
   guardarDocumentos
 } from '../services/compras.js'
@@ -507,6 +551,12 @@ export default {
     avisosEditForm() {
       if (!this.editingUid) return []
       return validarDocumento(this.editForm)
+    },
+    totalRetenidoEdit() {
+      return totalRetenido(this.editForm)
+    },
+    totalAPagarEdit() {
+      return totalAPagar(this.editForm)
     },
   },
   methods: {
@@ -896,6 +946,10 @@ export default {
           alicuotaAdic: 8,
           creditoFiscalAdic: 0,
           direccionFiscal: '',
+          retIslr1: 0,
+          islr1: 0,
+          retIslr2: 0,
+          islr2: 0,
           ...original
         }
         this.editingUid = uid
@@ -934,6 +988,14 @@ export default {
     // Avisos fiscales de un registro guardado (validación en vivo).
     avisosDe(record) {
       return validarDocumento(record)
+    },
+
+    totalRetenidoDe(record) {
+      return totalRetenido(record)
+    },
+
+    totalAPagarDe(record) {
+      return totalAPagar(record)
     },
 
     // Al editar un monto se recalculan los campos derivados
@@ -997,6 +1059,13 @@ export default {
 .aviso.error {
   background: rgba(220, 38, 38, 0.08);
   color: #b91c1c;
+}
+.edit-totales {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--text-secondary, #475569);
+  border-top: 1px dashed var(--border, #e2e8f0);
+  padding-top: 8px;
 }
 
 .section-header {

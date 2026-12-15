@@ -189,6 +189,23 @@ export function calcularRetIva(record) {
   return Math.round(base * alicuota * pct) / 10000
 }
 
+// === Retenciones del documento (como el sistema anterior) ===
+//   TOTAL RETENIDO = Ret IVA + Ret ISLR 1 + Ret ISLR 2
+//   TOTAL A PAGAR  = Total de compras - TOTAL RETENIDO
+// (I.S.L.R. 1 y 2 son datos informativos del comprobante: no suman
+// al retenido, igual que en el sistema anterior.)
+export function totalRetenido(record) {
+  return redondear2(
+    (Number(record.retIVA) || 0) +
+    (Number(record.retIslr1) || 0) +
+    (Number(record.retIslr2) || 0)
+  )
+}
+
+export function totalAPagar(record) {
+  return redondear2((Number(record.totalComprasIVA) || 0) - totalRetenido(record))
+}
+
 // --- Maestros de proveedores ---
 
 // Caché POR EMPRESA: si fuera global, cambiar de empresa (sin
@@ -308,6 +325,10 @@ export function prepararDocumento(record) {
     retIVA: Number(record.retIVA) || 0,
     comprobanteIVA: record.comprobanteIVA || '',
     fechaIVA: record.fechaIVA || '',
+    retIslr1: Number(record.retIslr1) || 0,
+    islr1: Number(record.islr1) || 0,
+    retIslr2: Number(record.retIslr2) || 0,
+    islr2: Number(record.islr2) || 0,
     igtf: Number(record.igtf) || 0,
     proveedorRif: record.proveedorRif || '',
     codigoCuenta: record.codigoCuenta || '',

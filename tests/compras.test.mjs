@@ -8,6 +8,8 @@ import {
   validarDocumento,
   signoDocumento,
   esNotaCredito,
+  totalRetenido,
+  totalAPagar,
   GRUPOS_IVA
 } from '../src/services/compras.js'
 
@@ -150,4 +152,19 @@ test('nota de crédito: signo negativo en el libro', () => {
   assert.equal(signoDocumento({ tipoDocumento: 'nota_credito' }), -1)
   assert.equal(signoDocumento({ tipoDocumento: 'factura' }), 1)
   assert.equal(signoDocumento({}), 1)
+})
+
+// === Retenciones del documento (Ret ISLR 1 y 2) ===
+
+test('totalRetenido suma Ret IVA + Ret ISLR 1 + Ret ISLR 2 (caso del sistema anterior)', () => {
+  const r = { retIVA: 806.96, retIslr1: 133, retIslr2: 0, totalComprasIVA: 7800.63 }
+  assert.equal(totalRetenido(r), 939.96)
+  assert.equal(totalAPagar(r), 6860.67)
+})
+
+test('totalRetenido: sin retenciones es 0 y el total a pagar es el total', () => {
+  assert.equal(totalRetenido({}), 0)
+  assert.equal(totalAPagar({ totalComprasIVA: 100 }), 100)
+  // I.S.L.R. 1 y 2 son informativos: no suman al retenido.
+  assert.equal(totalRetenido({ retIVA: 10, islr1: 99, islr2: 99 }), 10)
 })

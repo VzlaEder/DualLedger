@@ -114,6 +114,10 @@ function emptyRecord(nro) {
     retIVA: 0,
     comprobanteIVA: '',
     fechaIVA: '',
+    retIslr1: 0,
+    islr1: 0,
+    retIslr2: 0,
+    islr2: 0,
     igtf: 0
   }
 }
