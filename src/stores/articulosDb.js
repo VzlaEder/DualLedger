@@ -26,3 +26,11 @@ export async function countArticulos() {
   const db = await getDB()
   return db.count('articulos')
 }
+
+export async function borrarArticulo(uid) {
+  const db = await getDB()
+  const tx = db.transaction('articulos', 'readwrite')
+  await tx.store.delete(uid)
+  await tx.done
+  return uid
+}
