@@ -17,10 +17,6 @@ import { puede } from './roles.js'
 
 const CLAVE_LISTA = 'dualledger.empresas.v1'
 const CLAVE_ACTIVA = 'dualledger.empresaActiva.v1'
-// Marca de sesión del selector inicial: al iniciar la aplicación (o un
-// tab nuevo) se pide elegir el cliente/empresa antes de entrar. Se
-// guarda en sessionStorage para no repetir el selector en cada recarga.
-const CLAVE_ELEGIDA_SESION = 'dualledger.empresaElegidaSesion.v1'
 
 const EMPRESA_DEFECTO = Object.freeze({
   id: 'emp-1',
@@ -38,36 +34,6 @@ function storage() {
     return typeof localStorage !== 'undefined' ? localStorage : null
   } catch {
     return null
-  }
-}
-
-// sessionStorage tampoco existe en Node: se usa sin persistencia.
-function storageSesion() {
-  try {
-    return typeof sessionStorage !== 'undefined' ? sessionStorage : null
-  } catch {
-    return null
-  }
-}
-
-// ¿El usuario ya eligió empresa en esta sesión del navegador?
-// El router lo usa para mostrar el selector inicial "Seleccionar
-// Cliente" al iniciar, una sola vez por sesión.
-export function empresaElegidaEnSesion() {
-  const s = storageSesion()
-  try {
-    return !!(s && s.getItem(CLAVE_ELEGIDA_SESION))
-  } catch {
-    return false
-  }
-}
-
-function marcarEmpresaElegida() {
-  const s = storageSesion()
-  try {
-    if (s) s.setItem(CLAVE_ELEGIDA_SESION, '1')
-  } catch {
-    // Sin sessionStorage el selector reaparece: tolerable.
   }
 }
 
@@ -168,9 +134,6 @@ export function setEmpresaActiva(id) {
   }
   activaId = id
   persistir()
-  // Elección explícita del usuario: el selector inicial no vuelve a
-  // aparecer en esta sesión.
-  marcarEmpresaElegida()
   notificar()
   return { ok: true, empresa: empresaActiva() }
 }
@@ -202,6 +165,14 @@ export function crearEmpresa(datos, rol) {
     if (!matriz || !matriz.esMatriz) {
       return { ok: false, error: 'La empresa matriz no existe' }
     }
+  }
+  // Requisito del cliente: al registrar la empresa son obligatorios
+  // el nombre, el RIF, la firma digital y el sello húmedo/digital.
+  if (!(datos && datos.firma)) {
+    return { ok: false, error: 'Falta la firma digital de la empresa' }
+  }
+  if (!(datos && datos.sello)) {
+    return { ok: false, error: 'Falta el sello húmedo/digital de la empresa' }
   }
   const errorLogo = validarImagen(datos.logo, 'El logo')
   if (errorLogo) return { ok: false, error: errorLogo }

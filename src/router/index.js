@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { isAuthenticated, state } from '../utils/auth.js'
-import { empresaActiva, empresaElegidaEnSesion } from '../utils/empresa.js'
+import { empresaActiva } from '../utils/empresa.js'
 import AppShell from '../components/AppShell.vue'
 import LoginView from '../components/LoginView.vue'
 import DashboardView from '../components/DashboardView.vue'
@@ -207,15 +207,6 @@ router.beforeEach((to) => {
   if (!logged) {
     const redirect = to.fullPath !== '/' ? to.fullPath : undefined
     return { path: '/login', query: redirect ? { redirect } : undefined }
-  }
-
-  // Selector inicial ("Seleccionar Cliente"): al iniciar la aplicación
-  // -una vez por sesión del navegador- se elige la empresa antes de
-  // entrar. La marca vive en sessionStorage (empresa.js), así que una
-  // recarga no repite el selector pero un tab/sesión nueva sí.
-  if (to.path !== '/empresa' && !empresaElegidaEnSesion()) {
-    const redirect = to.fullPath !== '/' ? to.fullPath : undefined
-    return { path: '/empresa', query: redirect ? { redirect } : undefined }
   }
 
   // Usuario logueado: verificar si hay empresa activa

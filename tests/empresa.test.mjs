@@ -7,7 +7,6 @@ import {
   crearEmpresa,
   eliminarEmpresa,
   subscribeEmpresas,
-  empresaElegidaEnSesion,
   empresaMatriz,
   matrizDeEmpresa,
   marcarEmpresaMatriz,
@@ -17,6 +16,13 @@ import {
 // Nota: empresa.js mantiene estado en el módulo (sin localStorage en
 // Node). Los tests corren en orden y comparten ese estado, igual que
 // en la app real donde la lista vive durante toda la sesión.
+
+// Imagen mínima válida (data URL PNG de 1x1). Firma y sello son
+// obligatorios al registrar una empresa, así que casi todos los altas
+// de prueba los llevan.
+const PNG_VALIDO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const FIRMAS = { firma: PNG_VALIDO, sello: PNG_VALIDO }
 
 // === Estado inicial ===
 
@@ -82,7 +88,7 @@ test('crearEmpresa como Administrador crea y no cambia la activa', () => {
   const antes = listarEmpresas().length
   const activaAntes = empresaActiva().id
   const r = crearEmpresa(
-    { nombre: 'OTRA EMPRESA C.A.', rif: 'J-444444444' },
+    { nombre: 'OTRA EMPRESA C.A.', rif: 'J-444444444', ...FIRMAS },
     'Administrador'
   )
   assert.equal(r.ok, true, r.error)
@@ -133,10 +139,16 @@ test('el Administrador elimina una empresa que no está activa', () => {
   assert.equal(empresaActiva().id, activa, 'la activa sigue intacta')
 })
 
-// === Imágenes: logo y firma (opcionales) ===
+// === Imágenes: firma y sello obligatorios; logo opcional ===
 
-const PNG_VALIDO =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+test('crearEmpresa exige firma digital y sello', () => {
+  const sinFirma = crearEmpresa({ nombre: 'SIN FIRMA', rif: 'J-101010101', sello: PNG_VALIDO }, 'Administrador')
+  assert.equal(sinFirma.ok, false)
+  assert.match(sinFirma.error, /firma/i)
+  const sinSello = crearEmpresa({ nombre: 'SIN SELLO', rif: 'J-202020202', firma: PNG_VALIDO }, 'Administrador')
+  assert.equal(sinSello.ok, false)
+  assert.match(sinSello.error, /sello/i)
+})
 
 test('crearEmpresa acepta logo, firma y sello como data URL', () => {
   const r = crearEmpresa(
@@ -155,17 +167,17 @@ test('crearEmpresa acepta logo, firma y sello como data URL', () => {
   assert.equal(r.empresa.sello, PNG_VALIDO)
 })
 
-test('crearEmpresa guarda empresas sin imagen sin campos vacíos', () => {
-  const r = crearEmpresa({ nombre: 'EMPRESA SIN IMAGEN', rif: 'J-777777777' }, 'Administrador')
+test('crearEmpresa guarda empresas sin logo sin campos vacíos', () => {
+  const r = crearEmpresa({ nombre: 'EMPRESA SIN LOGO', rif: 'J-777777777', ...FIRMAS }, 'Administrador')
   assert.equal(r.ok, true, r.error)
   assert.equal('logo' in r.empresa, false, 'sin campo logo')
-  assert.equal('firma' in r.empresa, false, 'sin campo firma')
-  assert.equal('sello' in r.empresa, false, 'sin campo sello')
+  assert.equal(r.empresa.firma, PNG_VALIDO, 'la firma obligatoria sí se guarda')
+  assert.equal(r.empresa.sello, PNG_VALIDO, 'el sello obligatorio sí se guarda')
 })
 
 test('crearEmpresa rechaza imágenes que no sean data URL de imagen', () => {
   const r = crearEmpresa(
-    { nombre: 'IMG MALA', rif: 'J-888888888', sello: 'http://ejemplo.com/sello.png' },
+    { nombre: 'IMG MALA', rif: 'J-888888888', firma: PNG_VALIDO, sello: 'http://ejemplo.com/sello.png' },
     'Administrador'
   )
   assert.equal(r.ok, false)
@@ -174,7 +186,7 @@ test('crearEmpresa rechaza imágenes que no sean data URL de imagen', () => {
 
 test('crearEmpresa rechaza imágenes de más de 400KB', () => {
   const gigante = `data:image/png;base64,${'A'.repeat(401 * 1024)}`
-  const r = crearEmpresa({ nombre: 'IMG GRANDE', rif: 'J-999999999', firma: gigante }, 'Administrador')
+  const r = crearEmpresa({ nombre: 'IMG GRANDE', rif: 'J-999999999', firma: gigante, sello: PNG_VALIDO }, 'Administrador')
   assert.equal(r.ok, false)
   assert.match(r.error, /400KB/i)
 })
@@ -183,7 +195,7 @@ test('crearEmpresa rechaza imágenes de más de 400KB', () => {
 
 test('subscribeEmpresas avisa al cambiar de empresa y se puede cancelar', () => {
   // Necesitamos al menos dos empresas para poder cambiar.
-  const creada = crearEmpresa({ nombre: 'EMPRESA SUSCRIPCION', rif: 'J-555555555' }, 'Administrador')
+  const creada = crearEmpresa({ nombre: 'EMPRESA SUSCRIPCION', rif: 'J-555555555', ...FIRMAS }, 'Administrador')
   assert.equal(creada.ok, true, creada.error)
   let avisos = 0
   const cancelar = subscribeEmpresas(() => {
@@ -195,20 +207,6 @@ test('subscribeEmpresas avisa al cambiar de empresa y se puede cancelar', () => 
   cancelar()
   setEmpresaActiva(listarEmpresas().find((e) => e.id !== otra.id).id)
   assert.equal(avisos, 1, 'tras cancelar ya no avisa')
-})
-
-// === Selector inicial: se elige empresa una vez por sesión ===
-
-test('la marca de sesión del selector se pone al elegir empresa', () => {
-  // Node 26 ya trae sessionStorage en memoria; se parte de una sesión limpia.
-  globalThis.sessionStorage.removeItem('dualledger.empresaElegidaSesion.v1')
-  assert.equal(empresaElegidaEnSesion(), false, 'al iniciar la sesión no hay marca')
-  const r = setEmpresaActiva(listarEmpresas()[0].id)
-  assert.equal(r.ok, true)
-  assert.equal(empresaElegidaEnSesion(), true, 'tras elegir, el selector no vuelve')
-  // Una sesión nueva (sin la clave) vuelve a mostrar el selector.
-  globalThis.sessionStorage.removeItem('dualledger.empresaElegidaSesion.v1')
-  assert.equal(empresaElegidaEnSesion(), false)
 })
 
 // === Empresa matriz (solo Administrador) ===
@@ -240,7 +238,7 @@ test('marcar matriz: única y se mueve al marcar otra', () => {
 test('crear una hija desde la matriz guarda su matrizId', () => {
   const m = listarEmpresas()[0]
   marcarEmpresaMatriz(m.id, true, 'Administrador')
-  const hija = crearEmpresa({ nombre: 'HIJA MATRIZ', rif: 'J-123123123', matrizId: m.id }, 'Administrador')
+  const hija = crearEmpresa({ nombre: 'HIJA MATRIZ', rif: 'J-123123123', matrizId: m.id, ...FIRMAS }, 'Administrador')
   assert.equal(hija.ok, true, hija.error)
   assert.equal(hija.empresa.matrizId, m.id)
   assert.deepEqual(matrizDeEmpresa(hija.empresa.id).id, m.id)

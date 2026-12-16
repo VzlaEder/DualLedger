@@ -86,12 +86,12 @@
               <img v-if="form.logo" :src="form.logo" alt="Logo preview" class="preview-img" />
             </div>
             <div class="field field-wide">
-              <label>Firma digital (opcional)</label>
+              <label>Firma digital *</label>
               <input type="file" accept="image/*" @change="onImagenChange('firma')" class="input" />
               <img v-if="form.firma" :src="form.firma" alt="Firma preview" class="preview-img" />
             </div>
             <div class="field field-wide">
-              <label>Sello húmedo (opcional)</label>
+              <label>Sello húmedo/digital *</label>
               <input type="file" accept="image/*" @change="onImagenChange('sello')" class="input" />
               <img v-if="form.sello" :src="form.sello" alt="Sello preview" class="preview-img" />
             </div>
@@ -250,10 +250,8 @@ export default {
         showToast(res.error, { type: 'error' })
       }
     },
-    // Continuar con la empresa activa también cuenta como elección:
-    // si no, el guard del router volvería a traer al selector.
+    // Continuar con la empresa activa: se entra directo al dashboard.
     continuarConActiva() {
-      if (this.empresaActivaId) setEmpresaActiva(this.empresaActivaId)
       this.irADestino()
     },
     // Vuelve a donde el usuario quería ir antes del selector inicial.
@@ -305,11 +303,15 @@ export default {
     async guardarEmpresa() {
       const errNombre = !this.form.nombre.trim() ? 'Nombre obligatorio' : null
       const errRif = !this.form.rif.trim() ? 'RIF obligatorio' : null
+      // Firma y sello son obligatorios al REGISTRAR (no al editar una
+      // empresa que ya existía sin ellos).
+      const errFirmaOblig = !this.editandoEmpresa && !this.form.firma ? 'La firma digital es obligatoria' : null
+      const errSelloOblig = !this.editandoEmpresa && !this.form.sello ? 'El sello húmedo/digital es obligatorio' : null
       const errLogo = this.form.logo ? validarImagen(this.form.logo) : null
       const errFirma = this.form.firma ? validarImagen(this.form.firma) : null
       const errSello = this.form.sello ? validarImagen(this.form.sello) : null
-      if (errNombre || errRif || errLogo || errFirma || errSello) {
-        showToast(errNombre || errRif || errLogo || errFirma || errSello, { type: 'warning' })
+      if (errNombre || errRif || errFirmaOblig || errSelloOblig || errLogo || errFirma || errSello) {
+        showToast(errNombre || errRif || errFirmaOblig || errSelloOblig || errLogo || errFirma || errSello, { type: 'warning' })
         return
       }
       this.guardando = true
