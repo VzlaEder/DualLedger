@@ -12,8 +12,11 @@
 // para las cuentas importadas del plan de cuentas.
 export const TIPOS_ARTICULO = ['Producto', 'Servicio']
 
-// Opciones habituales del despliegue "IVA" de la ficha.
-export const OPCIONES_IVA = ['No aplica', 'Exento', '8%', '16%']
+// Opciones del despliegue "IVA" de la ficha.
+// Catálogo COMPLETO con la alícuota C=31% (H-1); cuáles se
+// ofrecen en una fecha concreta lo decide `opcionesIvaTexto()`
+// de services/alicuotasIva.js (vigencia fechativa).
+export const OPCIONES_IVA = ['No aplica', 'Exento', '8%', '16%', '31%']
 
 // Pestañas visibles en la captura de "Agregar o modificar cuenta".
 export const PESTANAS_ARTICULO = [
@@ -128,8 +131,78 @@ export function valoresUnicos(articulos, campo) {
   return [...new Set((articulos || []).map((a) => texto(a[campo])).filter(Boolean))].sort((x, y) => x.localeCompare(y))
 }
 
+// ------------------------------------------------------------
+// Herencia de configuración desde el plan de cuentas (DEC-2)
+// ------------------------------------------------------------
+
+// Campos del artículo que una cuenta puede fijar por defecto.
+export const CLAVES_CONFIG_ARTICULO = ['tipo', 'iva', 'paraVenta', 'grupoArticulos']
+
+/**
+ * Configuración de artículo que aporta una cuenta contable.
+ *
+ * Regla DEC-2: si la cuenta elegida no tiene `config`, se busca
+ * HACIA ARRIBA por la cadena de padres hasta encontrar una que
+ * sí la tenga (basta configurar `5.1.1` una vez para que toda
+ * la rama herede).
+ *
+ * @returns {null | { config: object, origen: string, nombre: string, heredado: boolean }}
+ */
+export function configDesdePlan(codigoCuenta, cuentas = []) {
+  const lista = cuentas || []
+  const porCodigo = new Map(lista.map((c) => [texto(c.codigo), c]))
+
+  let codigo = texto(codigoCuenta)
+  const vistos = new Set()
+  while (codigo && !vistos.has(codigo)) {
+    vistos.add(codigo) // red de seguridad ante padres ciclicos
+    const cuenta = porCodigo.get(codigo)
+    if (cuenta && cuenta.config && typeof cuenta.config === 'object') {
+      return {
+        config: { ...cuenta.config },
+        origen: codigo,
+        nombre: texto(cuenta.nombre),
+        heredado: codigo !== texto(codigoCuenta)
+      }
+    }
+    const partes = codigo.split('.')
+    codigo = partes.length > 1 ? partes.slice(0, -1).join('.') : ''
+  }
+  return null
+}
+
+/**
+ * Escribe en el formulario de artículo los campos que la config
+ * trae explícitos. Solo rellena lo que la config define; los
+ * campos de cuenta (`centroCosto*`) solo se tocan si están
+ * vacíos, para no pisar una elección del usuario.
+ *
+ * @returns {string[]} lista de campos modificados
+ */
+export function aplicarConfigAlArticulo(form, config) {
+  if (!form || !config || typeof config !== 'object') return []
+  const tocados = []
+
+  for (const clave of CLAVES_CONFIG_ARTICULO) {
+    if (!Object.prototype.hasOwnProperty.call(config, clave)) continue
+    if (form[clave] === config[clave]) continue
+    form[clave] = config[clave]
+    tocados.push(clave)
+  }
+
+  for (const clave of ['centroCostoCompra', 'centroCostoVenta']) {
+    if (!Object.prototype.hasOwnProperty.call(config, clave)) continue
+    if (texto(form[clave]) || !texto(config[clave])) continue
+    form[clave] = texto(config[clave])
+    tocados.push(clave)
+  }
+
+  return tocados
+}
+
 // Convierte cuentas del plan de cuentas en artículos de tipo Servicio.
 // Es la acción del botón "Importar" de la ficha del manual.
+// Cada artículo hereda la config de su cuenta (DEC-2).
 export function articulosDesdeCuentas(cuentas, existentes = []) {
   const codigos = new Set((existentes || []).map((a) => a.codigo))
   const vistos = new Set()
@@ -139,14 +212,17 @@ export function articulosDesdeCuentas(cuentas, existentes = []) {
     const codigo = texto(c.codigo)
     if (!codigo || codigos.has(codigo) || vistos.has(codigo)) continue
     vistos.add(codigo)
-    resultado.push(normalizarArticulo({
+    const articulo = normalizarArticulo({
       codigo,
       descripcion: texto(c.nombre),
       nombre: texto(c.nombre),
       tipo: 'Servicio',
       iva: 'No aplica',
       centroCostoCompra: codigo
-    }))
+    })
+    const herencia = configDesdePlan(codigo, cuentas)
+    if (herencia) aplicarConfigAlArticulo(articulo, herencia.config)
+    resultado.push(articulo)
   }
   return resultado
 }
