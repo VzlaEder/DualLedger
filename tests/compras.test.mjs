@@ -1,6 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { documentosNoConfirmados, TIPO_SYNC_COMPRAS } from '../src/services/compras.js'
+import {
+  documentosNoConfirmados,
+  TIPO_SYNC_COMPRAS,
+  calcularTotalCompras,
+  recalcularDocumento,
+  validarDocumento,
+  signoDocumento,
+  esNotaCredito,
+  totalRetenido,
+  totalAPagar,
+  GRUPOS_IVA
+} from '../src/services/compras.js'
 
 // Los documentos rechazados por la API (o no incluidos en la
 // respuesta) deben volver a la cola; si no, se pierden en local.
@@ -42,4 +53,118 @@ test('documentosNoConfirmados: ignora documentos sin uid', () => {
   const res = { documentos: [{ uid: 'A' }], errores: [] }
   const conBasura = [...locales, { total: 1 }, null]
   assert.deepEqual(documentosNoConfirmados(res, conBasura).map((d) => d.uid), ['B', 'C'])
+})
+
+// === Triple IVA, recálculo automático y validación en vivo ===
+
+function factura(extra = {}) {
+  return {
+    fecha: '15/12/2026',
+    rif: 'J500821484',
+    porcentajeContribucion: 75,
+    totalComprasIVA: 0,
+    noGravadas: 0,
+    baseNacional: 0, alicuotaNac: 16, creditoFiscalNac: 0,
+    baseImportacion: 0, alicuotaImp: 16, creditoFiscalImp: 0,
+    baseAdicional: 0, alicuotaAdic: 8, creditoFiscalAdic: 0,
+    ...extra
+  }
+}
+
+test('hay tres grupos de IVA (nacional, importación y adicional)', () => {
+  assert.equal(GRUPOS_IVA.length, 3)
+  assert.deepEqual(GRUPOS_IVA.map((g) => g.grupo), ['nacional', 'importacion', 'adicional'])
+})
+
+test('calcularTotalCompras suma los tres grupos más las no gravadas', () => {
+  const r = factura({
+    baseNacional: 1000, creditoFiscalNac: 160,
+    baseImportacion: 500, creditoFiscalImp: 80,
+    baseAdicional: 200, creditoFiscalAdic: 16,
+    noGravadas: 50
+  })
+  assert.equal(calcularTotalCompras(r), 2006)
+})
+
+test('recalcularDocumento: al editar la base se recalcula el crédito fiscal del grupo', () => {
+  const cambios = recalcularDocumento(factura({ baseAdicional: 300 }), 'baseAdicional')
+  assert.equal(cambios.creditoFiscalAdic, 24)
+  // y también el total
+  assert.equal(cambios.totalComprasIVA, 324)
+})
+
+test('recalcularDocumento: al editar la alícuota se recalcula su crédito y el total', () => {
+  const cambios = recalcularDocumento(
+    factura({ baseAdicional: 100, alicuotaAdic: 8, creditoFiscalAdic: 8 }), 'alicuotaAdic')
+  assert.equal(cambios.creditoFiscalAdic, 8)
+  assert.equal(cambios.totalComprasIVA, 108, 'base 100 + CF 8')
+})
+
+test('recalcularDocumento: editar el total no lo pisa', () => {
+  const cambios = recalcularDocumento(factura({ baseNacional: 100 }), 'totalComprasIVA')
+  assert.deepEqual(cambios, {})
+})
+
+test('recalcularDocumento: editar un crédito manual recalcula el total pero no el crédito', () => {
+  const cambios = recalcularDocumento(
+    factura({ baseNacional: 100, creditoFiscalNac: 5 }), 'creditoFiscalNac')
+  assert.equal(cambios.creditoFiscalNac, undefined, 'no se pisa la edición manual')
+  assert.equal(cambios.totalComprasIVA, 105)
+})
+
+test('validarDocumento: una factura cuadrada no genera avisos', () => {
+  const r = factura({
+    totalComprasIVA: 1376,
+    baseNacional: 1000, creditoFiscalNac: 160,
+    baseAdicional: 200, creditoFiscalAdic: 16,
+    retIVA: 120 // 1000 × 16% × 75%
+  })
+  assert.deepEqual(validarDocumento(r), [])
+})
+
+test('validarDocumento: avisa si el total no cuadra con los componentes', () => {
+  const r = factura({ totalComprasIVA: 999, baseNacional: 1000, creditoFiscalNac: 160 })
+  const avisos = validarDocumento(r)
+  assert.ok(avisos.some((a) => a.campo === 'totalComprasIVA'))
+})
+
+test('validarDocumento: avisa si el crédito fiscal no corresponde a base × alícuota', () => {
+  const r = factura({
+    totalComprasIVA: 1116, baseNacional: 1000, creditoFiscalNac: 100
+  })
+  const avisos = validarDocumento(r)
+  assert.ok(avisos.some((a) => a.campo === 'creditoFiscalNac'))
+})
+
+test('validarDocumento: error sin fecha ni RIF; aviso de RIF mal formado', () => {
+  const avisos = validarDocumento({ rif: 'XX', totalComprasIVA: 0, retIVA: 0 })
+  assert.ok(avisos.some((a) => a.campo === 'fecha' && a.nivel === 'error'))
+  assert.ok(avisos.some((a) => a.campo === 'rif'))
+})
+
+test('validarDocumento: nota de crédito con montos positivos avisa', () => {
+  const r = factura({ tipoDocumento: 'nota_credito', totalComprasIVA: 100, noGravadas: 100 })
+  assert.ok(validarDocumento(r).some((a) => /negativos/.test(a.mensaje)))
+})
+
+test('nota de crédito: signo negativo en el libro', () => {
+  assert.equal(esNotaCredito({ tipoDocumento: 'nota_credito' }), true)
+  assert.equal(signoDocumento({ tipoDocumento: 'nota_credito' }), -1)
+  assert.equal(signoDocumento({ tipoDocumento: 'factura' }), 1)
+  assert.equal(signoDocumento({}), 1)
+})
+
+// === Retenciones del documento (Ret ISLR 1 y 2) ===
+
+test('totalRetenido suma Ret IVA + Ret ISLR 1 + Ret ISLR 2 (caso del sistema anterior)', () => {
+  const r = { retIVA: 806.96, retIslr1: 133, retIslr2: 0, totalComprasIVA: 7800.63 }
+  assert.equal(totalRetenido(r), 939.96)
+  assert.equal(totalAPagar(r), 6860.67)
+})
+
+test('totalRetenido: sin retenciones es 0 y el total a pagar es el total', () => {
+  assert.equal(totalRetenido({}), 0)
+  assert.equal(totalAPagar({ totalComprasIVA: 100 }), 100)
+  // I.S.L.R. 1 y 2 son informativos: no suman al retenido.
+  assert.equal(totalRetenido({ retIVA: 10, islr1: 99, islr2: 99 }), 10)
 })

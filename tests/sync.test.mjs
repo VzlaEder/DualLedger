@@ -39,8 +39,10 @@ function enviosRegistrando(llamadas, { fallar = null } = {}) {
 test('TIPOS_SYNC cubre todos los tipos que encola la aplicaci√≥n', () => {
   assert.deepEqual([...TIPOS_SYNC], [
     'accounts',
+    'accounts_delete',
     'conceptos_islr',
     'parametros',
+    'reglas_cuentas',
     'proveedores',
     'proveedores_delete',
     'articulos',
@@ -69,8 +71,10 @@ test('crearEnvios apunta cada tipo a su endpoint de la API', async () => {
   })
 
   await envios.accounts({ cuentas: [1] })
+  await envios.accounts_delete({ codigos: ['1.1.1.01.900'] })
   await envios.conceptos_islr({ conceptos: [] })
   await envios.parametros({ parametros: [] })
+  await envios.reglas_cuentas({ reglas: [] })
   await envios.proveedores({ proveedores: [] })
   await envios.proveedores_delete({ rif: ['J500821484'] })
   await envios.articulos({ articulos: [] })
@@ -85,8 +89,10 @@ test('crearEnvios apunta cada tipo a su endpoint de la API', async () => {
     posts.map((p) => p.path),
     [
       '/accounts/sync',
+      '/accounts/delete',
       '/conceptos_islr/sync',
       '/parametros/sync',
+      '/reglas-cuentas/sync',
       '/proveedores/sync',
       '/proveedores/delete',
       '/articulos/sync',
@@ -99,6 +105,29 @@ test('crearEnvios apunta cada tipo a su endpoint de la API', async () => {
   )
   // El uid va codificado para no romper la ruta.
   assert.deepEqual(dels, ['/compras/documentos/doc%2F1'])
+})
+
+test('accounts y accounts_delete env√≠an el payload tal cual', async () => {
+  const posts = []
+  const envios = crearEnvios({
+    post: async (path, body) => {
+      posts.push({ path, body })
+      return { ok: true }
+    }
+  })
+
+  // `cambios` es el reapadronar que el servidor debe aplicar en
+  // la misma transacci√≥n; `reasignarA`/`limpiar` resuelven la
+  // guarda de "referenciada".
+  await envios.accounts({ cuentas: [1], cambios: [{ desde: '1.1', hasta: '2.1' }] })
+  await envios.accounts_delete({ codigos: ['1.1'], reasignarA: '2.1' })
+  await envios.reglas_cuentas({ reglas: [{ ambito: 'articulo' }] })
+
+  assert.deepEqual(posts, [
+    { path: '/accounts/sync', body: { cuentas: [1], cambios: [{ desde: '1.1', hasta: '2.1' }] } },
+    { path: '/accounts/delete', body: { codigos: ['1.1'], reasignarA: '2.1' } },
+    { path: '/reglas-cuentas/sync', body: { reglas: [{ ambito: 'articulo' }] } }
+  ])
 })
 
 test('una cola vac√≠a no genera env√≠os ni errores', async () => {
@@ -251,7 +280,7 @@ test('un error al leer un tipo no detiene el resto de la cola', async () => {
   assert.equal(res.sincronizados, 1, 'los articulos se procesaron igual')
 })
 
-test('un envÌo colgado se aborta, se reporta y no bloquea los dem·s tipos', async () => {
+test('un envÔøΩo colgado se aborta, se reporta y no bloquea los demÔøΩs tipos', async () => {
   const cola = crearCola({
     accounts: [{ cuentas: [1] }],
     articulos: [{ articulos: [2] }]
@@ -267,12 +296,12 @@ test('un envÌo colgado se aborta, se reporta y no bloquea los dem·s tipos', asyn
     tipos: ['accounts', 'articulos'],
     timeoutMs: 20
   })
-  assert.equal(res.sincronizados, 1, 'los dem·s tipos siguen')
+  assert.equal(res.sincronizados, 1, 'los demÔøΩs tipos siguen')
   assert.ok(res.errores.some((e) => e.tipo === 'accounts' && /Tiempo de espera/.test(e.error)))
-  assert.ok(llamadas.some((l) => l.tipo === 'articulos'), 'articulos se enviÛ')
+  assert.ok(llamadas.some((l) => l.tipo === 'articulos'), 'articulos se enviÔøΩ')
 })
 
-test('crearEnvios reenvÌa las opciones (signal) al transporte', async () => {
+test('crearEnvios reenvÔøΩa las opciones (signal) al transporte', async () => {
   let visto = null
   const envios = crearEnvios({
     post: async (path, body, opts) => {
@@ -283,4 +312,56 @@ test('crearEnvios reenvÌa las opciones (signal) al transporte', async () => {
   await envios.accounts({ cuentas: [1] }, null, { signal: 'S' })
   assert.equal(visto.path, '/accounts/sync')
   assert.equal(visto.opts.signal, 'S')
+})
+
+// === Aislamiento entre empresas durante la sincronizaci√≥n ===
+
+test('si se cambia de empresa a mitad de la pasada, se aborta sin mezclar', async () => {
+  const cola = crearCola({
+    accounts: [{ cuentas: [1] }, { cuentas: [2] }, { cuentas: [3] }],
+    articulos: [{ articulos: [4] }]
+  })
+  const llamadas = []
+  // Simula: el usuario cambia de empresa justo despu√©s del primer env√≠o.
+  let empresa = 'emp-A'
+  const envios = enviosRegistrando(llamadas)
+  const accountsOriginal = envios.accounts
+  envios.accounts = async (payload, p, opts) => {
+    const r = await accountsOriginal(payload, p, opts)
+    empresa = 'emp-B'
+    return r
+  }
+
+  const res = await sincronizarCola({
+    listar: cola.listar,
+    borrar: cola.borrar,
+    enviar: envios,
+    tipos: ['accounts', 'articulos'],
+    empresaIdActual: () => empresa
+  })
+
+  assert.equal(res.abortado, true)
+  // El env√≠o en curso ya sali√≥, pero no se confirma localmente: se
+  // re-enviar√° al volver a su empresa (el upsert del back es idempotente).
+  assert.equal(res.sincronizados, 0)
+  assert.equal(llamadas.filter((l) => l.tipo === 'accounts').length, 1)
+  assert.equal(llamadas.filter((l) => l.tipo === 'articulos').length, 0, 'no se toca otra empresa')
+  // La cola conserva lo no confirmado (se procesar√° al volver a su empresa).
+  assert.equal(cola.items.filter((i) => i.tipo === 'accounts').length, 3)
+  assert.equal(cola.items.filter((i) => i.tipo === 'articulos').length, 1)
+})
+
+test('sin cambio de empresa la pasada termina normal (abortado no presente)', async () => {
+  const cola = crearCola({ accounts: [{ cuentas: [1] }, { cuentas: [2] }] })
+  const llamadas = []
+  const res = await sincronizarCola({
+    listar: cola.listar,
+    borrar: cola.borrar,
+    enviar: enviosRegistrando(llamadas),
+    tipos: ['accounts'],
+    empresaIdActual: () => 'emp-A'
+  })
+  assert.equal(res.sincronizados, 2)
+  assert.equal(res.abortado, undefined)
+  assert.equal(cola.items.length, 0, 'la cola queda vac√≠a')
 })

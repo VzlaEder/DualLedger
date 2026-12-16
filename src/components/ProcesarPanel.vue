@@ -104,12 +104,20 @@ function emptyRecord(nro) {
     baseImportacion: 0,
     alicuotaImp: 16,
     creditoFiscalImp: 0,
+    baseAdicional: 0,
+    alicuotaAdic: 8,
+    creditoFiscalAdic: 0,
+    direccionFiscal: '',
     numExpediente: '',
     numPlanilla: '',
     fechaPlanilla: '',
     retIVA: 0,
     comprobanteIVA: '',
     fechaIVA: '',
+    retIslr1: 0,
+    islr1: 0,
+    retIslr2: 0,
+    islr2: 0,
     igtf: 0
   }
 }
@@ -131,11 +139,15 @@ export default {
       docsRefrescarKey: 0,
       records: [],
       rawTexts: [],
+      miniaturaUrls: [],
       loading: false,
       loadingMessage: '',
       progress: 0,
       processingAbortController: null
     }
+  },
+  beforeUnmount() {
+    this.liberarMiniaturas()
   },
   methods: {
     async handleProcessStart(pendingItems) {
@@ -239,6 +251,15 @@ export default {
         const pageName = pages.length > 1
           ? `${fileName} (pág. ${p + 1}/${pages.length})`
           : fileName
+        // Miniatura de la factura procesada (solo en memoria: no se
+        // persiste ni se sincroniza, y se libera al limpiar).
+        let miniatura = ''
+        try {
+          miniatura = URL.createObjectURL(page.blob)
+          this.miniaturaUrls.push(miniatura)
+        } catch {
+          miniatura = ''
+        }
 
         const result = await processImage(page.blob, (pr) => {
           this.loadingMessage = pr.status === 'recognizing text'
@@ -284,6 +305,7 @@ export default {
           r.source = pageName || 'Imagen'
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
+          if (miniatura) r.miniatura = miniatura
           if (!r.uid) r.uid = generarUid('doc')
           if (handwritten) r.handwritten = true
           if (r.confidencias && Object.keys(r.confidencias).length > 0) r.handwritten = true
@@ -294,8 +316,12 @@ export default {
       }
     },
 
-    handleUpdateRecord(index, updatedRecord) {
-      this.records[index] = { ...updatedRecord }
+    // El hijo emite por uid (nunca por posición: al borrar una fila
+    // los índices se desalinean y se actualizaba el registro equivocado).
+    handleUpdateRecord(uid, updatedRecord) {
+      const index = this.records.findIndex((r) => r.uid === uid)
+      if (index < 0) return
+      this.records[index] = { ...updatedRecord, uid }
       this.recalculate(index)
     },
 
@@ -303,7 +329,9 @@ export default {
       this.docsRefrescarKey++
     },
 
-    handleDeleteRecord(index) {
+    handleDeleteRecord(uid) {
+      const index = this.records.findIndex((r) => r.uid === uid)
+      if (index < 0) return
       this.records.splice(index, 1)
       this.renumberRecords()
       showToast('Registro eliminado')
@@ -315,10 +343,19 @@ export default {
         danger: true
       })
       if (confirmed) {
+        this.liberarMiniaturas()
         this.records = []
         this.rawTexts = []
         showToast('Registros de la sesión limpiados')
       }
+    },
+
+    // Las miniaturas son object URLs en memoria: hay que liberarlas.
+    liberarMiniaturas() {
+      for (const url of this.miniaturaUrls) {
+        try { URL.revokeObjectURL(url) } catch { /* ya liberada */ }
+      }
+      this.miniaturaUrls = []
     },
 
     handleAddRecord() {

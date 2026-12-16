@@ -21,14 +21,24 @@
 import { listPendientes, borrarPendiente } from '../stores/maestrosDb.js'
 import { marcarSincronizado } from '../stores/comprasDb.js'
 import { postJson, deleteJson } from '../utils/api.js'
+import { empresaActiva } from '../utils/empresa.js'
+
+// Empresa activa en este instante (id o ''). La cola, el header
+// X-Empresa-Id y las escrituras locales deben apuntar SIEMPRE a la
+// misma empresa durante una pasada de sincronización.
+export function empresaActualId() {
+  return (empresaActiva() || {}).id || ''
+}
 
 // Tipos de la cola y su destino en la API, en orden de envío.
 // Si un módulo encola un tipo nuevo, debe agregarse aquí.
 export const TIPOS_SYNC = [
   // Maestros
   'accounts',
+  'accounts_delete',
   'conceptos_islr',
   'parametros',
+  'reglas_cuentas',
   'proveedores',
   'proveedores_delete',
   // Módulos operativos
@@ -49,8 +59,10 @@ export const TIPOS_SYNC = [
 export function crearEnvios({ post = postJson, del = deleteJson } = {}) {
   return {
     accounts: (payload, p, opts) => post('/accounts/sync', payload, opts),
+    accounts_delete: (payload, p, opts) => post('/accounts/delete', payload, opts),
     conceptos_islr: (payload, p, opts) => post('/conceptos_islr/sync', payload, opts),
     parametros: (payload, p, opts) => post('/parametros/sync', payload, opts),
+    reglas_cuentas: (payload, p, opts) => post('/reglas-cuentas/sync', payload, opts),
     proveedores: (payload, p, opts) => post('/proveedores/sync', payload, opts),
     proveedores_delete: (payload, p, opts) => post('/proveedores/delete', payload, opts),
     articulos: (payload, p, opts) => post('/articulos/sync', payload, opts),
@@ -105,11 +117,23 @@ export async function sincronizarCola(deps = {}) {
   const registrar = deps.registrar || marcarSincronizado
   const tipos = deps.tipos || TIPOS_SYNC
   const timeoutMs = deps.timeoutMs || 30000
+  const empresaActual = deps.empresaIdActual || empresaActualId
+  const empresaInicial = empresaActual()
+
+  // AISLAMIENTO ENTRE EMPRESAS: si el usuario cambia de empresa a
+  // mitad de la pasada, el header X-Empresa-Id y la cola leída dejan
+  // de coincidir. Seguir enviando guardaría registros de A en el
+  // tenant de B, y `borrar(p.id)` borraría por id un pendiente ajeno
+  // de la cola de B (los ids son autoIncrement por base). En ese caso
+  // se aborta: lo que falte queda intacto en la cola de su empresa.
+  const cambioEmpresa = () => empresaActual() !== empresaInicial
+  const abortado = () => ({ sincronizados, errores, abortado: true })
 
   let sincronizados = 0
   const errores = []
 
   for (const tipo of tipos) {
+    if (cambioEmpresa()) return abortado()
     let pendientes
     try {
       pendientes = await listar(tipo)
@@ -118,6 +142,7 @@ export async function sincronizarCola(deps = {}) {
       continue
     }
     if (!pendientes.length) continue
+    if (cambioEmpresa()) return abortado()
 
     if (tipo === 'compras_documento') {
       // Lote: se agrupa por uid (el último encolado gana) y se
@@ -131,6 +156,9 @@ export async function sincronizarCola(deps = {}) {
         const res = await conTimeout(
           (opts) => enviarCompras(docs, opts), timeoutMs, tipo
         )
+        // El request ya salió con la empresa inicial; si cambió antes
+        // de escribir localmente, no se toca la cola de la otra empresa.
+        if (cambioEmpresa()) return abortado()
         const guardados = (res && res.documentos) || []
         const uids = new Set(guardados.map((d) => d && d.uid))
         for (const d of guardados) {
@@ -154,10 +182,12 @@ export async function sincronizarCola(deps = {}) {
     const enviar = envios[tipo]
     if (!enviar) continue
     for (const p of pendientes) {
+      if (cambioEmpresa()) return abortado()
       try {
         await conTimeout(
           (opts) => enviar(p.payload, p, opts), timeoutMs, tipo
         )
+        if (cambioEmpresa()) return abortado()
         await borrar(p.id)
         sincronizados += 1
       } catch (e) {

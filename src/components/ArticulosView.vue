@@ -5,7 +5,6 @@
       icon="&#128230;"
       badge="Catálogo · artículos"
       accent="#4f46e5"
-      subtitle="Comprende las cuentas contables que serán seleccionadas de acuerdo al concepto de la factura a registrar (manual 1.1)."
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar</button>
@@ -98,7 +97,8 @@
         <p v-else-if="articulos.length">No hay artículos que coincidan con los filtros.</p>
         <p v-else>
           No hay artículos registrados. Pulsa «+ Nuevo» para abrir la ficha o
-          «Importar cuentas» para cargar el plan de cuentas contables.
+          «Importar cuentas» para traer las cuentas de servicio del plan de cuentas
+          (Contabilidad → Plan de Cuentas).
         </p>
       </div>
     </div>
@@ -142,6 +142,12 @@
 
       <!-- Pestaña Producto -->
       <div v-if="tab === 'producto'" class="tab-body">
+        <p v-if="herencia" class="hint herencia">
+          ⚙ Configuración {{ herencia.heredado ? 'heredada de' : 'definida en' }}
+          <span class="mono">{{ herencia.origen }}</span>
+          <template v-if="herencia.nombre"> {{ herencia.nombre }}</template>
+          <template v-if="etiquetasConfig.length"> · aplicada a {{ etiquetasConfig.join(', ') }}</template>
+        </p>
         <div class="grid">
           <div class="field">
             <label>Código *</label>
@@ -297,23 +303,30 @@
 <script>
 import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
-import { getJson, postJson } from '../utils/api.js'
+import { postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { can } from '../utils/auth.js'
+import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
-import { getArticulos, saveArticulos } from '../stores/articulosDb.js'
+import { borrarArticulo, getArticulos, saveArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
 import {
-  OPCIONES_IVA,
   PESTANAS_ARTICULO,
   TIPOS_ARTICULO,
+  aplicarConfigAlArticulo,
   articuloVacio,
   articulosDesdeCuentas,
+  configDesdePlan,
   filtrarArticulos,
   normalizarArticulo,
   valoresUnicos,
   validarArticulo
 } from '../services/articulos.js'
+import { cargarAlicuotas, opcionesIvaTexto } from '../services/alicuotasIva.js'
+
+function hoyIso() {
+  return new Date().toISOString().slice(0, 10)
+}
 
 export default {
   name: 'ArticulosView',
@@ -322,12 +335,14 @@ export default {
     return {
       articulos: [],
       cuentas: [],
+      alicuotasMaestro: [],
       cargando: false,
       guardando: false,
       importando: false,
       filtros: { articulo: '', grupoArticulos: '', presentacionModelo: '', almacenInicial: '', medida: '', busqueda: '' },
       editando: null,
       esNuevo: false,
+      herencia: null,
       tab: 'producto',
       mostrarConversion: false,
       modalCuentas: false,
@@ -345,7 +360,10 @@ export default {
       return TIPOS_ARTICULO
     },
     opcionesIva() {
-      return OPCIONES_IVA
+      // Vigencia fechativa (H-1): solo las alícuotas activas y
+      // vigentes hoy; el catálogo completo vive en `OPCIONES_IVA`
+      // (que sí acepta guardar un '31%' histórico).
+      return opcionesIvaTexto(this.alicuotasMaestro, hoyIso())
     },
     pestañaActualLabel() {
       const p = PESTANAS_ARTICULO.find((x) => x.id === this.tab)
@@ -362,11 +380,37 @@ export default {
         medida: valoresUnicos(this.articulos, 'medida')
       }
     },
+    // Nombres legibles de los campos que la config de la cuenta
+    // acaba de rellenar en la ficha.
+    etiquetasConfig() {
+      const etiquetas = {
+        tipo: 'Tipo',
+        iva: 'IVA',
+        paraVenta: 'Para la Venta',
+        grupoArticulos: 'Grupo Artículos',
+        centroCostoCompra: 'C.C Compra',
+        centroCostoVenta: 'C.C Venta'
+      }
+      if (!this.herencia) return []
+      return (this.herencia.tocados || []).map((k) => etiquetas[k] || k)
+    },
     cuentasFiltradas() {
       const f = String(this.busquedaCuentas || '').trim().toLowerCase()
       return this.cuentas
         .filter((c) => !f || (c.codigo || '').toLowerCase().includes(f) || (c.nombre || '').toLowerCase().includes(f))
         .slice(0, 200)
+    }
+  },
+  watch: {
+    // Elegir C.C Compra / C.C Venta hace que la ficha herede la
+    // configuración de esa cuenta (DEC-2). Solo se rellenan
+    // campos en fichas NUEVAS: al editar no se pisan los datos
+    // que ya tenía el artículo.
+    'editando.centroCostoCompra'(codigo) {
+      this.herendarConfig(codigo)
+    },
+    'editando.centroCostoVenta'(codigo) {
+      this.herendarConfig(codigo)
     }
   },
   mounted() {
@@ -381,25 +425,25 @@ export default {
     async cargar() {
       this.cargando = true
       try {
-        const [locales, cuentas] = await Promise.all([
+        const [locales, cuentas, alicuotas] = await Promise.all([
           getArticulos().catch(() => []),
-          getCuentas().catch(() => [])
+          getCuentas().catch(() => []),
+          cargarAlicuotas().catch(() => [])
         ])
         this.cuentas = cuentas || []
+        this.alicuotasMaestro = alicuotas || []
         if (locales && locales.length) {
           this.articulos = locales
         } else {
-          try {
-            const res = await getJson('/articulos')
-            this.articulos = (res && res.articulos) || []
-          } catch {
-            this.articulos = []
-          }
-          if (this.articulos.length) {
-            await saveArticulos(this.articulos).catch(() => {
+          // Base vacía: relleno desde la API con aislamiento por
+          // empresa (nunca hereda registros de otra empresa).
+          this.articulos = await cargarListaDesdeApi({
+            path: '/articulos',
+            clave: 'articulos',
+            guardar: saveArticulos,
+            aviso: () =>
               showToast('No se pudo guardar la copia local de artículos.', { type: 'warning' })
-            })
-          }
+          })
         }
       } finally {
         this.cargando = false
@@ -408,22 +452,26 @@ export default {
     nuevo() {
       this.editando = { ...articuloVacio(), uid: generarUid('art') }
       this.esNuevo = true
+      this.herencia = null
       this.tab = 'producto'
       this.mostrarConversion = false
     },
     editar(a) {
       this.editando = { ...articuloVacio(), ...a }
       this.esNuevo = false
+      this.herencia = null
       this.tab = 'producto'
       this.mostrarConversion = false
     },
     buscar() {
       this.editando = null
       this.esNuevo = false
+      this.herencia = null
     },
     cancelar() {
       this.editando = null
       this.esNuevo = false
+      this.herencia = null
     },
     salir() {
       this.cancelar()
@@ -437,10 +485,36 @@ export default {
       this.modalCuentas = false
       showToast(`C.C Compra: ${c.codigo} — ${c.nombre}`)
     },
+    // DEC-2: la cuenta elegida aporta los defaults del artículo
+    // (búsqueda hacia arriba por la cadena de padres).
+    herendarConfig(codigo) {
+      if (!this.editando) return
+      const herencia = configDesdePlan(codigo, this.cuentas)
+      if (!herencia) {
+        this.herencia = null
+        return
+      }
+
+      let tocados = []
+      if (this.esNuevo) {
+        // No se heredan los campos de cuenta (`centroCosto*`):
+        // rellenarlos desde aquí dispararía otro watcher y la
+        // herencia se encadenaría sin control.
+        const config = { ...herencia.config }
+        delete config.centroCostoCompra
+        delete config.centroCostoVenta
+        tocados = aplicarConfigAlArticulo(this.editando, config)
+        // Re-normaliza: una config con un IVA fuera de catálogo
+        // no debe colar en el artículo.
+        if (tocados.length) this.editando = normalizarArticulo(this.editando)
+      }
+
+      this.herencia = { ...herencia, tocados }
+    },
     async importarCuentas() {
       if (!this.cuentas.length) {
         await showAlert(
-          'Primero importa el Plan de Cuentas contables desde Maestros → Plan de Cuentas.',
+          'Primero carga el plan de cuentas en Contabilidad → Plan de Cuentas.',
           { type: 'warning', title: 'Sin plan de cuentas' }
         )
         return
@@ -525,6 +599,7 @@ export default {
       const lista = this.articulos.filter((x) => x.uid !== a.uid)
       try {
         await saveArticulos(lista)
+        await borrarArticulo(a.uid)
         this.articulos = lista
         if (this.editando && this.editando.uid === a.uid) this.cancelar()
         showToast(`Artículo eliminado: ${a.codigo}`)
@@ -622,6 +697,13 @@ export default {
 .con-row { display: flex; gap: 8px; align-items: center; }
 .con-row .input { flex: 1; }
 .hint { color: var(--text-secondary); font-size: 0.73rem; }
+.herencia {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 8%, transparent);
+  border-radius: 4px;
+}
 .check-line { display: flex; align-items: center; gap: 7px; font-size: 0.84rem; }
 .tab-pendiente { color: var(--text-secondary); font-size: 0.86rem; }
 .modal-backdrop {

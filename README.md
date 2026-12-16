@@ -99,6 +99,7 @@ cd DualLedger-Frontend
 
 # 2. Instalar dependencias / Install dependencies
 npm install
+cd server && npm install && cd ..
 
 # 3. Configurar (opcional) / Configure (optional)
 cp .env.example .env
@@ -409,6 +410,8 @@ Si no configurás una API Key:
 | **SheetJS (xlsx)** | 0.20.3 (CDN oficial) | Generación y lectura de archivos Excel; la versión de npm (0.18.5) tiene vulnerabilidades conocidas |
 | **idb** | ^8.0.0 | Envoltorio de IndexedDB para el historial |
 | **Workbox** | ^7.0.0 | Service worker para PWA |
+| **Express** | ^4.21.0 | Proxy local SENIAT (`server/`) |
+| **node-postgres (pg)** | ^8.13.0 | Caché compartida de RIF en PostgreSQL (`rif_cache`) |
 | **IndexedDB** | Nativo | Persistencia local de datos |
 
 > Express, `pg` y la caché de RIF en PostgreSQL viven ahora en el repo

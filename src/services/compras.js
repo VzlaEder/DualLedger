@@ -6,7 +6,9 @@ import {
   eliminarDocumentoLocal,
   generarUid
 } from '../stores/comprasDb.js'
-import { agregarPendiente, getProveedores } from '../stores/maestrosDb.js'
+import { agregarPendiente, getProveedores, hayDatosEnOtraEmpresa } from '../stores/maestrosDb.js'
+import { empresaActiva } from '../utils/empresa.js'
+import { filtrarPorEmpresa } from './aislamientoServidor.js'
 
 // ============================================================
 // Servicio del Libro de Compras (front <-> API)
@@ -36,9 +38,25 @@ export function normalizarRif(rif) {
 // --- Reglas fiscales (verificadas con el Libro real del cliente) ---
 //   Total de Compras = Base Nac + Cred.Fiscal Nac + No Gravadas
 //                      + Base Imp + Cred.Fiscal Imp
-//   Credito Fiscal Nac = Base Imponible Nac × Alicuota
+//                      + Base Adicional + Cred.Fiscal Adicional
+//   Credito Fiscal = Base Imponible × Alicuota (por cada grupo IVA)
 //   Ret IVA = Base Imponible Nac × Alicuota × %Contribucion
+//
+// El "triple IVA" es la tercera alícuota de una misma factura
+// (además de la nacional y la de importación): p. ej. 16 % general,
+// 8 % adicional y 31 % suntuario / exento.
 // ============================================================
+
+function redondear2(v) {
+  return Math.round((Number(v) || 0) * 100) / 100
+}
+
+// Grupos de IVA: base, alícuota y crédito fiscal de cada uno.
+export const GRUPOS_IVA = [
+  { grupo: 'nacional', base: 'baseNacional', alicuota: 'alicuotaNac', credito: 'creditoFiscalNac', alicuotaDefecto: 16 },
+  { grupo: 'importacion', base: 'baseImportacion', alicuota: 'alicuotaImp', credito: 'creditoFiscalImp', alicuotaDefecto: 16 },
+  { grupo: 'adicional', base: 'baseAdicional', alicuota: 'alicuotaAdic', credito: 'creditoFiscalAdic', alicuotaDefecto: 8 }
+]
 
 export function calcularCreditoFiscal(record) {
   const base = Number(record.baseNacional) || 0
@@ -47,13 +65,119 @@ export function calcularCreditoFiscal(record) {
   return Math.round(base * alicuota) / 100
 }
 
+// Crédito fiscal de un grupo cualquiera (nacional, importación o adicional).
+export function calcularCreditoFiscalGrupo(record, def) {
+  const base = Number(record[def.base]) || 0
+  const alicuota = Number(record[def.alicuota]) || def.alicuotaDefecto
+  return redondear2(base * alicuota / 100)
+}
+
 export function calcularTotalCompras(record) {
-  const base = Number(record.baseNacional) || 0
-  const cf = Number(record.creditoFiscalNac) || 0
-  const noGrav = Number(record.noGravadas) || 0
-  const baseImp = Number(record.baseImportacion) || 0
-  const cfImp = Number(record.creditoFiscalImp) || 0
-  return Math.round((base + cf + noGrav + baseImp + cfImp) * 100) / 100
+  let total = Number(record.noGravadas) || 0
+  for (const def of GRUPOS_IVA) {
+    total += (Number(record[def.base]) || 0) + (Number(record[def.credito]) || 0)
+  }
+  return redondear2(total)
+}
+
+// Signo del documento: las notas de crédito restan en el libro.
+export function esNotaCredito(record) {
+  return (record && record.tipoDocumento) === 'nota_credito'
+}
+
+export function signoDocumento(record) {
+  return esNotaCredito(record) ? -1 : 1
+}
+
+// Recalcula automáticamente al editar un campo:
+//   - base o alícuota de un grupo -> su crédito fiscal
+//   - cualquier componente      -> total de compras
+// Devuelve SOLO los campos que cambian (para fusionarlos en el
+// registro). El total nunca pisa una edición del propio total, y el
+// crédito fiscal tampoco se recalcula si lo que se editó es el
+// propio crédito (edición manual respetada pero validada aparte).
+export function recalcularDocumento(record, campo) {
+  const cambios = {}
+  for (const def of GRUPOS_IVA) {
+    if (campo === def.base || campo === def.alicuota) {
+      cambios[def.credito] = calcularCreditoFiscalGrupo(record, def)
+    }
+  }
+  const componentes = ['noGravadas', ...GRUPOS_IVA.flatMap((d) => [d.base, d.credito])]
+  // El total se recalcula si cambió un componente O si la edición
+  // recalculó un crédito fiscal (p. ej. al cambiar la alícuota).
+  if (componentes.includes(campo) || Object.keys(cambios).length > 0) {
+    cambios.totalComprasIVA = calcularTotalCompras({ ...record, ...cambios })
+  }
+  return cambios
+}
+
+// --- Validación fiscal (misma regla que la API) ---
+// Devuelve [{ nivel: 'error'|'aviso', campo, mensaje }]. Se usa en
+// vivo mientras se edita: "no importa si se edita: los cálculos se
+// sacan solos y si no cuadran, se notifica".
+const RE_COMPROBANTE_RET = /^\d{6}\d{8}$/
+const TOLERANCIA = 0.01
+
+function rifValidoFormato(rif) {
+  return /^[VEJPGC]\d{9}$/.test(normalizarRif(rif))
+}
+
+export function validarDocumento(doc) {
+  const avisos = []
+  const add = (nivel, campo, mensaje) => avisos.push({ nivel, campo, mensaje })
+  const num = (v) => Number(v) || 0
+
+  if (!doc.fecha) add('error', 'fecha', 'Falta la fecha del documento')
+  if (!doc.rif) add('error', 'rif', 'Falta el RIF del proveedor')
+  else if (!rifValidoFormato(doc.rif)) add('aviso', 'rif', 'El RIF no tiene un formato válido (letra + 9 dígitos)')
+
+  const total = num(doc.totalComprasIVA)
+  const totalEsperado = calcularTotalCompras(doc)
+  if (Math.abs(total - totalEsperado) > TOLERANCIA) {
+    add('aviso', 'totalComprasIVA',
+      `El total (${total.toFixed(2)}) no coincide con base + crédito fiscal + no gravadas (${totalEsperado.toFixed(2)})`)
+  }
+
+  for (const def of GRUPOS_IVA) {
+    const base = num(doc[def.base])
+    const ali = num(doc[def.alicuota]) || def.alicuotaDefecto
+    const cf = num(doc[def.credito])
+    if (base > 0 && Math.abs(cf - redondear2(base * ali / 100)) > TOLERANCIA) {
+      add('aviso', def.credito,
+        `El crédito fiscal (${cf.toFixed(2)}) no coincide con ${base.toFixed(2)} × ${ali}% (${redondear2(base * ali / 100).toFixed(2)})`)
+    }
+  }
+
+  const pct = num(doc.porcentajeContribucion)
+  const ret = num(doc.retIVA)
+  const baseNac = num(doc.baseNacional)
+  const aliNac = num(doc.alicuotaNac) || 16
+  if (baseNac > 0 && pct > 0) {
+    const retEsperado = redondear2(baseNac * aliNac / 100 * pct / 100)
+    if (Math.abs(ret - retEsperado) > TOLERANCIA) {
+      add('aviso', 'retIVA',
+        `La retención (${ret.toFixed(2)}) no coincide con base × ${aliNac}% × ${pct}% (${retEsperado.toFixed(2)})`)
+    }
+  }
+
+  if (doc.comprobanteIVA) {
+    if (!RE_COMPROBANTE_RET.test(String(doc.comprobanteIVA))) {
+      add('error', 'comprobanteIVA', 'El comprobante de retención debe tener el formato AAAAMM + 8 dígitos')
+    }
+    if (!doc.fechaIVA) add('aviso', 'fechaIVA', 'Falta la fecha del comprobante de retención')
+  }
+
+  if (total === 0 && ret === 0) {
+    add('aviso', 'totalComprasIVA', 'El documento no tiene importes ni retención')
+  }
+
+  // Una nota de crédito resta: montos positivos mezclarían el libro.
+  if (esNotaCredito(doc) && total > 0) {
+    add('aviso', 'totalComprasIVA', 'Una nota de crédito normalmente lleva montos negativos (resta en el libro)')
+  }
+
+  return avisos
 }
 
 // Retención de IVA sugerida (base × alícuota × % contribución).
@@ -65,19 +189,53 @@ export function calcularRetIva(record) {
   return Math.round(base * alicuota * pct) / 10000
 }
 
+// === Retenciones del documento (como el sistema anterior) ===
+//   TOTAL RETENIDO = Ret IVA + Ret ISLR 1 + Ret ISLR 2
+//   TOTAL A PAGAR  = Total de compras - TOTAL RETENIDO
+// (I.S.L.R. 1 y 2 son datos informativos del comprobante: no suman
+// al retenido, igual que en el sistema anterior.)
+export function totalRetenido(record) {
+  return redondear2(
+    (Number(record.retIVA) || 0) +
+    (Number(record.retIslr1) || 0) +
+    (Number(record.retIslr2) || 0)
+  )
+}
+
+export function totalAPagar(record) {
+  return redondear2((Number(record.totalComprasIVA) || 0) - totalRetenido(record))
+}
+
 // --- Maestros de proveedores ---
 
-let proveedoresCache = null
+// Caché POR EMPRESA: si fuera global, cambiar de empresa (sin
+// logout) devolvería los proveedores de la anterior.
+let proveedoresCache = { empresaId: null, lista: null }
 
 export async function cargarProveedores({ force = false } = {}) {
-  if (!force && proveedoresCache) return proveedoresCache
+  const empresaId = (empresaActiva() || {}).id || null
+  if (!force && proveedoresCache.empresaId === empresaId && proveedoresCache.lista) {
+    return proveedoresCache.lista
+  }
+  let lista
   try {
     const res = await getJson('/proveedores')
-    proveedoresCache = res.proveedores || []
+    const crudos = res.proveedores || []
+    const { conEmpresa, filas } = filtrarPorEmpresa(crudos, empresaId)
+    if (conEmpresa) {
+      lista = filas
+    } else if (await hayDatosEnOtraEmpresa()) {
+      // API sin multiempresa y otra empresa ya tiene datos locales:
+      // no "heredar" proveedores ajenos (aislamiento por empresa).
+      lista = await getProveedores().catch(() => [])
+    } else {
+      lista = crudos
+    }
   } catch {
-    proveedoresCache = await getProveedores().catch(() => [])
+    lista = await getProveedores().catch(() => [])
   }
-  return proveedoresCache
+  proveedoresCache = { empresaId, lista }
+  return lista
 }
 
 export function buscarProveedorEnLista(lista, rif) {
@@ -157,12 +315,20 @@ export function prepararDocumento(record) {
     baseImportacion: Number(record.baseImportacion) || 0,
     alicuotaImp: Number(record.alicuotaImp) || 16,
     creditoFiscalImp: Number(record.creditoFiscalImp) || 0,
+    baseAdicional: Number(record.baseAdicional) || 0,
+    alicuotaAdic: Number(record.alicuotaAdic) || 8,
+    creditoFiscalAdic: Number(record.creditoFiscalAdic) || 0,
+    direccionFiscal: record.direccionFiscal || '',
     numExpediente: record.numExpediente || '',
     numPlanilla: record.numPlanilla || '',
     fechaPlanilla: record.fechaPlanilla || '',
     retIVA: Number(record.retIVA) || 0,
     comprobanteIVA: record.comprobanteIVA || '',
     fechaIVA: record.fechaIVA || '',
+    retIslr1: Number(record.retIslr1) || 0,
+    islr1: Number(record.islr1) || 0,
+    retIslr2: Number(record.retIslr2) || 0,
+    islr2: Number(record.islr2) || 0,
     igtf: Number(record.igtf) || 0,
     proveedorRif: record.proveedorRif || '',
     codigoCuenta: record.codigoCuenta || '',
@@ -210,6 +376,11 @@ export async function guardarDocumentos(records) {
 // demás módulos y se dispara solo al volver la conexión.
 
 // Lista los documentos. Si la API no responde, devuelve los locales.
+// Aislamiento por empresa: si la API ya etiqueta con `empresa_id`
+// se devuelven solo los de esta empresa; si todavía no (back actual)
+// y otra empresa tiene datos locales, se usan los locales en lugar
+// de mezclar documentos ajenos. El header `X-Empresa-Id` viaja en
+// la petición para que el back pueda aplicar el filtro.
 export async function listarDocumentos(filtros = {}) {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(filtros)) {
@@ -217,20 +388,43 @@ export async function listarDocumentos(filtros = {}) {
   }
   try {
     const res = await getJson('/compras/documentos?' + params.toString())
-    return { documentos: res.documentos || [], total: res.total || 0, origen: 'api', error: null }
+    const crudos = res.documentos || []
+    const empresaId = (empresaActiva() || {}).id || null
+    const { conEmpresa, filas } = filtrarPorEmpresa(crudos, empresaId)
+    if (conEmpresa) {
+      return { documentos: filas, total: filas.length, origen: 'api', error: null, conEmpresa: true }
+    }
+    if (await hayDatosEnOtraEmpresa()) {
+      const locales = await getDocumentosLocales()
+      return { documentos: locales, total: locales.length, origen: 'local', error: null, conEmpresa: false }
+    }
+    return { documentos: crudos, total: res.total || 0, origen: 'api', error: null, conEmpresa: false }
   } catch (e) {
     const locales = await getDocumentosLocales()
-    return { documentos: locales, total: locales.length, origen: 'local', error: e.message }
+    return { documentos: locales, total: locales.length, origen: 'local', error: e.message, conEmpresa: false }
   }
 }
 
-export async function obtenerResumen(filtros = {}) {
+// `conEmpresa` (opcional): resultado de listarDocumentos. Si la lista
+// vino etiquetada, el back separa por empresa y el agregado llega ya
+// calculado solo para esta empresa (header X-Empresa-Id); se confía en
+// él. Sin esa señal y con datos de otra empresa en local, el resumen
+// sin etiqueta no se usa (la vista oculta las tarjetas con v-if).
+export async function obtenerResumen(filtros = {}, { conEmpresa = null } = {}) {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(filtros)) {
     if (v !== '' && v !== null && v !== undefined) params.set(k, v)
   }
-  const res = await getJson('/compras/documentos/resumen?' + params.toString())
-  return res.resumen
+  try {
+    const res = await getJson('/compras/documentos/resumen?' + params.toString())
+    if (conEmpresa) return res.resumen
+    const empresaId = (empresaActiva() || {}).id || null
+    const { conEmpresa: etiquetado } = filtrarPorEmpresa(res.resumen ? [res.resumen] : [], empresaId)
+    if (!etiquetado && (await hayDatosEnOtraEmpresa())) return null
+    return res.resumen
+  } catch {
+    return null
+  }
 }
 
 export async function eliminarDocumento(uid) {

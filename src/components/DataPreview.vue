@@ -129,7 +129,8 @@
           &#9997; Factura manuscrita: revisa los campos marcados en naranja
         </div>
 
-        <div class="record-body" v-if="editingIndex !== index">
+        <div class="record-body" v-if="editingUid !== record.uid">
+          <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" />
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'fecha') }">
             <span class="field-label">Fecha:</span>
             <span class="field-value">{{ record.fecha || '-' }}</span>
@@ -195,17 +196,82 @@
             <span class="field-label">Nro. Factura Afectada:</span>
             <span class="field-value">{{ record.nroFacturaAfectada }}</span>
           </div>
+          <div class="field-row" v-if="record.direccionFiscal">
+            <span class="field-label">Dirección fiscal:</span>
+            <span class="field-value">{{ record.direccionFiscal }}</span>
+          </div>
           <div class="field-row highlight" :class="{ doubtful: isDoubtful(record, 'totalComprasIVA') }">
             <span class="field-label">Total Compras (IVA incl.):</span>
-            <span class="field-value amount">{{ formatAmount(record.totalComprasIVA) }}</span>
+            <span class="field-value amount">{{ montoConSigno(record, record.totalComprasIVA) }}</span>
           </div>
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'baseNacional') }">
             <span class="field-label">Base Imponible:</span>
-            <span class="field-value">{{ formatAmount(record.baseNacional) }}</span>
+            <span class="field-value">{{ montoConSigno(record, record.baseNacional) }}</span>
           </div>
           <div class="field-row">
             <span class="field-label">Crédito Fiscal:</span>
-            <span class="field-value">{{ formatAmount(record.creditoFiscalNac) }}</span>
+            <span class="field-value">{{ montoConSigno(record, record.creditoFiscalNac) }}</span>
+          </div>
+          <div class="field-row" v-if="Number(record.baseImportacion) || Number(record.creditoFiscalImp)">
+            <span class="field-label">Base Imponible Imp.:</span>
+            <span class="field-value">{{ montoConSigno(record, record.baseImportacion) }}</span>
+          </div>
+          <div class="field-row" v-if="Number(record.baseImportacion) || Number(record.creditoFiscalImp)">
+            <span class="field-label">Crédito Fiscal Imp.:</span>
+            <span class="field-value">{{ montoConSigno(record, record.creditoFiscalImp) }}</span>
+          </div>
+          <div class="field-row" v-if="Number(record.baseAdicional) || Number(record.creditoFiscalAdic)">
+            <span class="field-label">Base Adicional ({{ record.alicuotaAdic || 8 }}%):</span>
+            <span class="field-value">{{ montoConSigno(record, record.baseAdicional) }}</span>
+          </div>
+          <div class="field-row" v-if="Number(record.baseAdicional) || Number(record.creditoFiscalAdic)">
+            <span class="field-label">Crédito Fiscal Adic.:</span>
+            <span class="field-value">{{ montoConSigno(record, record.creditoFiscalAdic) }}</span>
+          </div>
+          <div class="field-row" v-if="Number(record.noGravadas)">
+            <span class="field-label">No Gravadas:</span>
+            <span class="field-value">{{ montoConSigno(record, record.noGravadas) }}</span>
+          </div>
+          <div class="field-row validacion" v-for="(a, i) in avisosDe(record)" :key="i" :class="a.nivel">
+            <span class="field-label">{{ a.nivel === 'error' ? '✖' : '⚠' }}</span>
+            <span class="field-value">{{ a.mensaje }}</span>
+          </div>
+          <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
+            <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
+            <span class="field-value">
+              {{ formatAmount(retIvaSugerido(record)) }}
+              <button
+                v-if="!Number(record.retIVA)"
+                class="mini-btn"
+                @click="aplicarRetIva(record.uid)"
+                title="Usar el importe calculado como retención de IVA"
+              >
+                Aplicar
+              </button>
+              <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
+            </span>
+          </div>
+          <div class="field-row" v-if="Number(record.retIslr1) || Number(record.islr1)">
+            <span class="field-label">Ret ISLR 1:</span>
+            <span class="field-value">
+              {{ formatAmount(record.retIslr1) }}
+              <span class="field-note" v-if="Number(record.islr1)">· I.S.L.R. (1): {{ formatAmount(record.islr1) }}</span>
+            </span>
+          </div>
+          <div class="field-row" v-if="Number(record.retIslr2) || Number(record.islr2)">
+            <span class="field-label">Ret ISLR 2:</span>
+            <span class="field-value">
+              {{ formatAmount(record.retIslr2) }}
+              <span class="field-note" v-if="Number(record.islr2)">· I.S.L.R. (2): {{ formatAmount(record.islr2) }}</span>
+            </span>
+          </div>
+          <div class="field-row highlight" v-if="totalRetenidoDe(record) > 0">
+            <span class="field-label">Total retenido:</span>
+            <span class="field-value amount">{{ formatAmount(totalRetenidoDe(record)) }}</span>
+          </div>
+          <div class="field-row" v-if="totalRetenidoDe(record) > 0">
+            <span class="field-label">Total a pagar:</span>
+            <span class="field-value amount">{{ formatAmount(totalAPagarDe(record)) }}</span>
           </div>
           <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
             <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
@@ -225,6 +291,7 @@
         </div>
 
         <div class="record-edit" v-else>
+          <img v-if="editForm.miniatura" :src="editForm.miniatura" class="record-thumb" alt="Factura procesada" />
           <div class="edit-grid">
             <div class="edit-field full">
               <label>Proveedor (maestro)</label>
@@ -252,6 +319,14 @@
               <label>Nombre / Razón Social</label>
               <input v-model="editForm.nombreRazon" type="text" />
             </div>
+            <div class="edit-field full">
+              <label>Dirección fiscal (cliente/proveedor)</label>
+              <input v-model="editForm.direccionFiscal" type="text" placeholder="Dirección fiscal del proveedor" />
+            </div>
+            <div class="edit-field">
+              <label>% Contribución</label>
+              <input v-model="editForm.porcentajeContribucion" type="number" step="1" min="0" max="100" />
+            </div>
             <div class="edit-field">
               <label>% Contribución</label>
               <input v-model="editForm.porcentajeContribucion" type="number" step="1" min="0" max="100" />
@@ -270,19 +345,19 @@
             </div>
             <div class="edit-field">
               <label>Base Imponible Nac.</label>
-              <input v-model.number="editForm.baseNacional" type="number" step="0.01" />
+              <input v-model.number="editForm.baseNacional" type="number" step="0.01" @input="onCampoNumerico('baseNacional')" />
             </div>
             <div class="edit-field">
               <label>Alicuota Nac. (%)</label>
-              <input v-model.number="editForm.alicuotaNac" type="number" />
+              <input v-model.number="editForm.alicuotaNac" type="number" @input="onCampoNumerico('alicuotaNac')" />
             </div>
             <div class="edit-field">
               <label>Crédito Fiscal Nac.</label>
-              <input v-model.number="editForm.creditoFiscalNac" type="number" step="0.01" />
+              <input v-model.number="editForm.creditoFiscalNac" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalNac')" />
             </div>
             <div class="edit-field">
               <label>No Gravadas</label>
-              <input v-model.number="editForm.noGravadas" type="number" step="0.01" />
+              <input v-model.number="editForm.noGravadas" type="number" step="0.01" @input="onCampoNumerico('noGravadas')" />
             </div>
             <div class="edit-field">
               <label>Nro. Nota de Débito</label>
@@ -301,11 +376,23 @@
             </div>
             <div class="edit-field">
               <label>Base Imponible Imp.</label>
-              <input v-model.number="editForm.baseImportacion" type="number" step="0.01" />
+              <input v-model.number="editForm.baseImportacion" type="number" step="0.01" @input="onCampoNumerico('baseImportacion')" />
             </div>
             <div class="edit-field">
               <label>Crédito Fiscal Imp.</label>
-              <input v-model.number="editForm.creditoFiscalImp" type="number" step="0.01" />
+              <input v-model.number="editForm.creditoFiscalImp" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalImp')" />
+            </div>
+            <div class="edit-field">
+              <label>Base Adicional (3.ª alícuota)</label>
+              <input v-model.number="editForm.baseAdicional" type="number" step="0.01" @input="onCampoNumerico('baseAdicional')" />
+            </div>
+            <div class="edit-field">
+              <label>Alícuota Adicional (%)</label>
+              <input v-model.number="editForm.alicuotaAdic" type="number" @input="onCampoNumerico('alicuotaAdic')" />
+            </div>
+            <div class="edit-field">
+              <label>Crédito Fiscal Adic.</label>
+              <input v-model.number="editForm.creditoFiscalAdic" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalAdic')" />
             </div>
             <div class="edit-field">
               <label>Nro. Expediente Imp.</label>
@@ -328,6 +415,22 @@
               <input v-model="editForm.fechaIVA" type="text" placeholder="DD/MM/AAAA" />
             </div>
             <div class="edit-field">
+              <label>Ret ISLR 1</label>
+              <input v-model.number="editForm.retIslr1" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>I.S.L.R. (1)</label>
+              <input v-model.number="editForm.islr1" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>Ret ISLR 2</label>
+              <input v-model.number="editForm.retIslr2" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
+              <label>I.S.L.R. (2)</label>
+              <input v-model.number="editForm.islr2" type="number" step="0.01" />
+            </div>
+            <div class="edit-field">
               <label>Cuenta Contable</label>
               <input v-model="editForm.codigoCuenta" type="text" placeholder="5.1.1.01.001" />
             </div>
@@ -343,6 +446,15 @@
               <label>(3%) IGTF</label>
               <input v-model.number="editForm.igtf" type="number" step="0.01" />
             </div>
+          </div>
+          <div class="edit-avisos" v-if="avisosEditForm.length">
+            <div v-for="(a, i) in avisosEditForm" :key="i" class="aviso" :class="a.nivel">
+              {{ a.nivel === 'error' ? '✖' : '⚠' }} {{ a.mensaje }}
+            </div>
+          </div>
+          <div class="edit-totales">
+            Total retenido: <b>{{ formatAmount(totalRetenidoEdit) }}</b> ·
+            Total a pagar: <b>{{ formatAmount(totalAPagarEdit) }}</b>
           </div>
         </div>
       </div>
@@ -376,6 +488,11 @@ import {
   buscarProveedorEnLista,
   autoCompletarProveedor,
   calcularRetIva,
+  validarDocumento,
+  recalcularDocumento,
+  totalRetenido,
+  totalAPagar,
+  esNotaCredito,
   guardarDocumentos
 } from '../services/compras.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
@@ -396,8 +513,8 @@ export default {
       seniatBusy: {},
       seniatError: {},
       seniatControllers: {},
-      captchaModalVisible: {},
-      captchaImage: {},
+      captchaModalVisible: false,
+      captchaImage: '',
       captchaPromiseResolve: {},
       captchaPromiseReject: {},
       captchaPromiseCleanup: {},
@@ -446,11 +563,19 @@ export default {
     getSeniatError(uid) {
       return this.seniatError[uid] || ''
     },
-    getCaptchaModalVisible(uid) {
-      return !!this.captchaModalVisible[uid]
+    getCaptchaImage() {
+      return this.captchaImage || ''
     },
-    getCaptchaImage(uid) {
-      return this.captchaImage[uid] || ''
+    // Avisos en vivo del formulario abierto (mismas reglas que la API).
+    avisosEditForm() {
+      if (!this.editingUid) return []
+      return validarDocumento(this.editForm)
+    },
+    totalRetenidoEdit() {
+      return totalRetenido(this.editForm)
+    },
+    totalAPagarEdit() {
+      return totalAPagar(this.editForm)
     },
   },
   methods: {
@@ -650,30 +775,31 @@ export default {
         record.porcentajeContribucion !== ''
     },
 
-    async verificarSENIAT(index) {
-      const record = this.records[index]
+    async verificarSENIAT(uid) {
+      const record = this.records.find((r) => r.uid === uid)
+      if (!record) return
       const rif = this.normalizeRif(record.rif)
       if (!rif) return
 
       const ERROR_NAME = /no\s+coincide|el\s+c[dó]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
       if (record.nombreRazon && ERROR_NAME.test(record.nombreRazon)) {
         const cleaned = { ...record, nombreRazon: '' }
-        this.$emit('update-record', index, cleaned)
+        this.$emit('update-record', uid, cleaned)
       }
 
       const controller = new AbortController()
-      this.seniatControllers = { ...this.seniatControllers, [index]: controller }
-      this.seniatBusy = { ...this.seniatBusy, [index]: true }
-      this.seniatError = { ...this.seniatError, [index]: '' }
+      this.seniatControllers = { ...this.seniatControllers, [uid]: controller }
+      this.seniatBusy = { ...this.seniatBusy, [uid]: true }
+      this.seniatError = { ...this.seniatError, [uid]: '' }
       try {
         const res = await verificarRifEnSeniat(rif, {
           forceRefresh: true,
           signal: controller.signal,
           onCaptchaNeeded: (captcha) => this.requestManualCaptcha(controller.signal, captcha)
         })
-        const current = this.records[index]
+        const current = this.records.find((r) => r.uid === uid)
         if (!current || this.normalizeRif(current.rif) !== rif) return
-        this.$emit('update-record', index, {
+        this.$emit('update-record', uid, {
           ...current,
           nombreRazon: res.nombreRazon || current.nombreRazon,
           porcentajeContribucion: res.porcentajeContribucion,
@@ -688,20 +814,20 @@ export default {
         const cancelled = e && (e.name === 'AbortError' ||
           (e.message && e.message.startsWith('Verificación cancelada')))
         if (cancelled) {
-          this.seniatError = { ...this.seniatError, [index]: '' }
+          this.seniatError = { ...this.seniatError, [uid]: '' }
           playErrorSound()
           showToast('Verificación cancelada', { type: 'warning' })
         } else {
           this.seniatError = {
             ...this.seniatError,
-            [index]: (e && e.message) || 'No se pudo verificar el RIF'
+            [uid]: (e && e.message) || 'No se pudo verificar el RIF'
           }
         }
       } finally {
-        this.seniatBusy = { ...this.seniatBusy, [index]: false }
-        const c = this.seniatControllers[index]
+        this.seniatBusy = { ...this.seniatBusy, [uid]: false }
+        const c = this.seniatControllers[uid]
         if (c && !c.signal.aborted) c.abort()
-        this.seniatControllers = { ...this.seniatControllers, [index]: null }
+        this.seniatControllers = { ...this.seniatControllers, [uid]: null }
         this.closeCaptchaModal()
       }
     },
@@ -802,39 +928,64 @@ export default {
       }
     },
 
-    cancelarSENIAT(index) {
-      const c = this.seniatControllers[index]
+    cancelarSENIAT(uid) {
+      const c = this.seniatControllers[uid]
       if (c) c.abort()
     },
 
-    toggleEdit(index) {
-      if (this.editingIndex === index) {
-        const original = this.records[index] || {}
-        const updated = { ...this.editForm }
-        if (this.normalizeRif(updated.rif) !== this.normalizeRif(original.rif)) {
+    // Edición por uid (nunca por posición: al borrar una fila los
+    // índices se desalinean y se editaba/borraba el registro equivocado).
+    toggleEdit(uid) {
+      const original = this.records.find((r) => r.uid === uid)
+      if (!original) return
+      if (this.editingUid === uid) {
+        const updated = { ...this.editForm, uid }
+        // Si el RIF ya existía y cambió, el nombre/% vienen del SENIAT
+        // anterior: se limpian para forzar la re-verificación. En un
+        // registro nuevo (RIF vacío -> escrito) no se borra nada, o se
+        // perdería lo que el usuario acaba de tipear.
+        const rifPrevia = this.normalizeRif(original.rif)
+        const rifNueva = this.normalizeRif(updated.rif)
+        if (rifPrevia && rifNueva && rifNueva !== rifPrevia) {
           updated.nombreRazon = ''
           updated.porcentajeContribucion = null
           updated.condicion = ''
-          this.seniatError = { ...this.seniatError, [index]: '' }
+          this.seniatError = { ...this.seniatError, [uid]: '' }
         }
         const changed = Object.keys(updated).some((k) => updated[k] !== original[k])
-        this.$emit('update-record', index, updated)
+        this.$emit('update-record', uid, updated)
         if (changed) showToast('Registro actualizado')
-        this.editingIndex = -1
+        this.editingUid = null
+        this.editForm = {}
       } else {
-        this.editForm = { ...this.records[index] }
-        this.editingIndex = index
+        // Valores por defecto para los campos nuevos (los registros
+        // guardados antes de existir pueden no tenerlos).
+        this.editForm = {
+          baseAdicional: 0,
+          alicuotaAdic: 8,
+          creditoFiscalAdic: 0,
+          direccionFiscal: '',
+          retIslr1: 0,
+          islr1: 0,
+          retIslr2: 0,
+          islr2: 0,
+          ...original
+        }
+        this.editingUid = uid
       }
     },
 
-    async handleDelete(index) {
+    async handleDelete(uid) {
       const confirmed = await showConfirm('¿Eliminar este registro?', {
         confirmText: 'Eliminar',
         danger: true
       })
       if (confirmed) {
-        this.$emit('delete-record', index)
-        if (this.editingIndex === index) this.editingIndex = -1
+        this.$emit('delete-record', uid)
+        if (this.editingUid === uid) {
+          this.editingUid = null
+          this.editForm = {}
+        }
       }
     },
 
@@ -844,6 +995,35 @@ export default {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       }).format(Math.abs(val))
+    },
+
+    // Monto con el signo del documento: las notas de crédito restan.
+    montoConSigno(record, valor) {
+      const texto = this.formatAmount(valor)
+      if (texto === '-') return texto
+      return (esNotaCredito(record) ? '- ' : '') + texto
+    },
+
+    // Avisos fiscales de un registro guardado (validación en vivo).
+    avisosDe(record) {
+      return validarDocumento(record)
+    },
+
+    totalRetenidoDe(record) {
+      return totalRetenido(record)
+    },
+
+    totalAPagarDe(record) {
+      return totalAPagar(record)
+    },
+
+    // Al editar un monto se recalculan los campos derivados
+    // (crédito fiscal del grupo y total) sin pisar ediciones propias.
+    onCampoNumerico(campo) {
+      const cambios = recalcularDocumento(this.editForm, campo)
+      for (const [k, v] of Object.entries(cambios)) {
+        this.editForm[k] = v
+      }
     },
 
     docTypeLabel(type) {
@@ -867,6 +1047,45 @@ export default {
 
 <style scoped>
 .preview { max-width: 800px; margin: 0 auto; }
+
+.record-thumb {
+  display: block;
+  max-width: 140px;
+  max-height: 140px;
+  object-fit: contain;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  margin: 4px 0 10px;
+  background: #fff;
+}
+
+.field-row.validacion .field-label { color: var(--warning, #b45309); }
+.field-row.validacion.error .field-label { color: var(--error, #b91c1c); }
+.field-row.validacion .field-value { color: var(--text-muted, #555); }
+.edit-avisos {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.aviso {
+  font-size: 0.8rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(234, 88, 12, 0.08);
+  color: #9a3412;
+}
+.aviso.error {
+  background: rgba(220, 38, 38, 0.08);
+  color: #b91c1c;
+}
+.edit-totales {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--text-secondary, #475569);
+  border-top: 1px dashed var(--border, #e2e8f0);
+  padding-top: 8px;
+}
 
 .section-header {
   display: flex;

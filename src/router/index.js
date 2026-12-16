@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { isAuthenticated, state } from '../utils/auth.js'
+import { empresaActiva } from '../utils/empresa.js'
 import AppShell from '../components/AppShell.vue'
 import LoginView from '../components/LoginView.vue'
 import DashboardView from '../components/DashboardView.vue'
@@ -12,9 +13,15 @@ import RelacionGastosView from '../components/RelacionGastosView.vue'
 import CxpView from '../components/CxpView.vue'
 import ActivosFijosView from '../components/ActivosFijosView.vue'
 import RetencionesView from '../components/RetencionesView.vue'
+import RetencionesTrabajadoresView from '../components/RetencionesTrabajadoresView.vue'
 import PlaceholderView from '../components/PlaceholderView.vue'
 import ConfigUsuariosView from '../components/ConfigUsuariosView.vue'
 import ConfigRolesView from '../components/ConfigRolesView.vue'
+import PlanCuentasView from '../components/PlanCuentasView.vue'
+import NominaView from '../components/NominaView.vue'
+import ContabilizarView from '../components/ContabilizarView.vue'
+import ExportacionView from '../components/ExportacionView.vue'
+import EmpresaSelector from '../components/EmpresaSelector.vue'
 
 const comprasSubs = [
   {
@@ -86,7 +93,8 @@ const comprasSubs = [
     name: 'compras-retenciones-trabajadores',
     title: 'Retenciones (Trabajadores)',
     icon: '&#128101;',
-    desc: 'Retenciones ISLR e impuestos aplicables a trabajadores.'
+    desc: 'Retenciones ISLR a trabajadores y personas: pagos, comprobantes oficiales y exportación TXT/CSV.',
+    component: RetencionesTrabajadoresView
   }
 ]
 
@@ -109,6 +117,12 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: LoginView,
+      meta: { public: true }
+    },
+    {
+      path: '/empresa',
+      name: 'empresa-selector',
+      component: EmpresaSelector,
       meta: { public: true }
     },
     {
@@ -146,6 +160,34 @@ const router = createRouter({
           component: ConfigRolesView,
           meta: { roles: ['Administrador'] }
         },
+        { path: 'contabilidad', redirect: { name: 'contabilidad-plan-cuentas' } },
+        {
+          path: 'contabilidad/plan-cuentas',
+          name: 'contabilidad-plan-cuentas',
+          component: PlanCuentasView,
+          meta: { roles: ['Administrador', 'Consultor'] }
+        },
+        { path: 'nomina', redirect: { name: 'nomina-gestion' } },
+        {
+          path: 'nomina/gestion',
+          name: 'nomina-gestion',
+          component: NominaView,
+          meta: { roles: ['Administrador', 'Consultor'] }
+        },
+        { path: 'contabilizar', redirect: { name: 'contabilizar-generar' } },
+        {
+          path: 'contabilizar/generar',
+          name: 'contabilizar-generar',
+          component: ContabilizarView,
+          meta: { roles: ['Administrador', 'Consultor'] }
+        },
+        { path: 'exportacion', redirect: { name: 'exportacion-general' } },
+        {
+          path: 'exportacion/general',
+          name: 'exportacion-general',
+          component: ExportacionView,
+          meta: { roles: ['Administrador', 'Consultor'] }
+        },
         { path: ':pathMatch(.*)*', redirect: { name: 'dashboard' } }
       ]
     }
@@ -155,13 +197,23 @@ const router = createRouter({
 router.beforeEach((to) => {
   const logged = isAuthenticated()
 
+  // Rutas públicas: /login no tiene sentido con sesión abierta,
+  // pero /empresa SÍ debe seguir accesible (para cambiar de empresa).
   if (to.matched.some((r) => r.meta.public)) {
-    return logged ? { name: 'dashboard' } : true
+    if (to.name === 'login' && logged) return { name: 'dashboard' }
+    return true
   }
 
   if (!logged) {
     const redirect = to.fullPath !== '/' ? to.fullPath : undefined
     return { path: '/login', query: redirect ? { redirect } : undefined }
+  }
+
+  // Usuario logueado: verificar si hay empresa activa
+  const act = empresaActiva()
+  if (!act && to.path !== '/empresa') {
+    // No hay empresa seleccionada y no va al selector -> redirigir
+    return { path: '/empresa' }
   }
 
   const allowedRoles = to.matched.flatMap((r) =>
