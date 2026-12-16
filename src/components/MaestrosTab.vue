@@ -7,17 +7,17 @@
       </div>
     </div>
 
-    <!-- ===== Plan de Cuentas Contables ===== -->
+    <!-- ===== Plan de Cuentas Contables (enlace a Contabilidad) ===== -->
     <section class="card">
       <div class="card-head">
         <div class="card-title">
           <h3>Plan de Cuentas Contables</h3>
-          <p class="muted">Importa el archivo «Plan de Cuentas contables.xls» y siembra las cuentas jerárquicas.</p>
+          <p class="muted">
+            Alta, reapadronado con cascada, exportación CSV/XLSX e importación del .xls
+            viven en <b>Contabilidad → Plan de Cuentas</b>.
+          </p>
         </div>
-        <button class="btn btn-primary" :disabled="loading" @click="pickFile">
-          {{ loading ? 'Procesando…' : (cuentas.length ? 'Reimportar .xls / .xlsx' : 'Importar .xls / .xlsx') }}
-        </button>
-        <input ref="fileInput" type="file" accept=".xls,.xlsx" class="hidden-file" @change="onFileChange" />
+        <button class="btn btn-primary" @click="abrirPlanCuentas">Abrir Plan de Cuentas →</button>
       </div>
 
       <div v-if="error" class="error-box">&#9888; {{ error }}</div>
@@ -31,12 +31,7 @@
         <div class="stat"><b>{{ stats.porNivel[5] || 0 }}</b><span>nivel 5</span></div>
       </div>
 
-      <div v-if="cuentas.length" class="toolbar">
-        <input v-model="filtro" class="search-input" type="search" placeholder="Buscar por código o nombre…" />
-        <select v-model="grupoFiltro" class="select-input">
-          <option value="">Todos los grupos</option>
-          <option v-for="g in grupos" :key="g.codigo" :value="g.codigo">{{ g.codigo }} {{ g.nombre }}</option>
-        </select>
+      <div class="toolbar">
         <button class="btn" :disabled="geminiCuentasLoading || !cuentas.length" @click="auditarCuentas">
           {{ geminiCuentasLoading ? 'Auditando con Gemini…' : 'Auditar nombres (Gemini)' }}
         </button>
@@ -67,30 +62,6 @@
             Aplicar {{ seleccionadas.length }} correcciones
           </button>
         </div>
-      </div>
-
-      <div v-if="cuentasFiltradas.length" class="table-scroll">
-        <table class="cuentas-table">
-          <thead>
-            <tr><th>Código</th><th>Cuenta</th><th>Nivel</th><th>Mov.</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in cuentasFiltradas" :key="c.codigo" :class="{ 'is-parent': !c.esMovimiento }">
-              <td class="mono">{{ c.codigo }}</td>
-              <td :style="{ paddingLeft: ((c.nivel - 1) * 16) + 'px' }">{{ c.nombre }}</td>
-              <td>{{ c.nivel }}</td>
-              <td>{{ c.esMovimiento ? 'Sí' : '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="cuentasFiltradas.length < cuentas.length" class="table-note">
-          Mostrando {{ cuentasFiltradas.length }} de {{ cuentas.length }} cuentas
-        </p>
-      </div>
-
-      <div v-else-if="!loading && !error" class="empty-state">
-        <p>No hay plan de cuentas importado todavía.</p>
-        <p class="muted">Usa el botón para cargar el archivo .xls del plan de cuentas.</p>
       </div>
     </section>
 
@@ -294,13 +265,11 @@
 </template>
 
 <script>
-import { parsePlanDeCuentasBuf } from '../services/importAccounts'
 import {
   saveCuentas,
   getCuentas,
   countCuentas,
   getParametro,
-  setParametro,
   saveConceptos,
   getConceptos,
   saveProveedores,
@@ -313,7 +282,7 @@ import { postJson } from '../utils/api'
 import { hasApiKey } from '../utils/apiKey'
 import { validarRif, formatearRif } from '../services/rif'
 import { verificarRifEnSeniat } from '../utils/seniat'
-import { CONCEPTOS_ISLR_SEED } from '../services/conceptosIslr'
+import { CONCEPTOS_ISLR_SEED, resolverConcepto } from '../services/conceptosIslr'
 import { sanearCuentasConGemini, auditarConceptosConGemini } from '../services/sanearCatalogo'
 import * as parametrosSvc from '../services/parametros'
 import AccountSelector from './AccountSelector.vue'
@@ -333,13 +302,10 @@ export default {
   components: { AccountSelector },
   data() {
     return {
-      loading: false,
       error: '',
       notice: '',
       estadoSync: null,
       cuentas: [],
-      filtro: '',
-      grupoFiltro: '',
       sugerencias: [],
       aceptar: {},
       geminiCuentasLoading: false,
@@ -367,17 +333,6 @@ export default {
         porNivel
       }
     },
-    grupos() {
-      return this.cuentas.filter(c => c.nivel === 1).map(c => ({ codigo: c.grupo || c.codigo, nombre: c.nombre }))
-    },
-    cuentasFiltradas() {
-      const f = this.filtro.trim().toLowerCase()
-      return this.cuentas.filter(c => {
-        if (this.grupoFiltro && c.grupo !== this.grupoFiltro) return false
-        if (!f) return true
-        return String(c.codigo).toLowerCase().includes(f) || String(c.nombre).toLowerCase().includes(f)
-      })
-    },
     seleccionadas() {
       return this.sugerencias.filter(s => this.aceptar[s.codigo])
     },
@@ -400,35 +355,8 @@ export default {
     await this.reintentarPendientes()
   },
   methods: {
-    pickFile() {
-      this.$refs.fileInput.click()
-    },
-    async onFileChange(e) {
-      const file = e.target.files && e.target.files[0]
-      e.target.value = ''
-      if (!file) return
-      this.error = ''
-      this.notice = ''
-      this.estadoSync = null
-      this.loading = true
-      try {
-        const buf = await file.arrayBuffer()
-        const { cuentas } = parsePlanDeCuentasBuf(buf)
-        if (!cuentas.length) throw new Error('No se encontraron cuentas contables en el archivo')
-        await saveCuentas(cuentas)
-        this.cuentas = ordenarCuentas(await getCuentas())
-        await setParametro('cuentasMeta', {
-          fuente: file.name,
-          fecha: new Date().toISOString(),
-          total: cuentas.length
-        })
-        this.notice = `Importado correctamente: ${cuentas.length} cuentas guardadas en el dispositivo.`
-        await this.sincronizar(cuentas)
-      } catch (err) {
-        this.error = (err && err.message) || 'Error al importar el plan de cuentas'
-      } finally {
-        this.loading = false
-      }
+    abrirPlanCuentas() {
+      this.$router.push({ name: 'contabilidad-plan-cuentas' })
     },
     async sincronizar(cuentas) {
       try {
@@ -671,7 +599,8 @@ export default {
     },
     conceptoNombre(codigo) {
       if (!codigo) return '—'
-      const c = this.conceptos.find(x => x.codigo === codigo)
+      // Tolera los códigos internos viejos (§14.2): 'HON-PRO' → 002.
+      const c = resolverConcepto(codigo, this.conceptos)
       return c ? c.nombre : codigo
     },
     // ==== Parámetros ====
@@ -682,18 +611,31 @@ export default {
       try {
         await parametrosSvc.guardarParametros(this.parametros)
         this.notice = 'Parámetros guardados en el dispositivo.'
-        try {
-          const res = await postJson('/parametros/sync', { parametros: parametrosSvc.parametrosAArray(this.parametros) })
-          this.estadoSync = {
-            kind: 'ok',
-            text: `Parámetros sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
-          }
-        } catch {
-          this.estadoSync = { kind: 'warn', text: 'Parámetros guardados localmente; la sincronización se reintentará más tarde.' }
-          await agregarPendiente('parametros', { parametros: parametrosSvc.parametrosAArray(this.parametros) }, { motivo: 'sync_parametros' })
-        }
+        // Sincronizar en background (no bloquea la UI)
+        this.sincronizarParametros()
       } catch (err) {
         this.error = (err && err.message) || 'Error al guardar parámetros'
+      }
+    },
+    async sincronizarParametros() {
+      try {
+        const seniatConfig = await parametrosSvc.cargarSeniatConfig()
+        const payload = {
+          parametros: parametrosSvc.parametrosAArray(this.parametros),
+          seniatConfig: parametrosSvc.seniatConfigAArray(seniatConfig)
+        }
+        const res = await postJson('/parametros/sync', payload)
+        this.estadoSync = {
+          kind: 'ok',
+          text: `Parámetros y SENIAT sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
+        }
+      } catch {
+        this.estadoSync = { kind: 'warn', text: 'Parámetros guardados localmente; la sincronización se reintentará más tarde.' }
+        const seniatConfig = await parametrosSvc.cargarSeniatConfig()
+        await agregarPendiente('parametros', {
+          parametros: parametrosSvc.parametrosAArray(this.parametros),
+          seniatConfig: parametrosSvc.seniatConfigAArray(seniatConfig)
+        }, { motivo: 'sync_parametros' })
       }
     }
   }

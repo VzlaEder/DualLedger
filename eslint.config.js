@@ -24,9 +24,7 @@ export default [
       'coverage/**',
       '**/*.d.ts',
       // Scripts de depuración locales (no se commitean)
-      'debug_*.mjs',
-      // Documentación local no trackeada (no forma parte del repo)
-      'docs/**'
+      'debug_*.mjs'
     ]
   },
 
@@ -63,6 +61,8 @@ export default [
     files: [
       'tests/**/*.{js,mjs}',
       'scripts/**/*.{js,mjs}',
+      // Utilidades de escritorio (capturas del manual, etc.)
+      'tools/**/*.{js,mjs}',
       'server/**/*.{js,mjs}',
       'worker/**/*.{js,mjs}',
       '*.js',

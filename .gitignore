@@ -8,6 +8,22 @@ Thumbs.db
 *.local
 devweb.log
 devweb.err.log
+worker/.wrangler/
+worker/e2e.json
+# Usuarios del API (contraseñas hasheadas; se crea en el primer arranque)
+server/usuarios.json
 *.xls
 *.xlsx
 MANUAL DE PROCEDIMINETO MODULO COMPRAS.pdf
+
+# --- Artefactos locales de desarrollo (nunca se suben) ---
+__pycache__/
+debug_*.mjs
+debug_*.html
+Rommy500_Reglas.html
+# Logs de los servidores locales (INICIAR-PRUEBAS / npm run dev)
+front.out
+front.err
+api.out
+api.err
+pg-pruebas.log

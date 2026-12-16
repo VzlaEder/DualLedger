@@ -49,6 +49,7 @@
 <script>
 import brandLogo from '../assets/logo/DualLedger.svg'
 import { login } from '../utils/auth.js'
+import { empresaActiva } from '../utils/empresa.js'
 
 export default {
   name: 'LoginView',
@@ -80,7 +81,12 @@ export default {
         this.username = ''
         this.password = ''
         const redirect = this.$route.query.redirect
-        this.$router.push(redirect || { name: 'dashboard' })
+        const act = empresaActiva()
+        if (!act) {
+          this.$router.push({ name: 'empresa-selector' })
+        } else {
+          this.$router.push(redirect || { name: 'dashboard' })
+        }
       } finally {
         this.loading = false
       }

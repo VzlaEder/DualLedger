@@ -188,8 +188,9 @@
 <script>
 import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
-import { getJson, postJson } from '../utils/api.js'
+import { postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { validarRif } from '../services/rif.js'
 import { verificarRifEnSeniat } from '../utils/seniat.js'
 import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
@@ -271,17 +272,15 @@ export default {
         if (locales && locales.length) {
           this.documentos = locales
         } else {
-          try {
-            const res = await getJson('/documentos-no-fiscales')
-            this.documentos = (res && res.documentos) || []
-          } catch {
-            this.documentos = []
-          }
-          if (this.documentos.length) {
-            await saveDocumentosNoFiscales(this.documentos).catch(() => {
-              showToast('No se pudo guardar la copia local de documentos no fiscales.', { type: 'warning' })
-            })
-          }
+          this.documentos = await cargarListaDesdeApi({
+            path: '/documentos-no-fiscales',
+            clave: 'documentos',
+            guardar: saveDocumentosNoFiscales,
+            aviso: () =>
+              showToast('No se pudo guardar la copia local de documentos no fiscales.', {
+                type: 'warning'
+              })
+          })
         }
       } finally {
         this.cargando = false

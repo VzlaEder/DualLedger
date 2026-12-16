@@ -19,6 +19,7 @@
             </div>
           </div>
         </div>
+        <EmpresaSwitcher />
         <div class="header-actions">
           <button
             class="tools-toggle"
@@ -126,7 +127,9 @@
       </aside>
 
       <main class="content-area">
-        <router-view />
+        <!-- key = empresa: al cambiar de empresa la vista se remonta
+             y recarga sus datos desde la base de la empresa nueva. -->
+        <router-view :key="empresaId" />
       </main>
     </div>
 
@@ -150,12 +153,14 @@
 
 <script>
 import ApiKeySetup from './ApiKeySetup.vue'
+import EmpresaSwitcher from './EmpresaSwitcher.vue'
 import HerramientasModal from './HerramientasModal.vue'
 import DataExplorer from './DataExplorer.vue'
 import DialogHost from './DialogHost.vue'
 import ToastHost from './ToastHost.vue'
 import brandLogo from '../assets/logo/DualLedger.svg'
 import { state, logout } from '../utils/auth.js'
+import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
 import { showToast } from '../utils/dialog.js'
 import { hasApiKey } from '../utils/apiKey.js'
 import { isSoundEnabled, setSoundEnabled, unlockAudio, playCompletionSound } from '../utils/sound.js'
@@ -164,6 +169,7 @@ export default {
   name: 'AppShell',
   components: {
     ApiKeySetup,
+    EmpresaSwitcher,
     HerramientasModal,
     DataExplorer,
     DialogHost,
@@ -173,7 +179,10 @@ export default {
     return {
       brandLogo,
       state,
-      expanded: { dashboard: false, compras: false, ventas: false, config: false },
+      // Clave de remount del router-view: cambia al cambiar de
+      // empresa y con eso la vista recarga sus datos.
+      empresaId: (empresaActiva() || {}).id || '',
+      expanded: { dashboard: false, compras: false, ventas: false, contabilidad: false, config: false },
       modules: [
         {
           id: 'dashboard',
@@ -205,6 +214,24 @@ export default {
           icon: '&#128176;',
           path: '/ventas',
           children: []
+        },
+        {
+          id: 'contabilidad',
+          label: 'Contabilidad',
+          icon: '&#128218;',
+          children: [
+            { id: 'plan-cuentas', label: 'Plan de Cuentas', icon: '&#128218;', path: '/contabilidad/plan-cuentas' },
+            { id: 'contabilizar', label: 'Contabilizar', icon: '&#128203;', path: '/contabilizar/generar' },
+            { id: 'exportacion', label: 'Exportación', icon: '&#128190;', path: '/exportacion/general' }
+          ]
+        },
+        {
+          id: 'nomina',
+          label: 'Nómina',
+          icon: '&#128187;',
+          children: [
+            { id: 'nomina-gestion', label: 'Gestión de Nómina', icon: '&#128187;', path: '/nomina/gestion' }
+          ]
         },
         {
           id: 'config',
@@ -256,6 +283,11 @@ export default {
     this.syncExpanded()
     this.applyInitialTheme()
     this.detectPlatform()
+    // Cambio de empresa -> nueva clave -> la vista activa se remonta
+    // y vuelve a leer de IndexedDB (datos de la empresa elegida).
+    this.cancelarEmpresa = subscribeEmpresas(() => {
+      this.empresaId = (empresaActiva() || {}).id || ''
+    })
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault()
       this.deferredPrompt = e
@@ -274,6 +306,9 @@ export default {
       if (mq.addEventListener) mq.addEventListener('change', onMode)
       else if (mq.addListener) mq.addListener(onMode)
     }
+  },
+  beforeUnmount() {
+    if (this.cancelarEmpresa) this.cancelarEmpresa()
   },
   methods: {
     markInstalled() {
@@ -407,7 +442,7 @@ export default {
 
     doLogout() {
       logout()
-      this.expanded = { dashboard: false, compras: false, ventas: false, config: false }
+      this.expanded = { dashboard: false, compras: false, ventas: false, contabilidad: false, config: false }
       this.sidebarOpen = false
       this.dataExplorerOpen = false
       this.$router.push({ name: 'login' })

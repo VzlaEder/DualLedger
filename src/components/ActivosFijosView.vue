@@ -333,11 +333,12 @@
 import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
 import SummaryCards from './SummaryCards.vue'
-import { getJson, postJson } from '../utils/api.js'
+import { postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { descargarCsv, dinero, fechaMostrar, imprimirReporte } from '../utils/reporte.js'
 import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
-import { getActivosFijos, saveActivosFijos } from '../stores/activosFijosDb.js'
+import { borrarActivoFijo, getActivosFijos, saveActivosFijos } from '../stores/activosFijosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
 import {
   CATEGORIAS_ACTIVO_FIJO,
@@ -444,17 +445,13 @@ export default {
         if (locales && locales.length) {
           this.activos = locales
         } else {
-          try {
-            const res = await getJson('/activos-fijos')
-            this.activos = (res && res.activos) || []
-          } catch {
-            this.activos = []
-          }
-          if (this.activos.length) {
-            await saveActivosFijos(this.activos).catch(() => {
+          this.activos = await cargarListaDesdeApi({
+            path: '/activos-fijos',
+            clave: 'activos',
+            guardar: saveActivosFijos,
+            aviso: () =>
               showToast('No se pudo guardar la copia local de activos fijos.', { type: 'warning' })
-            })
-          }
+          })
         }
       } finally {
         this.cargando = false
@@ -541,6 +538,7 @@ export default {
       const lista = this.activos.filter((x) => x.uid !== a.uid)
       try {
         await saveActivosFijos(lista)
+        await borrarActivoFijo(a.uid)
         this.activos = lista
         if (this.editando && this.editando.uid === a.uid) this.cancelar()
         showToast(`Activo eliminado: ${a.codigo}`)

@@ -1,30 +1,72 @@
 import { saveConceptos, getConceptos } from '../stores/maestrosDb.js'
+import {
+  CONCEPTOS_ISLR_SEED,
+  MAPA_CONCEPTOS_LEGACY,
+  codigoSeniatDe,
+  resolverConcepto
+} from './conceptosSeniat.js'
 
-// Maestro de conceptos de retención ISLR (para proveedores).
-// El plan de cuentas + manual exigen: concepto, porcentaje y sustraendo (en UT)
-// para calcular la retención: (base x % / 100) - (sustraendo x UT).
-//
-// Los conceptos siguientes son los de uso generalizado en el país; los
-// porcentajes se siembran con los valores comúnmente citados, pero el maestro
-// es EDITABLE y la tabla oficial SENIAT vigente debe confirmarse por el usuario
-// (el Código de Verificación Geminis / auditoría marca inconsistencias, no
-// inventa cifras oficiales).
-export const CONCEPTOS_ISLR_SEED = [
-  { codigo: 'HON-PRO', nombre: 'Honorarios profesionales', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'HON-INT', nombre: 'Honorarios por intermediación', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'ARR-ACT', nombre: 'Arrendamiento de bienes inmuebles', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'ARR-OTR', nombre: 'Arrendamiento de otros bienes', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'COM-VEN', nombre: 'Comisiones', porcentaje: 3, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'INT-BAN', nombre: 'Intereses y rendimientos', porcentaje: 3, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'REG-TEC', nombre: 'Regalías y tecnología', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'SER-DIG', nombre: 'Servicios digitales y similares', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'DIV-ACC', nombre: 'Dividendos y participaciones', porcentaje: 5, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' },
-  { codigo: 'OTR-RET', nombre: 'Otros enriquecimientos', porcentaje: 3, sustraendoUt: 0, baseMinimaUt: 50, activo: true, notas: 'Confirmar código oficial SENIAT' }
-]
+// ============================================================
+// Maestro de conceptos de retención ISLR (carga local)
+// ============================================================
+// El catálogo puro (7 códigos SENIAT del §14.2 + resolución
+// tolerante de claves viejas) vive en `conceptosSeniat.js` para
+// que los cálculos no arrastren IndexedDB. Aquí solo está la
+// carga offline-first (DEC-4) con la migración local.
+// ============================================================
 
+export { CONCEPTOS_ISLR_SEED, MAPA_CONCEPTOS_LEGACY, codigoSeniatDe, resolverConcepto }
+
+// Compara solo los campos que el usuario puede tocar; lo demás
+// se rellena desde la semilla sin "cambiar" la fila.
+function filaMigrada(actual, semilla) {
+  return {
+    ...actual,
+    codigoSeniat: codigoSeniatDe(actual) || (semilla && semilla.codigoSeniat) || '',
+    persona: actual.persona || (semilla && semilla.persona) || null,
+    notas: actual.notas == null ? ((semilla && semilla.notas) || '') : actual.notas
+  }
+}
+
+function esLegacy(actual) {
+  return !String(actual.codigoSeniat || '').trim() &&
+    !CONCEPTOS_ISLR_SEED.some((s) => s.codigo === actual.codigo)
+}
+
+/**
+ * Carga los conceptos. Si el dispositivo está vacío, siembra el
+ * catálogo SENIAT. Si tiene datos viejos (códigos internos):
+ *   · se les rellena `codigoSeniat` (para el XML del portal),
+ *   · se agregan los 7 códigos oficiales que falten,
+ *   · y las filas del usuario NO se borran (así siguen
+ *     resolviendo los proveedores/documentos ya guardados).
+ */
 export async function cargarConceptos() {
   const locales = await getConceptos()
-  if (locales && locales.length) return locales
-  await saveConceptos(CONCEPTOS_ISLR_SEED)
-  return CONCEPTOS_ISLR_SEED
+  if (!locales || !locales.length) {
+    await saveConceptos(CONCEPTOS_ISLR_SEED)
+    return CONCEPTOS_ISLR_SEED.map((c) => ({ ...c }))
+  }
+
+  let cambio = false
+  const resultado = locales.map((fila) => {
+    const semilla = CONCEPTOS_ISLR_SEED.find((s) => s.codigo === fila.codigo)
+    if (!esLegacy(fila)) return fila
+    cambio = true
+    return filaMigrada(fila, semilla)
+  })
+
+  // Agregar los códigos oficiales que falten.
+  for (const semilla of CONCEPTOS_ISLR_SEED) {
+    const existe = resultado.some(
+      (c) => c.codigo === semilla.codigo || c.codigoSeniat === semilla.codigoSeniat
+    )
+    if (!existe) {
+      resultado.push({ ...semilla })
+      cambio = true
+    }
+  }
+
+  if (cambio) await saveConceptos(resultado)
+  return resultado
 }

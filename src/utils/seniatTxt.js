@@ -1,33 +1,44 @@
 // ============================================================
-// DualLedger - Archivo TXT de Retenciones de IVA (manual 1.4.2.1)
+// DualLedger - Archivo TXT de Retenciones de IVA (SENIAT)
 // ============================================================
-// El manual exige: "Pulsando el botón 'generar', obtenemos el reporte
-// total de retenciones de IVA en formato T.X.T. que es el que pide el
-// SENIAT para cargar la información en su portal."
+// Formato VALIDADO con archivos reales del cliente:
+//   pdf/clientes/RETIVA202611 1ra quincena.txt   (63 registros)
+//   pdf/clientes/Txt Seniat.xlsx                 (encabezados)
 //
-// Formato: una línea por comprobante de retención, campos separados por
-// pipe (|). El orden y el separador son una CONVENCIÓN de este proyecto:
-// el portal del SENIAT debe confirmarse con el cliente antes de declarar,
-// por eso quedan centralizados aquí (un solo lugar para ajustarlos).
+// Reglas observadas en el archivo real:
+//   - separador: TABulador (\t); fin de línea CRLF; sin BOM.
+//   - 16 campos por línea, siempre en el mismo orden.
+//   - los montos (campos 9, 10, 11, 14 y 15) llevan un espacio
+//     inicial y punto decimal sin ceros sobrantes:
+//       ' 27113.25'  ' 2561166.7'  ' 0'  ' 16'
+//   - campo 4 siempre 'C' (operación de compras).
+//   - campo 5: '01' factura / '02' nota de crédito.
+//   - campos sin dato: '0' (documento afectado, expediente importación).
+//   - el periodo (campo 2) sale de los 6 primeros dígitos del comprobante.
 // ============================================================
 
 // Separador de campos del TXT del SENIAT.
-export const SEPARADOR = '|'
+export const SEPARADOR = '\t'
 
-// Orden de los campos de cada línea. Documentado para facilitar el ajuste
-// cuando el cliente confirme el formato oficial.
-//   1 Periodo (AAAAMM)  2 Comprobante  3 RIF retenido  4 Cédula
-//   5 Nombre retenido   6 Base imponible  7 IVA  8 Retención  9 Fecha declaración
+// Orden exacto de los 16 campos de cada línea (encabezados de la
+// plantilla "Txt Seniat.xlsx" del cliente).
 export const CAMPOS_TXT = [
+  'rifAgente',
   'periodo',
-  'comprobante',
+  'fechaDocumento',
+  'tipoOperacion',
+  'tipoDocumento',
   'rifRetenido',
-  'cedula',
-  'nombreRetenido',
+  'numeroDocumento',
+  'numeroControl',
+  'montoDocumento',
   'baseImponible',
-  'iva',
-  'retencion',
-  'fechaDeclaracion'
+  'montoIvaRetenido',
+  'documentoAfectado',
+  'numeroComprobante',
+  'montoExento',
+  'alicuota',
+  'expedienteImportacion'
 ]
 
 function num(v) {
@@ -35,10 +46,24 @@ function num(v) {
   return isFinite(n) ? n : 0
 }
 
-// Los montos del TXT usan punto decimal y 2 decimales (120.00), a diferencia
-// de la vista en pantalla, que formatea con coma decimal en es-VE.
+// Redondea a 2 decimales sin arrastrar errores de punto flotante
+// (0.1 + 0.2 -> 0.3) y sin ceros sobrantes al convertir a texto.
+function redondear(v) {
+  return Math.round(num(v) * 100) / 100
+}
+
+// Monto con el espacio inicial que usa el archivo real.
 function monto(v) {
-  return num(v).toFixed(2)
+  return ' ' + String(redondear(v))
+}
+
+// Texto libre: nunca puede contener el separador ni saltos de línea.
+function escapar(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/\r?\n/g, ' ')
+    .replace(/\t/g, ' ')
+    .replace(/\|/g, '/')
+    .trim()
 }
 
 // RIF jurídico (J/G/E) -> sin cédula; persona natural (V/E) -> su cédula.
@@ -54,6 +79,22 @@ export function periodoDeFecha(iso) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(0, 4) + s.slice(5, 7)
   if (/^\d{6}$/.test(s)) return s
   return ''
+}
+
+// Periodo de declaración: los 6 primeros dígitos del comprobante
+// (20261100001681 -> 202611); si no hay comprobante, la fecha.
+function periodoDe(ret) {
+  const comp = String(ret.comprobante || '').replace(/\s/g, '')
+  if (/^\d{6}/.test(comp)) return comp.slice(0, 6)
+  return ret.periodo || periodoDeFecha(ret.fechaDeclaracion) || ''
+}
+
+// Tipo de documento SENIAT: 01 factura, 02 nota de crédito.
+function tipoDocumentoDe(doc) {
+  const tipo = String((doc && doc.tipoDocumento) || '').toLowerCase()
+  if (tipo.includes('nota_credito') || tipo.includes('nota credito') || tipo === 'nc') return '02'
+  if (doc && doc.nroNotaCredito) return '02'
+  return '01'
 }
 
 // Extrae las retenciones de IVA de un documento del Libro de Compras.
@@ -89,7 +130,18 @@ export function retencionIvaDeDocumento(doc) {
     iva,
     retencion: retIva,
     fechaDeclaracion,
-    fechaFactura: (doc && doc.fecha) || ''
+    fechaFactura: (doc && doc.fecha) || '',
+    // --- campos del formato oficial de 16 columnas ---
+    fechaDocumento: (doc && doc.fecha) || '',
+    tipoOperacion: 'C',
+    tipoDocumento: tipoDocumentoDe(doc),
+    numeroDocumento: String((doc && doc.nroFactura) || '').trim(),
+    numeroControl: String((doc && doc.nroControl) || '').trim(),
+    montoDocumento: num(doc && doc.totalComprasIVA),
+    alicuota,
+    documentoAfectado: String((doc && doc.nroFacturaAfectada) || '').trim() || '0',
+    montoExento: num(doc && doc.noGravadas),
+    expedienteImportacion: String((doc && doc.numExpediente) || '').trim() || '0'
   }
 }
 
@@ -100,42 +152,48 @@ export function listarRetencionesIva(documentos) {
     .filter(Boolean)
 }
 
-function escapar(valor) {
-  // Los campos de texto no deben romper la línea: sin pipes ni saltos.
-  return String(valor == null ? '' : valor)
-    .replace(/\r?\n/g, ' ')
-    .replace(/\|/g, '/')
-    .trim()
-}
-
 // Construye el contenido del archivo TXT (sin BOM, un registro por línea).
-export function construirTxtRetencionesIva(retenciones) {
-  return (Array.isArray(retenciones) ? retenciones : [])
-    .map((r) =>
-      [
-        escapar(r.periodo),
-        escapar(r.comprobante),
-        escapar(r.rifRetenido),
-        escapar(r.cedula),
-        escapar(r.nombreRetenido),
-        monto(r.baseImponible),
-        monto(r.iva),
-        monto(r.retencion),
-        escapar(r.fechaDeclaracion)
-      ].join(SEPARADOR)
-    )
-    .join('\n')
+// opciones: { rifAgente }  -> RIF del agente de retención (parametros.empresa)
+export function construirTxtRetencionesIva(retenciones, opciones = {}) {
+  const rifAgente = escapar(opciones.rifAgente || '')
+  const lista = Array.isArray(retenciones) ? retenciones : []
+  if (!lista.length) return ''
+
+  const lineas = lista.map((r) =>
+    [
+      rifAgente,
+      periodoDe(r),
+      escapar(r.fechaDocumento || r.fechaFactura),
+      escapar(r.tipoOperacion || 'C'),
+      escapar(r.tipoDocumento || '01'),
+      escapar(r.rifRetenido),
+      escapar(r.numeroDocumento),
+      escapar(r.numeroControl),
+      monto(r.montoDocumento),
+      monto(r.baseImponible),
+      monto(r.retencion),
+      escapar(r.documentoAfectado || '0'),
+      escapar(r.comprobante),
+      monto(r.montoExento),
+      monto(r.alicuota),
+      escapar(r.expedienteImportacion || '0')
+    ].join(SEPARADOR)
+  )
+
+  // El archivo real termina cada línea con CRLF, incluida la última.
+  return lineas.join('\r\n') + '\r\n'
 }
 
 // Punto de entrada: documentos del Libro -> texto TXT listo para descargar.
-export function generarTxtRetencionesIva(documentos) {
-  return construirTxtRetencionesIva(listarRetencionesIva(documentos))
+export function generarTxtRetencionesIva(documentos, opciones) {
+  return construirTxtRetencionesIva(listarRetencionesIva(documentos), opciones)
 }
 
 // Nombre de archivo sugerido: retenciones-iva-AAAAMM.txt
 export function nombreArchivoTxt(retenciones) {
-  const periodos = (Array.isArray(retenciones) ? retenciones : [])
-    .map((r) => r.periodo)
+  const lista = Array.isArray(retenciones) ? retenciones : []
+  const periodos = lista
+    .map((r) => periodoDe(r))
     .filter(Boolean)
     .sort()
   const periodo = periodos.length ? periodos[0] : new Date().toISOString().slice(0, 7).replace('-', '')

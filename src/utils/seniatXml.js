@@ -1,14 +1,27 @@
 // ============================================================
-// DualLedger - Archivo XML de Retenciones de ISLR (manual 1.4.3.1)
+// DualLedger - Archivo XML de Retenciones de ISLR (SENIAT)
 // ============================================================
-// El manual exige: "Pulsando el botón 'generar', obtenemos el reporte
-// total de retenciones de ISLR en formato X.M.L. que es el que pide el
-// SENIAT para cargar la información en su portal."
+// Formato VALIDADO con el archivo real del cliente:
+//   pdf/clientes/ISLR202611.xml  (RelacionRetencionesISLR)
 //
-// Estructura: <RetencionesISLR> con <Cabecera> (datos del retenedor) y
-// <Comprobantes> con un <Comprobante> por retención. Los nombres de
-// etiqueta son una CONVENCIÓN de este proyecto: el XSD oficial debe
-// confirmarse con el cliente/SENIAT, y por eso quedan aquí centralizados.
+// Estructura real:
+//   <?xml version="1.0" encoding="ISO-8859-1"?>
+//   <RelacionRetencionesISLR RifAgente="J500821484" Periodo="202611">
+//   <DetalleRetencion>
+//     <RifRetenido>..</RifRetenido>
+//     <NumeroFactura>..</NumeroFactura>
+//     <NumeroControl>..</NumeroControl>
+//     <FechaOperacion>06/11/2026</FechaOperacion>
+//     <CodigoConcepto>055</CodigoConcepto>
+//     <MontoOperacion>671165.7</MontoOperacion>
+//     <PorcentajeRetencion>2</PorcentajeRetencion>
+//   </DetalleRetencion>
+//   ...
+//   </RelacionRetencionesISLR>
+//
+// Reglas observadas: sin sangría, una etiqueta por línea, CRLF y
+// salto de línea final. Montos sin ceros sobrantes ('881880',
+// '671165.7'), porcentaje entero, fecha en dd/mm/aaaa.
 // ============================================================
 
 function num(v) {
@@ -16,8 +29,12 @@ function num(v) {
   return isFinite(n) ? n : 0
 }
 
+function redondear(v) {
+  return Math.round(num(v) * 100) / 100
+}
+
 function monto(v) {
-  return num(v).toFixed(2)
+  return String(redondear(v))
 }
 
 // Escape XML obligatorio: &, <, >, " y ' rompen el documento si no se codifican.
@@ -33,6 +50,19 @@ export function escaparXml(v) {
 
 function etiqueta(nombre, valor) {
   return `<${nombre}>${escaparXml(valor)}</${nombre}>`
+}
+
+// dd/mm/aaaa a partir de una fecha ISO (YYYY-MM-DD).
+export function fechaCorta(iso) {
+  const s = String(iso || '').trim()
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  const c = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})/)
+  if (c) {
+    const anio = c[3].length === 2 ? `20${c[3]}` : c[3]
+    return `${c[1].padStart(2, '0')}/${c[2].padStart(2, '0')}/${anio}`
+  }
+  return s
 }
 
 // Extrae la retención ISLR de un documento del Libro de Compras.
@@ -54,8 +84,18 @@ export function retencionIslrDeDocumento(doc) {
 
   const totales = payload.totales || {}
   const baseImponible = num(totales.baseImponible) || num(doc && doc.baseNacional)
-  const conceptoCodigo = ret.conceptoIslr || detalle.codigo || (doc && doc.conceptoIslr) || ''
+  // Código de concepto SENIAT (3 dígitos). `codigoSeniat` tiene prioridad:
+  // los códigos internos tipo 'HON-PRO' no los acepta el portal.
+  const conceptoCodigo =
+    detalle.codigoSeniat ||
+    (doc && doc.codigoSeniat) ||
+    ret.conceptoIslr ||
+    detalle.codigo ||
+    (doc && doc.conceptoIslr) ||
+    ''
   const porcentaje = num(detalle.porcentaje)
+
+  const conceptoNombre = detalle.nombre || ''
 
   return {
     rifRetenido: String((doc && doc.rif) || '').replace(/[\s-]/g, '').toUpperCase(),
@@ -66,9 +106,12 @@ export function retencionIslrDeDocumento(doc) {
     fechaFactura: (doc && doc.fecha) || '',
     fechaDeclaracion,
     conceptoCodigo,
-    conceptoNombre: detalle.nombre || '',
+    conceptoNombre,
     baseImponible,
     porcentaje,
+    // Datos del comprobante impreso (layout real del cliente):
+    montoDocumento: num(totales.totalGeneral) || num(doc && doc.totalComprasIVA),
+    sustraendo: num(detalle.sustraendo),
     montoRetenido: retIslr
   }
 }
@@ -79,56 +122,44 @@ export function listarRetencionesIslr(documentos) {
     .filter(Boolean)
 }
 
-function lineaComprobante(r, indent = '    ') {
+function lineaDetalle(r, indent = '') {
+  // Sin sangría: el archivo real del cliente pega cada etiqueta al inicio.
   return [
-    `${indent}<Comprobante>`,
-    `${indent}  ${etiqueta('RifRetenido', r.rifRetenido)}`,
-    `${indent}  ${etiqueta('NombreRetenido', r.nombreRetenido)}`,
-    `${indent}  ${etiqueta('NumeroComprobante', r.numeroComprobante)}`,
-    `${indent}  ${etiqueta('NumeroControl', r.numeroControl)}`,
-    `${indent}  ${etiqueta('NumeroFactura', r.numeroFactura)}`,
-    `${indent}  ${etiqueta('FechaFactura', r.fechaFactura)}`,
-    `${indent}  ${etiqueta('FechaDeclaracion', r.fechaDeclaracion)}`,
-    `${indent}  ${etiqueta('ConceptoCodigo', r.conceptoCodigo)}`,
-    `${indent}  ${etiqueta('ConceptoNombre', r.conceptoNombre)}`,
-    `${indent}  ${etiqueta('BaseImponible', monto(r.baseImponible))}`,
-    `${indent}  ${etiqueta('Porcentaje', monto(r.porcentaje))}`,
-    `${indent}  ${etiqueta('MontoRetenido', monto(r.montoRetenido))}`,
-    `${indent}</Comprobante>`
-  ].join('\n')
+    `${indent}<DetalleRetencion>`,
+    `${indent}${etiqueta('RifRetenido', r.rifRetenido)}`,
+    `${indent}${etiqueta('NumeroFactura', r.numeroFactura || 'NA')}`,
+    `${indent}${etiqueta('NumeroControl', r.numeroControl || 'NA')}`,
+    `${indent}${etiqueta('FechaOperacion', fechaCorta(r.fechaFactura || r.fechaDeclaracion))}`,
+    `${indent}${etiqueta('CodigoConcepto', r.conceptoCodigo)}`,
+    `${indent}${etiqueta('MontoOperacion', monto(r.baseImponible))}`,
+    `${indent}${etiqueta('PorcentajeRetencion', String(Math.trunc(num(r.porcentaje))))}`,
+    `${indent}</DetalleRetencion>`
+  ].join('\r\n')
 }
 
 // Construye el documento XML completo.
 // empresa: { rif, razonSocial }  (parametros.empresa)
 export function construirXmlRetencionesIslr(retenciones, empresa = {}, opciones = {}) {
   const lista = Array.isArray(retenciones) ? retenciones : []
-  const fechaGeneracion = opciones.fechaGeneracion || new Date().toISOString().slice(0, 10)
 
-  // El periodo se toma del primer comprobante; si no hay, el mes actual.
-  const periodo = opciones.periodo || (lista[0] && lista[0].fechaDeclaracion
-    ? lista[0].fechaDeclaracion.slice(0, 7).replace('-', '')
-    : new Date().toISOString().slice(0, 7).replace('-', ''))
+  // Periodo AAAAMM: el del primer comprobante o el de la fecha actual.
+  const periodo = opciones.periodo ||
+    (lista[0] && lista[0].fechaDeclaracion
+      ? String(lista[0].fechaDeclaracion).slice(0, 7).replace('-', '')
+      : new Date().toISOString().slice(0, 7).replace('-', ''))
 
-  const cabecera = [
-    '  <Cabecera>',
-    `    ${etiqueta('RifRetenedor', empresa.rif)}`,
-    `    ${etiqueta('NombreRetenedor', empresa.razonSocial)}`,
-    `    ${etiqueta('Periodo', periodo)}`,
-    `    ${etiqueta('FechaGeneracion', fechaGeneracion)}`,
-    '  </Cabecera>'
-  ].join('\n')
+  const cabecera =
+    `<RelacionRetencionesISLR RifAgente="${escaparXml(empresa.rif || '')}" Periodo="${escaparXml(periodo)}">`
 
-  const comprobantes = lista.length
-    ? ['  <Comprobantes>', ...lista.map((r) => lineaComprobante(r, '    ')), '  </Comprobantes>'].join('\n')
-    : '  <Comprobantes />'
+  const detalles = lista.map((r) => lineaDetalle(r))
 
   return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<RetencionesISLR>',
+    '<?xml version="1.0" encoding="ISO-8859-1"?>',
     cabecera,
-    comprobantes,
-    '</RetencionesISLR>'
-  ].join('\n')
+    ...detalles,
+    '</RelacionRetencionesISLR>',
+    ''
+  ].join('\r\n')
 }
 
 // Punto de entrada: documentos del Libro + empresa -> texto XML.
@@ -147,8 +178,20 @@ export function nombreArchivoXml(retenciones) {
   return `retenciones-islr-${periodo || 'general'}.xml`
 }
 
+// El archivo real del cliente está en ISO-8859-1 (no UTF-8): los bytes
+// se escriben uno a uno por código de carácter para que el encoding de
+// la declaración coincida con el contenido.
+function bytesLatin1(texto) {
+  const bytes = new Uint8Array(texto.length)
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto.charCodeAt(i)
+    bytes[i] = c <= 0xff ? c : 0x3f // '?' fuera de Latin-1
+  }
+  return bytes
+}
+
 export function descargarXml(nombreArchivo, contenido) {
-  const blob = new Blob([contenido], { type: 'application/xml;charset=utf-8' })
+  const blob = new Blob([bytesLatin1(contenido)], { type: 'application/xml;charset=iso-8859-1' })
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
   enlace.href = url

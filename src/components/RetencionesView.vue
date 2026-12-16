@@ -205,6 +205,12 @@
               <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
               <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
               <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
+              <tr v-if="proveedorComprobante && proveedorComprobante.direccionFiscal">
+                <th>Dirección fiscal</th><td>{{ proveedorComprobante.direccionFiscal }}</td>
+              </tr>
+              <tr v-if="proveedorComprobante && proveedorComprobante.telefono">
+                <th>Teléfonos</th><td>{{ proveedorComprobante.telefono }}</td>
+              </tr>
               <tr><th>Base imponible</th><td class="mono">{{ dinero(comprobante.datos.baseImponible) }}</td></tr>
               <tr><th>IVA</th><td class="mono">{{ dinero(comprobante.datos.iva) }}</td></tr>
               <tr><th>Monto retenido</th><td class="mono fuerte">{{ dinero(comprobante.datos.retencion) }}</td></tr>
@@ -215,6 +221,9 @@
               <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
               <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
               <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
+              <tr v-if="proveedorComprobante && proveedorComprobante.direccionFiscal">
+                <th>Dirección fiscal</th><td>{{ proveedorComprobante.direccionFiscal }}</td>
+              </tr>
               <tr><th>N° de factura</th><td class="mono">{{ comprobante.datos.numeroFactura || '—' }}</td></tr>
               <tr><th>N° de control</th><td class="mono">{{ comprobante.datos.numeroControl || '—' }}</td></tr>
               <tr><th>Concepto</th><td>{{ comprobante.datos.conceptoNombre || comprobante.datos.conceptoCodigo || '—' }}</td></tr>
@@ -246,10 +255,12 @@
 <script>
 import ReportHeader from './ReportHeader.vue'
 import SummaryCards from './SummaryCards.vue'
-import { listarDocumentos } from '../services/compras.js'
+import { listarDocumentos, buscarProveedor } from '../services/compras.js'
 import { cargarParametros } from '../services/parametros.js'
+import { empresaActiva } from '../utils/empresa.js'
 import { showToast } from '../utils/dialog.js'
-import { dinero, fechaMostrar, esc, imprimirReporte, descargarCsv } from '../utils/reporte.js'
+import { dinero, fechaMostrar, imprimirReporte, descargarCsv } from '../utils/reporte.js'
+import { htmlComprobanteIva, htmlComprobanteIslr } from '../utils/comprobanteRetencion.js'
 import {
   construirTxtRetencionesIva,
   descargarTxt,
@@ -277,7 +288,10 @@ export default {
       cargando: false,
       filtros: filtrosVacios(),
       tab: 'iva',
-      comprobante: { visible: false, tipo: 'iva', datos: {} }
+      comprobante: { visible: false, tipo: 'iva', datos: {} },
+      // Maestro del proveedor (dirección fiscal y teléfono del
+      // comprobante oficial): se carga al abrir el comprobante.
+      proveedorComprobante: null
     }
   },
   computed: {
@@ -380,7 +394,9 @@ export default {
         showToast('No hay retenciones de IVA para generar en el período seleccionado.', { type: 'warning' })
         return
       }
-      const contenido = construirTxtRetencionesIva(this.retencionesIva)
+      const contenido = construirTxtRetencionesIva(this.retencionesIva, {
+        rifAgente: this.empresa.rif
+      })
       const nombre = nombreArchivoTxt(this.retencionesIva)
       descargarTxt(nombre, contenido)
       showToast(`Archivo TXT generado: ${nombre}`)
@@ -399,62 +415,45 @@ export default {
     },
 
     // ---- F-04: desplegar el comprobante desde el número del listado ----
-    abrirComprobante(r, tipo) {
+    async abrirComprobante(r, tipo) {
       this.comprobante = { visible: true, tipo, datos: { ...r } }
+      this.proveedorComprobante = null
+      // Dirección fiscal y teléfono del sujeto retenido (campos 8 y 9
+      // del comprobante oficial de IVA).
+      try {
+        const p = await buscarProveedor(r.rifRetenido)
+        if (this.comprobante.visible) this.proveedorComprobante = p
+      } catch {
+        // Sin maestro: el comprobante se emite con los datos disponibles.
+      }
     },
     cerrarComprobante() {
       this.comprobante = { visible: false, tipo: 'iva', datos: {} }
+      this.proveedorComprobante = null
+    },
+    // Contexto compartido por los dos comprobantes: datos fiscales de
+    // Parámetros + logo/firma/sello de la empresa activa + maestro del
+    // proveedor.
+    contextoComprobante() {
+      const activa = empresaActiva() || {}
+      return {
+        empresa: {
+          razonSocial: this.empresa.razonSocial,
+          rif: this.empresa.rif,
+          direccion: this.empresa.direccion,
+          logo: activa.logo,
+          firma: activa.firma,
+          sello: activa.sello
+        },
+        proveedor: this.proveedorComprobante || {},
+        porcentajeContribucion: this.porcentajeContribucion
+      }
     },
     htmlComprobante() {
-      const d = this.comprobante.datos || {}
-      const esIva = this.comprobante.tipo === 'iva'
-      const titulo = esIva ? 'COMPROBANTE DE RETENCIÓN DE IVA' : 'COMPROBANTE DE RETENCIÓN DE ISLR'
-      const e = this.empresa
-
-      const filas = esIva
-        ? [
-            ['Fecha de emisión', this.fechaMostrar(d.fechaFactura)],
-            ['Fecha de declaración', this.fechaMostrar(d.fechaDeclaracion)],
-            ['Proveedor', d.nombreRetenido || '—'],
-            ['RIF proveedor', d.rifRetenido || '—'],
-            ['Base imponible', this.dinero(d.baseImponible)],
-            ['IVA', this.dinero(d.iva)],
-            ['Monto retenido', this.dinero(d.retencion)],
-            ['N° de comprobante', d.comprobante || '—']
-          ]
-        : [
-            ['Fecha de factura', this.fechaMostrar(d.fechaFactura)],
-            ['Fecha de declaración', this.fechaMostrar(d.fechaDeclaracion)],
-            ['Proveedor', d.nombreRetenido || '—'],
-            ['RIF proveedor', d.rifRetenido || '—'],
-            ['N° de factura', d.numeroFactura || '—'],
-            ['N° de control', d.numeroControl || '—'],
-            ['Concepto', d.conceptoNombre || d.conceptoCodigo || '—'],
-            ['Base imponible', this.dinero(d.baseImponible)],
-            ['Porcentaje', `${this.dinero(d.porcentaje)}%`],
-            ['Monto retenido', this.dinero(d.montoRetenido)],
-            ['N° de comprobante', d.numeroComprobante || '—']
-          ]
-
-      const cuerpo = filas
-        .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
-        .join('')
-
-      return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${titulo}</title>
-<style>body{font-family:Arial,sans-serif;color:#222;margin:32px;font-size:13px}
-h1{font-size:16px;text-align:center;letter-spacing:1px;margin:0 0 4px}
-.emp{text-align:center;margin-bottom:22px}.emp strong{font-size:15px}
-table{border-collapse:collapse;width:100%;margin-bottom:18px}td,th{border:1px solid #999;padding:7px 9px;text-align:left}
-th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
-.nota{font-size:10px;margin-top:26px;border-top:1px solid #999;padding-top:8px}
-.firma{margin-top:48px;border-top:1px solid #222;width:55%;text-align:center;padding-top:6px}
-</style></head><body>
-<div class="emp"><strong>${esc(e.razonSocial)}</strong><br>RIF: ${esc(e.rif)}<br>${esc(e.direccion)}</div>
-<h1>${titulo}</h1>
-<table>${cuerpo}</table>
-<p class="nota">LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL ${esc(this.porcentajeContribucion)}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA EN ALGUNA DE LAS CAUSALES EXONERATORIAS PREVISTAS EN LA NORMATIVA VIGENTE.</p>
-<div class="firma">Firma y sello del retenedor</div>
-</body></html>`
+      const ctx = this.contextoComprobante()
+      return this.comprobante.tipo === 'iva'
+        ? htmlComprobanteIva(this.comprobante.datos || {}, ctx)
+        : htmlComprobanteIslr(this.comprobante.datos || {}, ctx)
     },
     imprimirComprobante() {
       const w = window.open('', '_blank')

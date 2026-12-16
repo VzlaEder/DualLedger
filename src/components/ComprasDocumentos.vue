@@ -112,10 +112,14 @@ export default {
   methods: {
     async cargar() {
       this.cargando = true
+      // Si la lista vino etiquetada por empresa, el resumen del back
+      // ya viene calculado solo para esta empresa (ver obtenerResumen).
+      let conEmpresa = null
       try {
         const res = await listarDocumentos(this.filtros)
         this.documentos = res.documentos || []
         this.origen = res.origen
+        conEmpresa = res.conEmpresa
         if (res.error) {
           showToast('API no disponible: mostrando datos locales', { type: 'warning' })
         }
@@ -125,7 +129,7 @@ export default {
         this.cargando = false
       }
       try {
-        this.resumen = await obtenerResumen(this.filtros)
+        this.resumen = await obtenerResumen(this.filtros, { conEmpresa })
       } catch {
         this.resumen = null
       }

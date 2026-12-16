@@ -2,6 +2,7 @@ import Tesseract from 'tesseract.js'
 import { transcribeCaptchaWithGemini } from './gemini'
 import { resolveApiBase } from './api.js'
 import { leerToken } from './session.js'
+import { normalizarRifSeniat } from '../../shared/seniat.mjs'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
@@ -17,7 +18,9 @@ function workerAvailable() {
 }
 
 function normalizeRif(rif) {
-  return String(rif || '').replace(/[\s-]/g, '').toUpperCase()
+  // Misma regla que el back (shared/seniat.mjs): una sola fuente
+  // para que la cache local, /lookup y /verify usen la misma clave.
+  return normalizarRifSeniat(rif)
 }
 
 function sanitizeCaptcha(text) {

@@ -213,8 +213,8 @@ import SummaryCards from './SummaryCards.vue'
 import { listarDocumentos } from '../services/compras.js'
 import { getDocumentosNoFiscales, saveDocumentosNoFiscales } from '../stores/documentosNoFiscalesDb.js'
 import { getCuentas } from '../stores/maestrosDb.js'
-import { getJson } from '../utils/api.js'
 import { showToast } from '../utils/dialog.js'
+import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { descargarCsv, dinero, fechaMostrar, imprimirReporte } from '../utils/reporte.js'
 import {
   DEDUCIBILIDADES,
@@ -289,18 +289,16 @@ export default {
     async cargarNoFiscales() {
       const locales = await getDocumentosNoFiscales().catch(() => [])
       if (locales && locales.length) return locales
-      try {
-        const res = await getJson('/documentos-no-fiscales')
-        const lista = (res && res.documentos) || []
-        if (lista.length) {
-          await saveDocumentosNoFiscales(lista).catch(() => {
-            showToast('No se pudo guardar la copia local de documentos no fiscales.', { type: 'warning' })
+      // Base vacía: relleno desde la API con aislamiento por empresa.
+      return cargarListaDesdeApi({
+        path: '/documentos-no-fiscales',
+        clave: 'documentos',
+        guardar: saveDocumentosNoFiscales,
+        aviso: () =>
+          showToast('No se pudo guardar la copia local de documentos no fiscales.', {
+            type: 'warning'
           })
-        }
-        return lista
-      } catch {
-        return []
-      }
+      })
     },
     async cargar() {
       this.cargando = true

@@ -4,6 +4,7 @@ import {
   CLASIFICACIONES_SUGERIDAS,
   RETENCIONES_IVA,
   codigoProveedor,
+  cuentaPredeterminada,
   normalizarProveedor,
   proveedorVacio,
   validarProveedor
@@ -27,6 +28,15 @@ test('codigoProveedor genera códigos de 8 dígitos', () => {
   assert.equal(codigoProveedor(0), '00000001')
   assert.equal(codigoProveedor(13), '00000014')
   assert.equal(codigoProveedor(-5), '00000001')
+})
+
+// Fase 7: la cuenta del proveedor es OPCIONAL y solo precarga.
+test('cuentaPredeterminada devuelve la cuenta del proveedor o vacío', () => {
+  assert.equal(cuentaPredeterminada({ codigoCuenta: ' 5.1.1.01.002 ' }), '5.1.1.01.002')
+  assert.equal(cuentaPredeterminada({ codigoCuenta: '' }), '')
+  assert.equal(cuentaPredeterminada({}), '')
+  assert.equal(cuentaPredeterminada(null), '')
+  assert.equal(cuentaPredeterminada(undefined), '')
 })
 
 test('normalizarProveedor limpia texto y normaliza el RIF', () => {

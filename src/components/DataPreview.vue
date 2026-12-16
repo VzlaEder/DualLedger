@@ -273,21 +273,6 @@
             <span class="field-label">Total a pagar:</span>
             <span class="field-value amount">{{ formatAmount(totalAPagarDe(record)) }}</span>
           </div>
-          <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
-            <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
-            <span class="field-value">
-              {{ formatAmount(retIvaSugerido(record)) }}
-              <button
-                v-if="!Number(record.retIVA)"
-                class="mini-btn"
-                @click="aplicarRetIva(record.uid)"
-                title="Usar el importe calculado como retención de IVA"
-              >
-                Aplicar
-              </button>
-              <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
-            </span>
-          </div>
         </div>
 
         <div class="record-edit" v-else>
@@ -328,10 +313,6 @@
             <div class="edit-field full">
               <label>Dirección fiscal (cliente/proveedor)</label>
               <input v-model="editForm.direccionFiscal" type="text" placeholder="Dirección fiscal del proveedor" />
-            </div>
-            <div class="edit-field">
-              <label>% Contribución</label>
-              <input v-model="editForm.porcentajeContribucion" type="number" step="1" min="0" max="100" />
             </div>
             <div class="edit-field">
               <label>% Contribución</label>

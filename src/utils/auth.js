@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { postJson } from './api.js'
 import { guardarSesion, leerSesion, limpiarSesion } from './session.js'
+import { puede } from './roles.js'
 
 // ============================================================
 // DualLedger - Sesión de usuario
@@ -17,14 +18,14 @@ export const ROLES = [
   {
     id: 'administrador',
     nombre: 'Administrador',
-    descripcion: 'Acceso total a la aplicación: dashboard, compras, ventas y configuración de usuarios y roles.',
-    modulos: ['Dashboard', 'Compras', 'Ventas', 'Configuración'],
+    descripcion: 'Acceso total a la aplicación: dashboard, compras, ventas, configuración de usuarios y roles, y creación/edición/eliminación de empresas.',
+    modulos: ['Dashboard', 'Compras', 'Ventas', 'Configuración', 'Empresas'],
     estado: 'Activo'
   },
   {
     id: 'consultor',
     nombre: 'Consultor',
-    descripcion: 'Acceso a dashboard, compras y ventas. Sin acceso al módulo de configuración.',
+    descripcion: 'Acceso a dashboard, compras y ventas. Puede ver y seleccionar empresas, pero no crearlas ni eliminarlas. Sin acceso al módulo de configuración.',
     modulos: ['Dashboard', 'Compras', 'Ventas'],
     estado: 'Activo'
   }
@@ -85,15 +86,10 @@ export function hasRole(rol) {
 export function can(accion) {
   const u = state.currentUser
   if (!u) return false
-  // Acciones que requieren administrador
-  if (['sync', 'delete', 'import', 'export', 'admin'].includes(accion)) {
-    return u.rol === 'Administrador'
-  }
-  // Acciones permitidas para ambos roles
-  if (['read', 'create', 'update', 'view'].includes(accion)) {
-    return true
-  }
-  return false
+  // Reglas centralizadas en roles.js (puro y testeable):
+  //  - empresa_crear/editar/eliminar -> solo Administrador
+  //  - empresa_ver/seleccionar -> ambos roles
+  return puede(u.rol, accion)
 }
 
 export { state }

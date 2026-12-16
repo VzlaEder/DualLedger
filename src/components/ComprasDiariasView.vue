@@ -1,17 +1,17 @@
 <template>
   <div class="cd-view">
-    <!-- ===================== LISTADO (manual 1.3) ===================== -->
+    <!-- ===================== LISTADO ===================== -->
     <template v-if="!editando">
       <ReportHeader
         title="Compras diarias"
         icon="&#128722;"
         badge="Registro · Libro de Compras"
         accent="#d97706"
-        subtitle="Registro de las facturas de compras. Al guardar se generan automáticamente las retenciones de IVA e ISLR (manual 1.3 / 1.3.1.4)."
+        subtitle="Registro de facturas de compras, NC, ND y exportación. Al guardar se generan retenciones IVA/ISLR automáticamente."
       >
         <template #actions>
           <button class="btn" :disabled="cargando" @click="cargar">Ver (F5)</button>
-          <button class="btn" :disabled="!seleccionado" @click="imprimir('iva')">Imprimir (F6)</button>
+          <button class="btn" :disabled="!seleccionado" @click="imprimir('iva')">Imprimir IVA (F6)</button>
           <button class="btn" :disabled="cargando" @click="exportarExcel">Exportar Excel (F7)</button>
           <button class="btn btn-primary" @click="nuevo">+ Nuevo</button>
         </template>
@@ -35,6 +35,13 @@
             <input v-model="filtros.hasta" class="input" type="date" />
           </div>
           <div class="filtro">
+            <label>Tipo Doc.</label>
+            <select v-model="filtros.tipoDocumento" class="input">
+              <option value="">Todos</option>
+              <option v-for="t in tiposDocumento" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+          </div>
+          <div class="filtro">
             <label>Status</label>
             <select v-model="filtros.status" class="input">
               <option value="">Todos</option>
@@ -43,12 +50,12 @@
           </div>
           <div class="filtro filtro-buscar">
             <label>Buscar</label>
-            <input v-model="filtros.busqueda" class="input" type="search" placeholder="Factura, control, RIF o proveedor…" />
+            <input v-model="filtros.busqueda" class="input" type="search" placeholder="Factura, control, RIF, proveedor…" />
           </div>
         </div>
 
         <div class="toolbar">
-          <span class="count">{{ filtrados.length }} de {{ documentos.length }} facturas</span>
+          <span class="count">{{ filtrados.length }} de {{ documentos.length }} documentos</span>
           <span v-if="origen === 'local'" class="sync-tag pendiente" title="La API no responde: se muestran los datos guardados en este equipo">
             Modo local
           </span>
@@ -65,10 +72,14 @@
                 <th>Control</th>
                 <th>Proveedor</th>
                 <th>RIF</th>
+                <th>Tipo</th>
                 <th>Status</th>
                 <th>Condición</th>
                 <th>Fecha Vence</th>
                 <th class="num">Total</th>
+                <th>IVA</th>
+                <th>Ret. IVA</th>
+                <th>Ret. ISLR</th>
                 <th>Inventario</th>
                 <th></th>
               </tr>
@@ -77,7 +88,7 @@
               <tr
                 v-for="d in filtrados"
                 :key="d.uid"
-                :class="{ selected: seleccionado && seleccionado.uid === d.uid }"
+                :class="{ selected: seleccionado && seleccionado.uid === d.uid, 'negativo': esNegativo(d) }"
                 @click="seleccionado = d"
               >
                 <td class="mono">{{ serie(d) }}</td>
@@ -85,10 +96,14 @@
                 <td class="mono">{{ d.nroControl || '—' }}</td>
                 <td>{{ d.nombreRazon || '—' }}</td>
                 <td class="mono">{{ d.rif || '—' }}</td>
+                <td><span class="pill tipo-pill">{{ tipoLabel(d) }}</span></td>
                 <td><span class="pill">{{ d.estado || 'VALIDADO' }}</span></td>
                 <td>{{ d.condicion || '—' }}</td>
                 <td>{{ fechaMostrar(payloadDe(d).fechaVence || d.fecha) }}</td>
-                <td class="num">{{ dinero(d.totalComprasIVA) }}</td>
+                <td class="num" :class="{ 'rojo': esNegativo(d) }">{{ signoTotal(d) }}{{ dinero(Math.abs(d.totalComprasIVA)) }}</td>
+                <td class="num">{{ dinero(payloadDe(d).totales?.iva || 0) }}</td>
+                <td class="num">{{ dinero(d.retIVA || 0) }}</td>
+                <td class="num">{{ dinero(payloadDe(d).retenciones?.retIslr || 0) }}</td>
                 <td>{{ payloadDe(d).inventario ? 'Verificado' : 'No Registrado' }}</td>
                 <td class="row-actions">
                   <button class="btn btn-small" @click.stop="abrir(d)">Ver</button>
@@ -103,20 +118,20 @@
           <p v-if="cargando">Cargando facturas…</p>
           <p v-else-if="documentos.length">No hay facturas que coincidan con los filtros.</p>
           <p v-else>
-            No hay facturas registradas. Pulsa «+ Nuevo» para abrir la ficha
-            «Agregar o modificar factura» del manual.
+            No hay facturas registradas. Pulsa «+ Nuevo» para abrir la ficha.
           </p>
         </div>
 
         <div v-if="resumen.total" class="resumen">
-          <span>Total de compras: <strong>{{ dinero(resumen.total) }}</strong></span>
+          <span>Total compras: <strong>{{ dinero(resumen.total) }}</strong></span>
           <span>Base imponible: <strong>{{ dinero(resumen.base) }}</strong></span>
-          <span>Retención IVA: <strong>{{ dinero(resumen.retIva) }}</strong></span>
+          <span>Ret. IVA: <strong>{{ dinero(resumen.retIva) }}</strong></span>
+          <span>Ret. ISLR: <strong>{{ dinero(resumen.retIslr) }}</strong></span>
         </div>
       </div>
     </template>
 
-    <!-- ===================== FICHA (manual 1.3.1) ===================== -->
+    <!-- ===================== FICHA ===================== -->
     <template v-else>
       <div class="cd-head">
         <div>
@@ -143,10 +158,11 @@
           <button class="btn btn-danger" :disabled="guardando || esNuevo" @click="eliminarFactura">Eliminar(F11)</button>
           <button class="btn" :disabled="guardando" @click="cancelar">Cancelar(F12)</button>
           <span class="toolbar-sep"></span>
+          <button class="btn" :class="{ active: tab === 'validacion' }" @click="tab = 'validacion'">✓ Validación</button>
+          <button class="btn" :class="{ active: tab === 'retenciones' }" @click="tab = 'retenciones'">Retenciones</button>
           <button class="btn" :class="{ active: tab === 'islr' }" @click="tab = 'islr'">ISLR</button>
-          <button class="btn" :class="{ active: tab === 'retenciones' }" @click="tab = 'retenciones'">IVA</button>
-          <button class="btn" :class="{ active: tab === 'avanzado' }" @click="tab = 'avanzado'">CxP(F9)</button>
-          <button class="btn" @click="imprimir('islr')">Imprimir(F10)</button>
+          <button class="btn" :class="{ active: tab === 'detalles' }" @click="tab = 'detalles'">Detalles</button>
+          <button class="btn" :class="{ active: tab === 'encabezado' }" @click="tab = 'encabezado'">Encabezado</button>
           <button class="btn" :class="{ active: tab === 'inventario' }" @click="tab = 'inventario'">Inventario</button>
           <button class="btn" :class="{ active: tab === 'avanzado' }" @click="tab = 'avanzado'">Avanzado</button>
         </div>
@@ -164,9 +180,27 @@
 
         <div class="ficha-cuerpo">
           <div class="ficha-principal">
+            <!-- ---------- Validación (NUEVA - primera pestaña) ---------- -->
+            <div v-if="tab === 'validacion'" class="tab-body">
+              <ValidacionPanel :factura="factura" :parametros="parametros" :dinero="dinero" />
+            </div>
+
             <!-- ---------- Encabezado ---------- -->
-            <div v-if="tab === 'encabezado'" class="tab-body">
+            <div v-else-if="tab === 'encabezado'" class="tab-body">
               <div class="grid">
+                <!-- Imagen/Escaneo (NUEVO) -->
+                <div class="field field-wide" style="grid-column: 1 / -1">
+                  <label>Imagen / Escaneo de la factura</label>
+                  <div class="imagen-preview">
+                    <img v-if="factura.documentoDigital" :src="factura.documentoDigital" alt="Escaneo factura" @error="onImagenError" />
+                    <div v-else class="imagen-placeholder">
+                      <input type="file" accept="image/*,.pdf" @change="onImagenChange" style="display:none" ref="fileInput" />
+                      <button class="btn" type="button" @click="$refs.fileInput.click()">Seleccionar imagen / PDF</button>
+                      <span class="muted">Formatos: JPG, PNG, PDF. Se guarda como DataURL en el registro.</span>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="field field-wide">
                   <label>Proveedor</label>
                   <div class="con-row">
@@ -189,6 +223,10 @@
                   <input v-model="factura.fechaDeclaracion" class="input" type="date" />
                 </div>
                 <div class="field">
+                  <label>Fecha Comprobante (editable)</label>
+                  <input v-model="factura.fechaComprobante" class="input" type="date" />
+                </div>
+                <div class="field">
                   <label>Status</label>
                   <select v-model="factura.status" class="input">
                     <option v-for="s in statuses" :key="s" :value="s">{{ s }}</option>
@@ -196,24 +234,24 @@
                 </div>
 
                 <div class="field">
-                  <label>Nro. Factura</label>
+                  <label>Tipo Documento</label>
                   <div class="con-row">
-                    <select v-model="factura.tipoDocumento" class="input tipo-doc">
+                    <select v-model="factura.tipoDocumento" class="input tipo-doc" @change="onTipoDocumentoChange">
                       <option v-for="t in tiposDocumento" :key="t.value" :value="t.value">{{ t.label }}</option>
                     </select>
                     <input v-model="factura.nroFactura" class="input" />
                   </div>
                 </div>
                 <div class="field">
-                  <label>Doc. Aplica</label>
-                  <input v-model="factura.docAplica" class="input" />
+                  <label>Doc. Aplica (NC/ND)</label>
+                  <input v-model="factura.docAplica" class="input" placeholder="Número de factura a la que afecta la NC/ND" />
                 </div>
                 <div class="field">
                   <label>Nro. Control</label>
                   <input v-model="factura.nroControl" class="input mono" />
                 </div>
                 <div class="field">
-                  <label>Obras</label>
+                  <label>Obras / Centro de Costo</label>
                   <select v-model="factura.obras" class="input">
                     <option value="">Seleccione</option>
                     <option v-for="o in obrasOpciones" :key="o" :value="o">{{ o }}</option>
@@ -229,11 +267,19 @@
                     <input v-model="factura.importacion" type="checkbox" />
                     Importación
                   </label>
+                  <label class="check-line">
+                    <input v-model="factura.esExportacion" type="checkbox" />
+                    Factura de Exportación
+                  </label>
                 </div>
 
                 <div class="field field-wide">
                   <label>Dirección</label>
                   <input v-model="factura.direccion" class="input" />
+                </div>
+                <div class="field field-wide">
+                  <label>Dirección Fiscal (proveedor)</label>
+                  <input v-model="factura.direccionFiscal" class="input" placeholder="Dirección fiscal del proveedor para comprobantes" />
                 </div>
                 <div class="field field-wide">
                   <label>Comentarios</label>
@@ -252,8 +298,8 @@
                   <input v-model="factura.expediente" class="input" />
                 </div>
                 <div class="field">
-                  <label>Documento Digital</label>
-                  <input v-model="factura.documentoDigital" class="input" placeholder="Ruta o nombre del archivo" />
+                  <label>Documento Digital (ruta/archivo)</label>
+                  <input v-model="factura.documentoDigital" class="input" placeholder="Ruta o nombre del archivo (se autocompleta al subir imagen)" />
                 </div>
                 <div class="field">
                   <label>Almacén</label>
@@ -269,15 +315,25 @@
                     <button class="btn" type="button" @click="abrirCuentas">Seleccione…</button>
                   </div>
                 </div>
+
+                <!-- Motor de reglas -->
+                <div class="field" style="grid-column: 1 / -1">
+                  <SugerenciaCuenta
+                    :sugerencia="sugerencia"
+                    :cuentas="cuentas"
+                    @aplicar="aplicarSugerencia"
+                    @descartar="descartarSugerencia"
+                  />
+                </div>
               </div>
             </div>
 
-            <!-- ---------- Detalles ---------- -->
+            <!-- ---------- Detalles (con Triple IVA) ---------- -->
             <div v-else-if="tab === 'detalles'" class="tab-body">
               <div class="det-toolbar">
                 <button class="btn" type="button" @click="abrirArticulos">Importar</button>
                 <button class="btn" type="button" @click="agregarLinea">+ Línea</button>
-                <span class="muted">Los códigos vienen del maestro Compras → Articulos.</span>
+                <span class="muted">Los códigos vienen del maestro Compras → Articulos. Alícuotas por línea: 0, 8, 16, 31%.</span>
               </div>
               <div class="table-scroll">
                 <table class="lineas-table">
@@ -285,11 +341,12 @@
                     <tr>
                       <th>Código</th>
                       <th>Descripción</th>
-                      <th class="num">Cantidad</th>
+                      <th class="num">Cant.</th>
                       <th class="num">Precio</th>
                       <th>Tipo</th>
                       <th class="num">IVA %</th>
-                      <th class="num">Sub Total</th>
+                      <th class="num">SubTotal</th>
+                      <th class="num">IVA</th>
                       <th class="num">Total</th>
                       <th></th>
                     </tr>
@@ -307,34 +364,56 @@
                         </select>
                       </td>
                       <td>
-                        <select v-model.number="l.alicuotaIVA" class="input cell num">
-                          <option v-for="a in alicuotas" :key="a" :value="a">{{ a }}</option>
+                        <select v-model.number="l.alicuotaIVA" class="input cell num" @change="actualizarValidacion">
+                          <option v-for="a in alicuotas" :key="a" :value="a">{{ a }}%</option>
                         </select>
                       </td>
                       <td class="num">{{ dinero(lineas[i].subTotal) }}</td>
+                      <td class="num">{{ dinero(lineas[i].montoIva) }}</td>
                       <td class="num fuerte">{{ dinero(lineas[i].total) }}</td>
                       <td><button class="btn btn-small btn-danger" type="button" @click="quitarLinea(i)">×</button></td>
                     </tr>
                     <tr v-if="!factura.detalles.length">
-                      <td colspan="9" class="sin-lineas">Sin líneas. Pulsa «Importar» para traer artículos o «+ Línea».</td>
+                      <td colspan="10" class="sin-lineas">Sin líneas. Pulsa «Importar» para traer artículos o «+ Línea».</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Triple IVA: Resumen por alícuota -->
+              <div v-if="ivaDesglose.length" class="triple-iva-resumen">
+                <h4>Triple IVA — Desglose por alícuota</h4>
+                <table class="mini-table">
+                  <thead><tr><th>Alícuota</th><th class="num">Base</th><th class="num">IVA</th></tr></thead>
+                  <tbody>
+                    <tr v-for="d in ivaDesglose" :key="d.alicuota">
+                      <td>{{ d.alicuota }}%</td>
+                      <td class="num">{{ dinero(d.base) }}</td>
+                      <td class="num">{{ dinero(d.iva) }}</td>
+                    </tr>
+                    <tr class="total">
+                      <td><strong>Total</strong></td>
+                      <td class="num"><strong>{{ dinero(totales.baseImponible) }}</strong></td>
+                      <td class="num"><strong>{{ dinero(totales.iva) }}</strong></td>
                     </tr>
                   </tbody>
                 </table>
               </div>
             </div>
 
-            <!-- ---------- Retenciones ---------- -->
+            <!-- ---------- Retenciones (con montos explícitos) ---------- -->
             <div v-else-if="tab === 'retenciones'" class="tab-body">
               <div class="ret-tabla">
                 <div class="ret-row enc">
                   <span>Tipo</span><span>Concepto</span><span class="num">Base</span>
-                  <span class="num">%</span><span class="num">Monto</span><span>Fecha</span><span>Comprobante</span><span></span>
+                  <span class="num">% IVA</span><span class="num">% Contrib.</span><span class="num">Ret. IVA Calculada</span><span>Fecha</span><span>Comprobante</span><span></span>
                 </div>
                 <div class="ret-row">
                   <span><strong>Ret. IVA</strong></span>
                   <span>RETENCIÓN IVA {{ factura.porcentajeContribucion }}%</span>
                   <span class="num">{{ dinero(retenciones.baseIva) }}</span>
-                  <span class="num">{{ retenciones.alicuota }}</span>
+                  <span class="num">{{ retenciones.alicuota }}%</span>
+                  <span class="num">{{ factura.porcentajeContribucion }}%</span>
                   <span class="num fuerte">{{ dinero(retenciones.retIva) }}</span>
                   <span>{{ fechaMostrar(retenciones.fechaRetencion) }}</span>
                   <span class="mono">{{ retenciones.comprobanteIVA }}</span>
@@ -343,11 +422,17 @@
                     <button class="btn btn-small" @click="imprimir('iva')">Imprimir</button>
                   </span>
                 </div>
+                <div v-if="retenciones.ivaDesglose.length" class="ret-row iva-desglose">
+                  <span>Detalle IVA</span>
+                  <span>{{ retenciones.ivaDesglose.map(d => `${d.alicuota}%: B${dinero(d.base)} I${dinero(d.iva)}`).join(' | ') }}</span>
+                  <span class="num"></span><span class="num"></span><span class="num"></span><span class="num"></span><span></span><span></span><span></span>
+                </div>
                 <div class="ret-row">
                   <span><strong>Ret. ISLR</strong></span>
                   <span>{{ retenciones.detalleIslr ? retenciones.detalleIslr.nombre : 'Sin concepto ISLR' }}</span>
                   <span class="num">{{ dinero(totales.baseImponible) }}</span>
-                  <span class="num">{{ retenciones.detalleIslr ? retenciones.detalleIslr.porcentaje : 0 }}</span>
+                  <span class="num">{{ retenciones.detalleIslr ? retenciones.detalleIslr.porcentaje : 0 }}%</span>
+                  <span class="num">{{ retenciones.detalleIslr ? retenciones.detalleIslr.sustraendoUt : 0 }} UT</span>
                   <span class="num fuerte">{{ dinero(retenciones.retIslr) }}</span>
                   <span>{{ fechaMostrar(retenciones.fechaRetencion) }}</span>
                   <span class="mono">{{ retenciones.comprobanteISLR }}</span>
@@ -357,6 +442,34 @@
                   </span>
                 </div>
               </div>
+
+              <!-- Ret ISLR Adicionales (Ret ISLR 2, 3...) -->
+              <div v-if="retenciones.retIslrAdicionales.length" class="ret-adicionales">
+                <h4>Retenciones ISLR Adicionales (Ret ISLR 2, 3...)</h4>
+                <table class="mini-table">
+                  <thead><tr><th>Concepto</th><th>Base</th><th>%</th><th>Sustraendo (UT)</th><th class="num">Monto</th></tr></thead>
+                  <tbody>
+                    <tr v-for="(r, i) in retenciones.retIslrAdicionales" :key="i">
+                      <td>{{ r.nombre }} ({{ r.codigo }})</td>
+                      <td>{{ dinero(r.base) }}</td>
+                      <td>{{ r.porcentaje }}%</td>
+                      <td>{{ r.sustraendoUt }} UT</td>
+                      <td class="num">{{ dinero(r.monto) }}</td>
+                    </tr>
+                    <tr class="total">
+                      <td><strong>Subtotal Adicionales</strong></td>
+                      <td></td><td></td><td></td>
+                      <td class="num"><strong>{{ dinero(retenciones.retIslrAdicionales.reduce((s,r)=>s+r.monto,0)) }}</strong></td>
+                    </tr>
+                    <tr class="total">
+                      <td><strong>Total ISLR (Principal + Adicionales)</strong></td>
+                      <td></td><td></td><td></td>
+                      <td class="num"><strong>{{ dinero(retenciones.retIslr) }}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
               <p class="nota-legal">
                 LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL
                 {{ factura.porcentajeContribucion }}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA…
@@ -364,27 +477,28 @@
               <p class="muted">{{ parametros.empresa && parametros.empresa.razonSocial }}</p>
             </div>
 
-            <!-- ---------- ISLR ---------- -->
+            <!-- ---------- ISLR (con carga manual Ret ISLR 2) ---------- -->
             <div v-else-if="tab === 'islr'" class="tab-body">
               <div class="grid">
                 <div class="field field-wide">
-                  <label>Concepto de retención ISLR</label>
-                  <select v-model="factura.conceptoIslr" class="input">
+                  <label>Concepto de retención ISLR (Principal)</label>
+                  <select v-model="factura.conceptoIslr" class="input" @change="actualizarValidacion">
                     <option value="">Sin retención ISLR</option>
                     <option v-for="c in conceptos" :key="c.codigo" :value="c.codigo">
-                      {{ c.codigo }} — {{ c.nombre }}
+                      {{ c.codigo }} — {{ c.nombre }} ({{ c.porcentaje }}%)
                     </option>
                   </select>
                 </div>
                 <div class="field"><label>Porcentaje</label><input :value="conceptoSeleccionado ? conceptoSeleccionado.porcentaje : 0" class="input" readonly /></div>
                 <div class="field"><label>Sustraendo (UT)</label><input :value="conceptoSeleccionado ? conceptoSeleccionado.sustraendoUt : 0" class="input" readonly /></div>
                 <div class="field"><label>Base mínima (UT)</label><input :value="conceptoSeleccionado ? conceptoSeleccionado.baseMinimaUt : 0" class="input" readonly /></div>
-                <div class="field"><label>Unidad Tributaria (UT)</label><input v-model.number="unidadTributaria" class="input" type="number" min="0" step="0.01" /></div>
+                <div class="field"><label>Unidad Tributaria (UT)</label><input v-model.number="unidadTributaria" class="input" type="number" min="0" step="0.01" @input="actualizarValidacion" /></div>
                 <div class="field"><label>Base imponible</label><input :value="totales.baseImponible" class="input" readonly /></div>
-                <div class="field"><label>Retención ISLR</label><input :value="retenciones.retIslr" class="input fuerte" readonly /></div>
+                <div class="field"><label>Retención ISLR Principal</label><input :value="retenciones.retIslrPrincipal" class="input fuerte" readonly /></div>
                 <div class="field"><label>Comprobante ISLR</label><input :value="retenciones.comprobanteISLR" class="input mono" readonly /></div>
                 <div class="field"><label>Fecha retención</label><input :value="retenciones.fechaRetencion" class="input" readonly /></div>
               </div>
+
               <p v-if="!unidadTributaria" class="aviso">
                 La UT está en 0. Configúrala en Maestros → Parámetros para calcular la retención ISLR.
               </p>
@@ -392,6 +506,39 @@
                 Fórmula: (base × porcentaje / 100) − (sustraendo × UT). La fecha de declaración
                 debe ser igual a la fecha de las retenciones (manual 1.3.1.3).
               </p>
+
+              <!-- Carga manual Ret ISLR 2, 3... -->
+              <div class="islr-manual-section">
+                <h4>Retenciones ISLR Adicionales (Ret ISLR 2, 3... — Carga Manual)</h4>
+                <p class="muted">Para retenciones de trabajadores u otros conceptos no vinculados a la factura principal.</p>
+                <div class="grid" style="grid-template-columns: repeat(4, 1fr); gap: 8px;">
+                  <div class="field"><label>Concepto (código SENIAT)</label><input v-model="islrManualNuevo.codigo" class="input" placeholder="Ej: 002" /></div>
+                  <div class="field"><label>Nombre</label><input v-model="islrManualNuevo.nombre" class="input" placeholder="Honorarios profesionales" /></div>
+                  <div class="field"><label>Base</label><input v-model.number="islrManualNuevo.base" class="input" type="number" min="0" step="0.01" /></div>
+                  <div class="field"><label>%</label><input v-model.number="islrManualNuevo.porcentaje" class="input" type="number" min="0" max="100" step="0.01" /></div>
+                </div>
+                <div class="grid" style="grid-template-columns: repeat(3, 1fr); gap: 8px;">
+                  <div class="field"><label>Sustraendo (UT)</label><input v-model.number="islrManualNuevo.sustraendoUt" class="input" type="number" min="0" step="1" /></div>
+                  <div class="field"><label>UT actual</label><input :value="unidadTributaria" class="input" readonly /></div>
+                  <div class="field"><label>Monto calculado</label><input :value="islrManualCalculado" class="input fuerte" readonly /></div>
+                </div>
+                <button class="btn" type="button" @click="agregarIslrManual">+ Agregar Ret ISLR Adicional</button>
+
+                <table v-if="factura.retencionesIslrManual.length" class="mini-table">
+                  <thead><tr><th>Código</th><th>Nombre</th><th>Base</th><th>%</th><th>Sustraendo UT</th><th class="num">Monto</th><th></th></tr></thead>
+                  <tbody>
+                    <tr v-for="(r, i) in factura.retencionesIslrManual" :key="i">
+                      <td>{{ r.codigo }}</td>
+                      <td>{{ r.nombre }}</td>
+                      <td>{{ dinero(r.base) }}</td>
+                      <td>{{ r.porcentaje }}%</td>
+                      <td>{{ r.sustraendoUt }} UT</td>
+                      <td class="num">{{ dinero(r.monto || calcularIslrManualMonto(r)) }}</td>
+                      <td><button class="btn btn-small btn-danger" @click="quitarIslrManual(i)">×</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <!-- ---------- Inventario ---------- -->
@@ -406,7 +553,7 @@
               </div>
               <div class="table-scroll tabla-inv">
                 <table class="art-table">
-                  <thead><tr><th>Status</th><th>Código</th><th>Descripción</th><th>Existe</th><th>Almacén</th><th>Ubicación</th></tr></thead>
+                  <thead><tr><th>Status</th><th>Código</th><th>Descripción</th><th>Existencia</th><th>Almacén</th><th>Ubicación</th></tr></thead>
                   <tbody>
                     <tr v-for="a in articulosInventario" :key="a.codigo">
                       <td>{{ inventarioVerificado ? 'OK' : '—' }}</td>
@@ -441,9 +588,9 @@
             </div>
           </div>
 
-          <!-- ---------- Panel de totales y retenciones (siempre visible) ---------- -->
+          <!-- ---------- Panel lateral (siempre visible) ---------- -->
           <aside class="panel-retenciones">
-            <h3>Retenciones</h3>
+            <h3>Totales y Retenciones</h3>
             <div class="totales">
               <div><span>Subtotal</span><strong>{{ dinero(totales.subtotal) }}</strong></div>
               <div><span>Exento</span><strong>{{ dinero(totales.exento) }}</strong></div>
@@ -459,7 +606,7 @@
               <span>{{ dinero(retenciones.retIva) }}</span>
             </div>
             <div class="panel-ret">
-              <span class="ret-titulo">Ret. ISLR</span>
+              <span class="ret-titulo">Ret. ISLR Total</span>
               <button class="btn btn-small" @click="tab = 'islr'">Concepto</button>
               <strong class="mono">{{ retenciones.comprobanteISLR }}</strong>
               <span>{{ dinero(retenciones.retIslr) }}</span>
@@ -522,6 +669,7 @@
             <span class="fuerte">{{ a.nombre }}</span>
             <span>{{ a.tipo }}</span>
             <span class="num">{{ dinero(a.precioVenta) }}</span>
+            <span>{{ a.iva || '16%' }}</span>
           </button>
           <p v-if="!articulosFiltrados.length" class="muted">
             No hay artículos. Regístralos en Compras → Articulos.
@@ -556,17 +704,26 @@
 
 <script>
 import ReportHeader from './ReportHeader.vue'
+import SugerenciaCuenta from './SugerenciaCuenta.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { can } from '../utils/auth.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
 import { getArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
-import { listarDocumentos, guardarDocumento, eliminarDocumentoOffline } from '../services/compras.js'
-import { cargarConceptos } from '../services/conceptosIslr.js'
-import { cargarParametros } from '../services/parametros.js'
-import { codigoProveedor } from '../services/proveedores.js'
+import { getReglas, guardarRegla, sembrarReglas } from '../stores/reglasCuentasDb.js'
 import {
-  ALICUOTAS_IVA,
+  aprenderDeRegistro,
+  contextoDesdeFactura,
+  descartarRegla,
+  evaluarReglas,
+  reglasDesdeHistorial
+} from '../services/motorReglas.js'
+import { listarDocumentos, guardarDocumento, eliminarDocumentoOffline } from '../services/compras.js'
+import { cargarConceptos, resolverConcepto } from '../services/conceptosIslr.js'
+import { cargarParametros } from '../services/parametros.js'
+import { codigoProveedor, cuentaPredeterminada } from '../services/proveedores.js'
+import { cargarAlicuotas, valoresIva } from '../services/alicuotasIva.js'
+import {
   TIPOS_DOCUMENTO_COMPRA,
   aDocumentoLibro,
   calcularLinea,
@@ -574,8 +731,58 @@ import {
   calcularTotales,
   facturaVacia,
   lineaVacia,
-  validarFacturaDiaria
+  validarFacturaDiaria,
+  validarFacturaCompleta,
+  agruparIvaPorAlicuota
 } from '../services/comprasDiarias.js'
+
+// Componente de validación en línea (inline)
+const ValidacionPanel = {
+  template: `
+    <div class="validacion-panel">
+      <h4>✓ Validación Automática en Tiempo Real</h4>
+      <div v-if="validacion.errores.length" class="val-errors">
+        <div class="val-error" v-for="(e, i) in validacion.errores" :key="i">
+          <span class="badge error">ERROR</span>
+          <span>{{ e.mensaje }}</span>
+        </div>
+      </div>
+      <div v-if="validacion.warnings.length" class="val-warnings">
+        <div class="val-warning" v-for="(w, i) in validacion.warnings" :key="i">
+          <span class="badge warn">ADVERTENCIA</span>
+          <span>{{ w.mensaje }}</span>
+        </div>
+      </div>
+      <div v-if="validacion.valido && !validacion.warnings.length" class="val-ok">
+        <span class="badge ok">OK</span>
+        <span>La factura pasa todas las validaciones automáticas.</span>
+      </div>
+      <div class="val-resumen">
+        <span>Base: {{ dinero(totales.baseImponible) }}</span>
+        <span>IVA: {{ dinero(totales.iva) }}</span>
+        <span>Total: {{ dinero(totales.totalGeneral) }}</span>
+        <span>Ret. IVA: {{ dinero(retenciones.retIva) }}</span>
+        <span>Ret. ISLR: {{ dinero(retenciones.retIslr) }}</span>
+      </div>
+    </div>
+  `,
+  props: ['factura', 'parametros', 'dinero'],
+  computed: {
+    totales() {
+      return calcularTotales(this.factura, this.parametros.tasaIGTF)
+    },
+    retenciones() {
+      return calcularRetenciones(this.factura, {
+        totales: this.totales,
+        unidadTributaria: this.parametros.unidadTributaria || 0,
+        conceptos: this.parametros.conceptos || []
+      })
+    },
+    validacion() {
+      return validarFacturaCompleta(this.factura, this.parametros)
+    }
+  }
+}
 
 function hoyIso() {
   const d = new Date()
@@ -592,13 +799,15 @@ function esc(v) {
 
 export default {
   name: 'ComprasDiariasView',
-  components: { ReportHeader },
+  components: { ReportHeader, SugerenciaCuenta, ValidacionPanel },
   data() {
     return {
       documentos: [],
       proveedores: [],
       articulos: [],
       cuentas: [],
+      reglas: [],
+      alicuotasMaestro: [],
       conceptos: [],
       parametros: { empresa: {}, unidadTributaria: 0, tasaIVA: 16, tasaIGTF: 3 },
       unidadTributaria: 0,
@@ -606,11 +815,11 @@ export default {
       guardando: false,
       origen: 'local',
       seleccionado: null,
-      filtros: { almacen: '', desde: '', hasta: '', status: '', busqueda: '' },
+      filtros: { almacen: '', desde: '', hasta: '', status: '', busqueda: '', tipoDocumento: '' },
       editando: false,
       esNuevo: false,
       factura: facturaVacia(),
-      tab: 'encabezado',
+      tab: 'validacion', // NUEVO: empezar en validación
       secuencia: 1,
       inventarioVerificado: false,
       filtroArticulosInventario: 'todos',
@@ -619,15 +828,16 @@ export default {
       modalArticulos: false,
       busquedaArticulos: '',
       modalCuentas: false,
-      busquedaCuentas: ''
+      busquedaCuentas: '',
+      // ISLR manual
+      islrManualNuevo: { codigo: '', nombre: '', base: 0, porcentaje: 0, sustraendoUt: 0 }
     }
   },
   computed: {
-    canDelete() {
-      return can('delete')
-    },
+    canDelete() { return can('delete') },
     pestañas() {
       return [
+        { id: 'validacion', label: '✓ Validación' },
         { id: 'encabezado', label: 'Encabezado' },
         { id: 'detalles', label: 'Detalles' },
         { id: 'retenciones', label: 'Retenciones' },
@@ -636,11 +846,9 @@ export default {
         { id: 'avanzado', label: 'Avanzado' }
       ]
     },
-    tiposDocumento() {
-      return TIPOS_DOCUMENTO_COMPRA
-    },
+    tiposDocumento() { return TIPOS_DOCUMENTO_COMPRA },
     alicuotas() {
-      return ALICUOTAS_IVA
+      return valoresIva(this.alicuotasMaestro, this.factura.fechaEmision)
     },
     lineas() {
       return (this.factura.detalles || []).map(calcularLinea)
@@ -657,7 +865,7 @@ export default {
       })
     },
     conceptoSeleccionado() {
-      return (this.conceptos || []).find((c) => c.codigo === this.factura.conceptoIslr) || null
+      return resolverConcepto(this.factura.conceptoIslr, this.conceptos) || null
     },
     proveedorCodigo() {
       const i = (this.proveedores || []).findIndex((p) => p.rif === this.factura.proveedorRif)
@@ -688,6 +896,7 @@ export default {
           if (f.desde && (d.fecha || '') < f.desde) return false
           if (f.hasta && (d.fecha || '') > f.hasta) return false
           if (f.status && (d.condicion || '') !== f.status) return false
+          if (f.tipoDocumento && (d.tipoDocumento || 'factura') !== f.tipoDocumento) return false
           if (!q) return true
           return [d.nroFactura, d.nroControl, d.rif, d.nombreRazon]
             .some((v) => String(v || '').toLowerCase().includes(q))
@@ -697,9 +906,10 @@ export default {
     resumen() {
       const docs = this.filtrados
       return {
-        total: docs.reduce((s, d) => s + (Number(d.totalComprasIVA) || 0), 0),
+        total: docs.reduce((s, d) => s + Math.abs(Number(d.totalComprasIVA) || 0), 0),
         base: docs.reduce((s, d) => s + (Number(d.baseNacional) || 0), 0),
-        retIva: docs.reduce((s, d) => s + (Number(d.retIVA) || 0), 0)
+        retIva: docs.reduce((s, d) => s + (Number(d.retIVA) || 0), 0),
+        retIslr: docs.reduce((s, d) => s + (Number(this.payloadDe(d).retenciones?.retIslr) || 0), 0)
       }
     },
     proveedoresFiltrados() {
@@ -720,6 +930,14 @@ export default {
         .filter((c) => !q || [c.codigo, c.nombre].some((v) => String(v || '').toLowerCase().includes(q)))
         .slice(0, 200)
     },
+    sugerencia() {
+      if (!this.editando) return null
+      const ctx = contextoDesdeFactura(this.factura, this.articulos)
+      const r = evaluarReglas(this.reglas, ctx)
+      if (!r || !r.codigo) return null
+      if (r.codigo === this.factura.codigoCuenta) return null
+      return r
+    },
     codigosFactura() {
       return new Set((this.factura.detalles || []).map((l) => l.codigo).filter(Boolean))
     },
@@ -728,6 +946,16 @@ export default {
         return (this.articulos || []).filter((a) => this.codigosFactura.has(a.codigo))
       }
       return this.articulos || []
+    },
+    ivaDesglose() {
+      return agruparIvaPorAlicuota(this.lineas)
+    },
+    islrManualCalculado() {
+      const r = this.islrManualNuevo
+      if (!r.base || !r.porcentaje) return 0
+      const ut = this.unidadTributaria || 0
+      const sustr = r.sustraendoUt || 0
+      return Math.max(0, r.base * r.porcentaje / 100 - sustr * ut)
     }
   },
   mounted() {
@@ -752,18 +980,31 @@ export default {
       const t = (d && d.tipoDocumento) || ''
       if (t === 'nota_debito') return 'ND'
       if (t === 'nota_credito') return 'NC'
+      if (t === 'factura_exportacion') return 'FE'
       return 'FC'
+    },
+    tipoLabel(d) {
+      const t = (d && d.tipoDocumento) || 'factura'
+      const map = { factura: 'FC', nota_debito: 'ND', nota_credito: 'NC', factura_exportacion: 'FE' }
+      return map[t] || 'FC'
+    },
+    esNegativo(d) {
+      return (d.tipoDocumento || 'factura') === 'nota_credito' && (d.totalComprasIVA || 0) < 0
+    },
+    signoTotal(d) {
+      return this.esNegativo(d) ? '− ' : ''
     },
     async cargar() {
       this.cargando = true
       try {
-        const [res, proveedores, articulos, cuentas, conceptos, parametros] = await Promise.all([
+        const [res, proveedores, articulos, cuentas, conceptos, parametros, alicuotas] = await Promise.all([
           listarDocumentos().catch(() => ({ documentos: [], origen: 'local' })),
           getProveedores().catch(() => []),
           getArticulos().catch(() => []),
           getCuentas().catch(() => []),
           cargarConceptos().catch(() => []),
-          cargarParametros().catch(() => ({}))
+          cargarParametros().catch(() => ({})),
+          cargarAlicuotas().catch(() => [])
         ])
         this.documentos = res.documentos || []
         this.origen = res.origen || 'local'
@@ -771,10 +1012,27 @@ export default {
         this.articulos = articulos || []
         this.cuentas = cuentas || []
         this.conceptos = conceptos || []
+        this.alicuotasMaestro = alicuotas || []
         this.parametros = parametros || this.parametros
         this.unidadTributaria = Number(parametros && parametros.unidadTributaria) || 0
+        await this.cargarReglas()
       } finally {
         this.cargando = false
+      }
+    },
+    async cargarReglas() {
+      try {
+        let reglas = await getReglas()
+        if (!reglas.length) {
+          const sembradas = reglasDesdeHistorial(this.documentos)
+          if (sembradas.length) {
+            await sembrarReglas(sembradas)
+            reglas = sembradas
+          }
+        }
+        this.reglas = reglas || []
+      } catch {
+        this.reglas = []
       }
     },
     nuevo() {
@@ -785,13 +1043,15 @@ export default {
         fechaEmision: hoy,
         fechaVence: hoy,
         fechaDeclaracion: hoy,
+        fechaComprobante: hoy,
         status: 'PENDIENTE'
       }
       this.esNuevo = true
       this.editando = true
-      this.tab = 'encabezado'
+      this.tab = 'validacion'
       this.secuencia = Math.max(1, this.documentos.length + 1)
       this.inventarioVerificado = false
+      this.islrManualNuevo = { codigo: '', nombre: '', base: 0, porcentaje: 0, sustraendoUt: 0 }
     },
     abrir(doc) {
       const p = this.payloadDe(doc)
@@ -806,18 +1066,21 @@ export default {
         proveedorRif: base.proveedorRif || doc.proveedorRif || doc.rif || '',
         proveedorNombre: base.proveedorNombre || doc.nombreRazon || '',
         direccion: base.direccion || '',
+        direccionFiscal: base.direccionFiscal || '',
         fechaEmision: base.fechaEmision || doc.fecha || '',
+        fechaComprobante: base.fechaComprobante || '',
         nroFactura: base.nroFactura || doc.nroFactura || '',
         nroControl: base.nroControl || doc.nroControl || '',
         codigoCuenta: base.codigoCuenta || doc.codigoCuenta || '',
         conceptoIslr: base.conceptoIslr || doc.conceptoIslr || '',
         comentarios: base.comentarios || doc.notas || '',
         porcentajeContribucion: Number(base.porcentajeContribucion || doc.porcentajeContribucion || 75),
+        retencionesIslrManual: base.retencionesIslrManual || [],
+        documentoDigital: base.documentoDigital || '',
+        esExportacion: base.esExportacion === true,
         detalles: det.map((l) => ({ ...lineaVacia(), ...l }))
       }
       if (p.retenciones && p.retenciones.comprobanteIVA) {
-        // El comprobante IVA es AAAAMM + 8 dígitos de secuencia; solo
-        // se recupera la parte final para no duplicar el prefijo.
         const m = String(p.retenciones.comprobanteIVA).match(/(\d{8})$/)
         if (m) this.secuencia = Number(m[1]) || 1
       }
@@ -825,19 +1088,15 @@ export default {
       this.esNuevo = false
       this.editando = true
       this.seleccionado = doc
-      this.tab = 'encabezado'
+      this.tab = 'validacion'
     },
     buscar() {
       this.editando = false
       this.esNuevo = false
     },
-    cancelar() {
-      this.buscar()
-    },
-    // Vuelve al listado de Compras diarias desde "Modificar factura de…".
-    volver() {
-      this.buscar()
-    },
+    cancelar() { this.buscar() },
+    volver() { this.buscar() },
+    codigoProveedor(i) { return codigoProveedor(i) },
     abrirProveedores() {
       this.busquedaProveedores = ''
       this.modalProveedores = true
@@ -846,7 +1105,8 @@ export default {
       this.factura.proveedorRif = p.rif
       this.factura.proveedorNombre = p.nombre
       this.factura.direccion = p.direccion || ''
-      if (!this.factura.codigoCuenta) this.factura.codigoCuenta = p.codigoCuenta || ''
+      this.factura.direccionFiscal = p.direccionFiscal || p.direccion || ''
+      if (!this.factura.codigoCuenta) this.factura.codigoCuenta = cuentaPredeterminada(p)
       if (!this.factura.conceptoIslr) this.factura.conceptoIslr = p.conceptoIslr || ''
       if (p.porcentajeRetIva) this.factura.porcentajeContribucion = Number(p.porcentajeRetIva)
       if (p.creditoFiscalNoDeducible) this.factura.creditoFiscalNoDeducible = true
@@ -862,7 +1122,7 @@ export default {
     },
     importarArticulo(a) {
       const iva = String(a.iva || '')
-      const alicuota = iva.includes('8') ? 8 : (iva.includes('16') ? 16 : 16)
+      const alicuota = iva.includes('8') ? 8 : (iva.includes('16') ? 16 : (iva.includes('31') ? 31 : 16))
       this.factura.detalles.push({
         ...lineaVacia(),
         codigo: a.codigo || '',
@@ -873,6 +1133,7 @@ export default {
       })
       this.modalArticulos = false
       showToast(`Artículo agregado: ${a.codigo}`)
+      this.actualizarValidacion()
     },
     abrirCuentas() {
       this.busquedaCuentas = ''
@@ -883,11 +1144,33 @@ export default {
       this.modalCuentas = false
       showToast(`Cuenta contable: ${c.codigo}`)
     },
+    // Motor de reglas
+    aplicarSugerencia() {
+      if (!this.sugerencia) return
+      this.factura.codigoCuenta = this.sugerencia.codigo
+      showToast(`Cuenta sugerida aplicada: ${this.sugerencia.codigo}`)
+    },
+    async descartarSugerencia() {
+      const s = this.sugerencia
+      if (!s) return
+      const r = descartarRegla(this.reglas, s.regla)
+      this.reglas = r.reglas
+      if (r.descartada) await guardarRegla(r.descartada)
+      showToast('Sugerencia descartada: ya no se ofrecerá para esta combinación.')
+    },
+    async aprenderDeLaFactura(doc) {
+      const ctx = contextoDesdeFactura(this.factura, this.articulos)
+      if (!ctx.tipoDocumento) ctx.tipoDocumento = doc.tipoDocumento || 'factura'
+      const r = aprenderDeRegistro(this.reglas, ctx, doc.codigoCuenta || '')
+      this.reglas = r.reglas
+      if (r.aprendio) await guardarRegla(r.aprendio)
+    },
     agregarLinea() {
       this.factura.detalles.push(lineaVacia())
     },
     quitarLinea(i) {
       this.factura.detalles.splice(i, 1)
+      this.actualizarValidacion()
     },
     actualizarComprobantes() {
       this.secuencia += 1
@@ -902,6 +1185,53 @@ export default {
       } else {
         showToast('Inventario verificado: todos los códigos existen en el maestro.')
       }
+    },
+    onTipoDocumentoChange() {
+      // Al cambiar a NC/ND, el total se vuelve negativo en aDocumentoLibro
+      this.actualizarValidacion()
+    },
+    onImagenChange(e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = (evt) => {
+        this.factura.documentoDigital = evt.target.result
+        showToast('Imagen cargada correctamente')
+      }
+      reader.readAsDataURL(file)
+    },
+    onImagenError() {
+      showToast('Error al cargar la imagen', { type: 'error' })
+    },
+    actualizarValidacion() {
+      // Fuerza recálculo de computed (reactividad)
+      this.factura = { ...this.factura }
+    },
+    // ISLR Manual
+    agregarIslrManual() {
+      const r = this.islrManualNuevo
+      if (!r.codigo || !r.nombre || !r.base || !r.porcentaje) {
+        showToast('Completa código, nombre, base y porcentaje', { type: 'warning' })
+        return
+      }
+      const ut = this.unidadTributaria || 0
+      const monto = Math.max(0, r.base * r.porcentaje / 100 - (r.sustraendoUt || 0) * ut)
+      this.factura.retencionesIslrManual.push({
+        ...r,
+        monto,
+        manual: true
+      })
+      this.islrManualNuevo = { codigo: '', nombre: '', base: 0, porcentaje: 0, sustraendoUt: 0 }
+      this.actualizarValidacion()
+      showToast('Retención ISLR adicional agregada')
+    },
+    calcularIslrManualMonto(r) {
+      const ut = this.unidadTributaria || 0
+      return Math.max(0, r.base * r.porcentaje / 100 - (r.sustraendoUt || 0) * ut)
+    },
+    quitarIslrManual(i) {
+      this.factura.retencionesIslrManual.splice(i, 1)
+      this.actualizarValidacion()
     },
     async guardar() {
       const mensaje = validarFacturaDiaria(this.factura)
@@ -922,6 +1252,7 @@ export default {
         doc.payload.inventario = this.inventarioVerificado
         doc.payload.almacen = this.factura.almacen
         const res = await guardarDocumento(doc)
+        await this.aprenderDeLaFactura(doc)
         showToast(
           res.offline
             ? 'Factura guardada en este equipo; sincronización pendiente.'
@@ -972,15 +1303,17 @@ export default {
     recalcularTodo() {
       if (this.editando) {
         this.actualizarComprobantes()
+        this.actualizarValidacion()
       } else {
         showToast('Abre una factura para recalcular sus retenciones.', { type: 'warning' })
       }
     },
     exportarExcel() {
-      const columnas = ['Serie', 'Número', 'Control', 'RIF', 'Proveedor', 'Status', 'Condición', 'Fecha Vence', 'Total', 'Inventario']
+      const columnas = ['Serie', 'Número', 'Control', 'RIF', 'Proveedor', 'Tipo', 'Status', 'Condición', 'Fecha Vence', 'Total', 'IVA', 'Ret. IVA', 'Ret. ISLR', 'Inventario']
       const filas = this.filtrados.map((d) => [
-        this.serie(d), d.nroFactura, d.nroControl, d.rif, d.nombreRazon, d.estado, d.condicion,
+        this.serie(d), d.nroFactura, d.nroControl, d.rif, d.nombreRazon, this.tipoLabel(d), d.estado, d.condicion,
         this.fechaMostrar(this.payloadDe(d).fechaVence || d.fecha), d.totalComprasIVA,
+        this.payloadDe(d).totales?.iva || 0, d.retIVA || 0, this.payloadDe(d).retenciones?.retIslr || 0,
         this.payloadDe(d).inventario ? 'Verificado' : 'No Registrado'
       ])
       const csv = [columnas, ...filas]
@@ -1008,28 +1341,39 @@ export default {
       const alicuota = esIva ? `${r.alicuota}% × ${f.porcentajeContribucion}%` : (r.detalleIslr ? `${r.detalleIslr.porcentaje}%` : '—')
       const monto = esIva ? r.retIva : r.retIslr
       const comprobante = esIva ? r.comprobanteIVA : r.comprobanteISLR
+      const dirFiscal = f.direccionFiscal || f.direccion || (e.direccion || '')
+
+      // HTML con estilos que evitan desbordamiento
       return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${titulo}</title>
-<style>body{font-family:Arial,sans-serif;color:#222;margin:32px;font-size:13px}
-h1{font-size:16px;text-align:center;letter-spacing:1px;margin:0 0 4px}
-.emp{text-align:center;margin-bottom:22px}.emp strong{font-size:15px}
-table{border-collapse:collapse;width:100%;margin-bottom:18px}td,th{border:1px solid #999;padding:7px 9px;text-align:left}
-th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
-.nota{font-size:10px;margin-top:26px;border-top:1px solid #999;padding-top:8px}
-.firma{margin-top:48px;border-top:1px solid #222;width:55%;text-align:center;padding-top:6px}
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:24px;font-size:12px;line-height:1.4}
+h1{font-size:15px;text-align:center;letter-spacing:1px;margin:0 0 4px}
+.emp{text-align:center;margin-bottom:18px}.emp strong{font-size:14px;display:block}
+.emp div{font-size:11px;word-break:break-word}
+table{border-collapse:collapse;width:100%;margin-bottom:14px;table-layout:fixed}
+td,th{border:1px solid #999;padding:5px 7px;text-align:left;word-wrap:break-word;overflow-wrap:break-word}
+th{background:#f0f0f0;width:36%;font-weight:600;font-size:11px}
+td{font-size:11px}.mono{font-family:Consolas,Monospace,monospace;font-size:11px}
+.fuerte{font-weight:700}.num{text-align:right}
+.nota{font-size:9px;margin-top:18px;border-top:1px solid #999;padding-top:6px;color:#444}
+.firma{margin-top:36px;border-top:1px solid #222;width:50%;text-align:center;padding-top:6px;font-size:11px}
+@media print { body { margin: 0; } .no-print { display: none; } }
 </style></head><body>
-<div class="emp"><strong>${esc(e.razonSocial)}</strong><br>RIF: ${esc(e.rif)}<br>${esc(e.direccion)}</div>
+<div class="emp"><strong>${esc(e.razonSocial)}</strong><div>RIF: ${esc(e.rif)}</div><div>${esc(dirFiscal)}</div></div>
 <h1>${titulo}</h1>
 <table>
 <tr><th>Fecha de emisión</th><td>${esc(this.fechaMostrar(f.fechaEmision))}</td></tr>
 <tr><th>Fecha de declaración</th><td>${esc(this.fechaMostrar(f.fechaDeclaracion))}</td></tr>
+<tr><th>Fecha de comprobante</th><td>${esc(this.fechaMostrar(f.fechaComprobante || f.fechaDeclaracion))}</td></tr>
 <tr><th>Proveedor</th><td>${esc(f.proveedorNombre)}</td></tr>
 <tr><th>RIF proveedor</th><td class="mono">${esc(f.proveedorRif)}</td></tr>
+<tr><th>Dir. Fiscal proveedor</th><td>${esc(f.direccionFiscal || '—')}</td></tr>
 <tr><th>Factura N°</th><td class="mono">${esc(f.nroFactura)}</td></tr>
 <tr><th>N° de control</th><td class="mono">${esc(f.nroControl)}</td></tr>
 <tr><th>Concepto</th><td>${esc(concepto)}</td></tr>
-<tr><th>Base imponible</th><td>${esc(this.dinero(base))}</td></tr>
-<tr><th>Alicuota</th><td>${esc(alicuota)}</td></tr>
-<tr><th>Monto retenido</th><td><strong>${esc(this.dinero(monto))}</strong></td></tr>
+<tr><th>Base imponible</th><td class="num">${esc(this.dinero(base))}</td></tr>
+<tr><th>Alícuota / % contrib.</th><td>${esc(alicuota)}</td></tr>
+<tr><th>Monto retenido</th><td class="num fuerte">${esc(this.dinero(monto))}</td></tr>
 <tr><th>N° de comprobante</th><td class="mono">${esc(comprobante)}</td></tr>
 </table>
 <p class="nota">LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL ${esc(f.porcentajeContribucion)}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA…</p>
@@ -1066,7 +1410,7 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
   box-shadow: var(--shadow);
   padding: 16px;
 }
-.filtros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.filtros { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .filtro { display: flex; flex-direction: column; gap: 4px; }
 .filtro label, .field label { font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
 .input {
@@ -1096,9 +1440,10 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
 .cd-table tbody tr { cursor: pointer; }
 .cd-table tbody tr:hover { background: var(--hover, rgba(0, 0, 0, 0.03)); }
 .cd-table tbody tr.selected { outline: 1px solid var(--primary); }
+.cd-table tbody tr.negativo { background: rgba(220, 38, 38, 0.05); }
 .cd-table .num, .lineas-table .num, .art-table .num { text-align: right; }
-.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.fuerte { font-weight: 600; }
+.cd-table .rojo { color: var(--error); font-weight: 600; }
+.tipo-pill { font-size: 0.7rem; padding: 2px 6px; }
 .pill { background: rgba(0, 0, 0, 0.06); border-radius: 999px; padding: 2px 8px; font-size: 0.72rem; }
 .pill.ok { background: rgba(40, 167, 69, 0.15); color: #207a35; }
 .row-actions { display: flex; gap: 5px; }
@@ -1130,7 +1475,7 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
   border-bottom: 2px solid transparent;
 }
 .tab.active { color: var(--primary); font-weight: 600; border-bottom-color: var(--primary); }
-.ficha-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding-top: 14px; }
+.ficha-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; padding-top: 14px; }
 .tab-body { min-width: 0; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
@@ -1138,7 +1483,7 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
 .con-row { display: flex; gap: 7px; align-items: center; }
 .con-row .input { flex: 1; }
 .codigo-prov { max-width: 130px; flex: 0 0 130px !important; }
-.tipo-doc { max-width: 70px; flex: 0 0 70px !important; }
+.tipo-doc { max-width: 90px; flex: 0 0 90px !important; }
 .checks { flex-direction: row; gap: 26px; flex-wrap: wrap; }
 .check-line { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; }
 .muted { color: var(--text-secondary); font-size: 0.78rem; }
@@ -1147,8 +1492,9 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
 .input.cell { padding: 5px 7px; font-size: 0.78rem; }
 .sin-lineas { text-align: center; color: var(--text-secondary); padding: 18px; }
 .ret-tabla { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.ret-row { display: grid; grid-template-columns: 80px minmax(140px, 1fr) 90px 44px 90px 100px 130px 130px; gap: 6px; padding: 9px; font-size: 0.76rem; align-items: center; border-bottom: 1px solid var(--divider-weak); }
+.ret-row { display: grid; grid-template-columns: 70px minmax(120px, 1fr) 80px 50px 50px 100px 100px 110px 100px; gap: 4px; padding: 7px; font-size: 0.74rem; align-items: center; border-bottom: 1px solid var(--divider-weak); }
 .ret-row.enc { background: var(--surface-alt, rgba(0, 0, 0, 0.03)); color: var(--text-secondary); font-weight: 600; }
+.ret-row.iva-desglose { background: rgba(15, 118, 110, 0.08); font-size: 0.68rem; }
 .ret-row:last-child { border-bottom: 0; }
 .ret-actions { display: flex; gap: 4px; }
 .nota-legal { color: var(--text-secondary); font-size: 0.72rem; line-height: 1.5; margin: 14px 0 4px; }
@@ -1164,13 +1510,51 @@ th{background:#eee;width:34%}.mono{font-family:Consolas,monospace}
 .panel-ret .mono { grid-column: 1 / -1; font-size: 0.72rem; color: var(--text-secondary); }
 .igtf-check { margin-top: 12px; }
 .panel-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+
+/* Validación Panel */
+.validacion-panel { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.validacion-panel h4 { margin: 0 0 10px; font-size: 0.85rem; color: var(--primary); }
+.val-errors, .val-warnings, .val-ok { margin-bottom: 8px; }
+.val-error, .val-warning { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 0.78rem; }
+.val-error { background: rgba(220, 38, 38, 0.1); color: var(--error); }
+.val-warning { background: rgba(234, 88, 12, 0.1); color: #ea580c; }
+.val-ok { display: flex; align-items: center; gap: 8px; padding: 8px; background: rgba(15, 118, 110, 0.1); color: var(--primary); border-radius: 6px; font-size: 0.8rem; }
+.badge { font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+.badge.error { background: var(--error); color: #fff; }
+.badge.warn { background: #ea580c; color: #fff; }
+.badge.ok { background: var(--primary); color: #fff; }
+.val-resumen { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-secondary); }
+
+/* Imagen preview */
+.imagen-preview { border: 1px dashed var(--border); border-radius: 8px; min-height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.imagen-preview img { max-width: 100%; max-height: 200px; border-radius: 4px; }
+.imagen-placeholder { text-align: center; padding: 20px; color: var(--text-secondary); }
+.imagen-placeholder .muted { display: block; margin-top: 8px; font-size: 0.7rem; }
+
+/* Triple IVA resumen */
+.triple-iva-resumen { margin-top: 14px; padding: 10px; background: rgba(15, 118, 110, 0.06); border: 1px solid rgba(15, 118, 110, 0.2); border-radius: 8px; }
+.triple-iva-resumen h4 { margin: 0 0 8px; font-size: 0.8rem; color: var(--primary); }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.mini-table th, .mini-table td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+.mini-table th { background: var(--surface-alt); font-size: 0.7rem; }
+.mini-table .num { text-align: right; }
+.mini-table tr.total { font-weight: 700; background: var(--surface-alt); }
+
+/* Retenciones adicionales */
+.ret-adicionales { margin-top: 14px; padding: 10px; background: rgba(219, 39, 119, 0.06); border: 1px solid rgba(219, 39, 119, 0.2); border-radius: 8px; }
+.ret-adicionales h4 { margin: 0 0 8px; font-size: 0.8rem; color: #db2777; }
+
+/* ISLR Manual section */
+.islr-manual-section { margin-top: 16px; padding: 12px; background: rgba(234, 88, 12, 0.06); border: 1px solid rgba(234, 88, 12, 0.2); border-radius: 8px; }
+.islr-manual-section h4 { margin: 0 0 10px; font-size: 0.8rem; color: #ea580c; }
+
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
-.modal { background: var(--surface); border-radius: var(--radius); padding: 18px; width: min(720px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.modal { background: var(--surface); border-radius: var(--radius); padding: 18px; width: min(760px, 94vw); display: flex; flex-direction: column; gap: 10px; }
 .modal h3 { margin: 0; font-size: 1rem; }
 .modal-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.modal-item { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px; text-align: left; border: 1px solid transparent; background: transparent; color: var(--text); padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-family: inherit; }
+.modal-item { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 10px; text-align: left; border: 1px solid transparent; background: transparent; color: var(--text); padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-family: inherit; }
 .modal-item:hover { border-color: var(--primary); }
 @media (max-width: 1200px) { .ficha-cuerpo { grid-template-columns: 1fr; } }
-@media (max-width: 900px) { .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .filtros, .grid { grid-template-columns: 1fr; } }
 </style>

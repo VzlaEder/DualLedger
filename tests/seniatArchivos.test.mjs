@@ -101,34 +101,85 @@ test('listarRetencionesIva filtra los documentos sin retención', () => {
   assert.equal(listarRetencionesIva(null).length, 0)
 })
 
-test('el TXT tiene una línea por retención y 9 campos separados por pipe', () => {
-  const txt = construirTxtRetencionesIva(listarRetencionesIva([documentoEjemplo()]))
-  const lineas = txt.split('\n')
+test('el TXT tiene una línea por retención y 16 campos separados por TAB', () => {
+  const txt = construirTxtRetencionesIva(listarRetencionesIva([documentoEjemplo()]), { rifAgente: 'J500821484' })
+  const lineas = txt.split('\r\n').filter(Boolean)
   assert.equal(lineas.length, 1)
   const campos = lineas[0].split(SEPARADOR)
   assert.equal(campos.length, CAMPOS_TXT.length)
-  assert.equal(CAMPOS_TXT.length, 9)
-  assert.equal(campos[0], '202609')
-  assert.equal(campos[1], '20260900000001')
-  assert.equal(campos[2], 'J500821484')
-  assert.equal(campos[4], 'GRUPO HIERROCA, C.A.')
+  assert.equal(CAMPOS_TXT.length, 16)
+  assert.equal(SEPARADOR, '\t')
+  assert.equal(campos[0], 'J500821484', 'RIF del agente de retención')
+  assert.equal(campos[1], '202609', 'periodo desde el comprobante')
+  assert.equal(campos[2], '2026-09-14', 'fecha del documento')
+  assert.equal(campos[3], 'C', 'tipo de operación: compras')
+  assert.equal(campos[4], '01', 'tipo de documento: factura')
+  assert.equal(campos[5], 'J500821484', 'RIF retenido')
+  assert.equal(campos[12], '20260900000001', 'número de comprobante')
 })
 
-test('los montos del TXT usan punto decimal con 2 cifras', () => {
-  const txt = construirTxtRetencionesIva(listarRetencionesIva([documentoEjemplo()]))
-  const campos = txt.split('\n')[0].split(SEPARADOR)
-  assert.equal(campos[5], '40000.00')
-  assert.equal(campos[6], '6400.00')
-  assert.equal(campos[7], '4800.00')
-  assert.match(campos[5], /^\d+\.\d{2}$/)
+test('los montos del TXT llevan espacio inicial y punto decimal sin ceros de más', () => {
+  const txt = construirTxtRetencionesIva(listarRetencionesIva([documentoEjemplo()]), { rifAgente: 'J1' })
+  const campos = txt.split('\r\n').filter(Boolean)[0].split(SEPARADOR)
+  // Campos 9, 10, 11, 14 y 15 del formato oficial.
+  assert.equal(campos[8], ' 46400', 'monto documento (40000 + 6400 IVA)')
+  assert.equal(campos[9], ' 40000', 'base imponible')
+  assert.equal(campos[10], ' 4800', 'IVA retenido')
+  assert.equal(campos[13], ' 0', 'monto exento')
+  assert.equal(campos[14], ' 16', 'alícuota')
+  assert.equal(campos[15], '0', 'expediente de importación sin dato')
 })
 
-test('el TXT escapa pipes y saltos de línea de los campos de texto', () => {
-  const doc = { ...documentoEjemplo(), nombreRazon: 'EMPRESA | PRUEBA\nLÍNEA 2' }
-  const txt = construirTxtRetencionesIva(listarRetencionesIva([doc]))
-  const campos = txt.split('\n')[0].split(SEPARADOR)
-  assert.equal(campos.length, 9, 'un pipe en el nombre no debe romper la línea')
-  assert.equal(campos[4], 'EMPRESA / PRUEBA LÍNEA 2')
+test('el TXT coincide línea por línea con el formato del archivo real del cliente', () => {
+  // Réplica de una línea de pdf/clientes/RETIVA202611 1ra quincena.txt:
+  // J500821484 202611 2026-09-15 C 01 J001198490 293316 00-00222816
+  //   ' 2789337.23' ' 2404601.06' ' 288552.13' 0 20261100001715 ' 0' ' 16' 0
+  const base = documentoEjemplo()
+  const doc = {
+    ...base,
+    rif: 'J001198490',
+    nombreRazon: 'PROVEEDOR EJEMPLO',
+    fecha: '2026-09-15',
+    nroFactura: '293316',
+    nroControl: '00-00222816',
+    totalComprasIVA: 2789337.23,
+    baseNacional: 2404601.06,
+    retIVA: 288552.13,
+    noGravadas: 0,
+    alicuotaNac: 16,
+    comprobanteIVA: '20261100001715',
+    nroFacturaAfectada: '',
+    payload: {
+      ...base.payload,
+      retenciones: {
+        ...base.payload.retenciones,
+        retIva: 288552.13,
+        baseIva: 2404601.06,
+        comprobanteIVA: '20261100001715',
+        alicuota: 16
+      }
+    }
+  }
+  const txt = construirTxtRetencionesIva(listarRetencionesIva([doc]), { rifAgente: 'J500821484' })
+  const esperado = [
+    'J500821484', '202611', '2026-09-15', 'C', '01', 'J001198490', '293316', '00-00222816',
+    ' 2789337.23', ' 2404601.06', ' 288552.13', '0', '20261100001715', ' 0', ' 16', '0'
+  ].join('\t')
+  assert.equal(txt, esperado + '\r\n', 'una línea exactamente igual a la del archivo real')
+})
+
+test('una nota de crédito se marca como tipo de documento 02', () => {
+  const doc = { ...documentoEjemplo(), tipoDocumento: 'nota_credito' }
+  const txt = construirTxtRetencionesIva(listarRetencionesIva([doc]), { rifAgente: 'J1' })
+  assert.equal(txt.split('\r\n').filter(Boolean)[0].split(SEPARADOR)[4], '02')
+})
+
+test('el TXT escapa tabuladores y saltos de línea de los campos de texto', () => {
+  const doc = { ...documentoEjemplo(), nroControl: 'A\tB\nC | D' }
+  const txt = construirTxtRetencionesIva(listarRetencionesIva([doc]), { rifAgente: 'J1' })
+  const campos = txt.split('\r\n').filter(Boolean)[0].split(SEPARADOR)
+  assert.equal(campos.length, 16, 'un tabulador en el número de control no debe romper la línea')
+  assert.equal(campos[7], 'A B C / D')
 })
 
 test('generarTxtRetencionesIva y nombreArchivoTxt producen el archivo esperado', () => {
@@ -153,7 +204,9 @@ test('retencionIslrDeDocumento arma los datos desde el payload real', () => {
   assert.equal(ret.numeroControl, '000208926')
   assert.equal(ret.numeroFactura, '20FP7700056')
   assert.equal(ret.fechaFactura, '2026-09-14')
-  assert.equal(ret.conceptoCodigo, 'HON-PRO')
+  // El portal exige el código de 3 dígitos: la clave interna
+  // 'HON-PRO' se resuelve a '002' (§14.2).
+  assert.equal(ret.conceptoCodigo, '002')
   assert.equal(ret.conceptoNombre, 'Honorarios profesionales')
   assert.equal(ret.baseImponible, 40000)
   assert.equal(ret.porcentaje, 5)
@@ -175,31 +228,66 @@ test('listarRetencionesIslr filtra los documentos sin retención', () => {
   assert.equal(listarRetencionesIslr(undefined).length, 0)
 })
 
-test('el XML tiene cabecera, comprobantes y raíz RetencionesISLR', () => {
+test('el XML tiene raíz RelacionRetencionesISLR con RIF y periodo en atributos', () => {
   const xml = construirXmlRetencionesIslr(listarRetencionesIslr([documentoEjemplo()]), { rif: 'J500821484', razonSocial: 'GRUPO HIERROCA, C.A.' })
-  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'))
-  assert.match(xml, /<RetencionesISLR>/)
-  assert.match(xml, /<\/RetencionesISLR>/)
-  assert.match(xml, /<RifRetenedor>J500821484<\/RifRetenedor>/)
-  assert.match(xml, /<NombreRetenedor>GRUPO HIERROCA, C.A.<\/NombreRetenedor>/)
-  assert.match(xml, /<Periodo>202609<\/Periodo>/)
-  assert.equal((xml.match(/<Comprobante>/g) || []).length, 1)
-  assert.match(xml, /<MontoRetenido>2000.00<\/MontoRetenido>/)
-  assert.match(xml, /<BaseImponible>40000.00<\/BaseImponible>/)
-  assert.match(xml, /<Porcentaje>5.00<\/Porcentaje>/)
-  assert.match(xml, /<ConceptoCodigo>HON-PRO<\/ConceptoCodigo>/)
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="ISO-8859-1"?>'))
+  assert.ok(xml.includes('<RelacionRetencionesISLR RifAgente="J500821484" Periodo="202609">'))
+  assert.ok(xml.includes('</RelacionRetencionesISLR>'))
+  // El formato real no lleva ni RifRetenedor ni NombreRetenedor.
+  assert.ok(!xml.includes('RifRetenedor'))
+  assert.ok(!xml.includes('NombreRetenedor'))
+  assert.equal((xml.match(/<DetalleRetencion>/g) || []).length, 1)
+  assert.ok(xml.includes('<RifRetenido>J500821484</RifRetenido>'))
+  assert.ok(xml.includes('<NumeroFactura>20FP7700056</NumeroFactura>'))
+  assert.ok(xml.includes('<NumeroControl>000208926</NumeroControl>'))
+  assert.ok(xml.includes('<FechaOperacion>14/09/2026</FechaOperacion>'))
+  assert.ok(xml.includes('<CodigoConcepto>002</CodigoConcepto>'))
+  assert.ok(xml.includes('<MontoOperacion>40000</MontoOperacion>'), 'montos sin ceros sobrantes')
+  assert.ok(xml.includes('<PorcentajeRetencion>5</PorcentajeRetencion>'), 'porcentaje entero')
 })
 
-test('el XML sin retenciones queda bien formado (Comprobantes vacío)', () => {
+test('el XML coincide con el formato del archivo real del cliente', () => {
+  // Réplica de un detalle de pdf/clientes/ISLR202611.xml (sin sangría,
+  // una etiqueta por línea, CRLF y salto final).
+  const ret = {
+    rifRetenido: 'J500843577',
+    numeroFactura: '0000015116',
+    numeroControl: '00015798',
+    fechaFactura: '2026-11-06',
+    conceptoCodigo: '055',
+    baseImponible: 671165.7,
+    porcentaje: 2
+  }
+  const xml = construirXmlRetencionesIslr([ret], { rif: 'J500821484' }, { periodo: '202611' })
+  const esperado = [
+    '<?xml version="1.0" encoding="ISO-8859-1"?>',
+    '<RelacionRetencionesISLR RifAgente="J500821484" Periodo="202611">',
+    '<DetalleRetencion>',
+    '<RifRetenido>J500843577</RifRetenido>',
+    '<NumeroFactura>0000015116</NumeroFactura>',
+    '<NumeroControl>00015798</NumeroControl>',
+    '<FechaOperacion>06/11/2026</FechaOperacion>',
+    '<CodigoConcepto>055</CodigoConcepto>',
+    '<MontoOperacion>671165.7</MontoOperacion>',
+    '<PorcentajeRetencion>2</PorcentajeRetencion>',
+    '</DetalleRetencion>',
+    '</RelacionRetencionesISLR>',
+    ''
+  ].join('\r\n')
+  assert.equal(xml, esperado, 'línea por línea igual al XML real del cliente')
+})
+
+test('el XML sin retenciones queda bien formado (sin DetalleRetencion)', () => {
   const xml = construirXmlRetencionesIslr([], { rif: 'J1', razonSocial: 'X' })
-  assert.match(xml, /<Comprobantes \/>/)
-  assert.equal((xml.match(/<Comprobante>/g) || []).length, 0)
+  assert.ok(xml.includes('<RelacionRetencionesISLR RifAgente="J1"'))
+  assert.ok(xml.includes('</RelacionRetencionesISLR>'))
+  assert.equal((xml.match(/<DetalleRetencion>/g) || []).length, 0)
 })
 
 test('escaparXml codifica los caracteres que rompen el documento', () => {
   assert.equal(escaparXml('A & B < C > D " E \' F'), 'A &amp; B &lt; C &gt; D &quot; E &apos; F')
   assert.equal(escaparXml(null), '')
-  const xml = construirXmlRetencionesIslr([{ rifRetenido: 'J1&2', nombreRetenido: '<EMPRESA>', numeroComprobante: '1', montoRetenido: 10 }], {})
+  const xml = construirXmlRetencionesIslr([{ rifRetenido: 'J1&2', conceptoCodigo: '<EMPRESA>', numeroComprobante: '1', montoRetenido: 10 }], {})
   assert.match(xml, /J1&amp;2/)
   assert.match(xml, /&lt;EMPRESA&gt;/)
   assert.ok(!/<EMPRESA>/.test(xml))

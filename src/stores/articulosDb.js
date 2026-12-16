@@ -15,7 +15,6 @@ export async function saveArticulos(articulos) {
   await tx.done
   return articulos
 }
-
 export async function getArticulos() {
   const db = await getDB()
   const rows = await db.getAll('articulos')

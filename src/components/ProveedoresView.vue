@@ -196,12 +196,16 @@
           </div>
 
           <div class="field field-wide">
-            <label>Cuenta contable asignada</label>
+            <label>Cuenta predeterminada (opcional, editable)</label>
             <AccountSelector
               v-model="editando.codigoCuenta"
               :cuentas="cuentas"
               placeholder="Seleccionar cuenta contable…"
             />
+            <p class="hint">
+              Si tiene cuenta, Compras diarias la precarga al elegir este proveedor
+              (y puede cambiarla antes de guardar).
+            </p>
           </div>
         </div>
 
@@ -230,11 +234,12 @@
 <script>
 import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
-import { getJson, postJson } from '../utils/api.js'
+import { postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { formatearRif, validarRif } from '../services/rif.js'
 import { verificarRifEnSeniat } from '../utils/seniat.js'
-import { cargarConceptos } from '../services/conceptosIslr.js'
+import { cargarConceptos, resolverConcepto } from '../services/conceptosIslr.js'
 import {
   agregarPendiente,
   borrarProveedor,
@@ -322,17 +327,13 @@ export default {
         if (locales && locales.length) {
           this.proveedores = locales
         } else {
-          try {
-            const res = await getJson('/proveedores')
-            this.proveedores = (res && res.proveedores) || []
-          } catch {
-            this.proveedores = []
-          }
-          if (this.proveedores.length) {
-            await saveProveedores(this.proveedores).catch(() => {
+          this.proveedores = await cargarListaDesdeApi({
+            path: '/proveedores',
+            clave: 'proveedores',
+            guardar: saveProveedores,
+            aviso: () =>
               showToast('No se pudo guardar la copia local de proveedores.', { type: 'warning' })
-            })
-          }
+          })
         }
       } finally {
         this.cargando = false
@@ -340,7 +341,8 @@ export default {
     },
     conceptoNombre(codigo) {
       if (!codigo) return '—'
-      const c = this.conceptos.find((x) => x.codigo === codigo)
+      // Tolera los códigos internos viejos (§14.2): 'HON-PRO' → 002.
+      const c = resolverConcepto(codigo, this.conceptos)
       return c ? c.nombre : codigo
     },
     nuevo() {

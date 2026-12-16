@@ -118,7 +118,7 @@ async function processWithTesseract(imageFile, onProgress, geminiNote) {
     for (const fix of corrected) {
       const updated = applyNumberFix(text, fix.labelPrefix, fix.digits)
       if (updated !== text) {
-        console.log('[OCR] Aplicado', fix.labelPrefix, '->', fix.digits)
+        console.debug('[OCR] Aplicado', fix.labelPrefix, '->', fix.digits)
         text = updated
       } else {
         console.warn('[OCR] No se pudo aplicar', fix.labelPrefix, fix.digits)
@@ -211,7 +211,7 @@ async function reOcrNumberFields(resultData, sourceDataUrl, onProgress) {
     }
   }
 
-  console.log('[OCR] Re-lectura candidatos:', candidates.length)
+  console.debug('[OCR] Re-lectura candidatos:', candidates.length)
   const limited = candidates.slice(0, 8)
 
   for (const { line, anchor, charset, valueWords, labelPrefix } of limited) {
@@ -233,7 +233,7 @@ async function reOcrNumberFields(resultData, sourceDataUrl, onProgress) {
 
       const cleaned = cleanNumericField(sub.data.text || '', labelPrefix)
       const digits = cleaned.replace(/[^0-9]/g, '')
-      console.log('[OCR]', labelPrefix, '-> leyó', JSON.stringify(sub.data.text), '=>', digits)
+      console.debug('[OCR]', labelPrefix, '-> leyó', JSON.stringify(sub.data.text), '=>', digits)
 
       if (digits && digits.length >= 3) {
         fixes.push({ labelPrefix, digits })

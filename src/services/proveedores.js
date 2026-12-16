@@ -46,6 +46,17 @@ export function codigoProveedor(indice) {
   return String(n).padStart(8, '0')
 }
 
+/**
+ * Cuenta contable que el proveedor aporta a una factura nueva
+ * (Fase 7): es OPCIONAL y solo precarga; el contador puede
+ * cambiarla antes de guardar.
+ *
+ * @returns {string} código de cuenta o ''
+ */
+export function cuentaPredeterminada(proveedor) {
+  return String((proveedor && proveedor.codigoCuenta) || '').trim()
+}
+
 export function normalizarProveedor(form) {
   const base = proveedorVacio()
   const v = { ...base, ...(form || {}) }

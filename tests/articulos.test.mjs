@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import {
   PESTANAS_ARTICULO,
   TIPOS_ARTICULO,
+  aplicarConfigAlArticulo,
   articuloVacio,
   articulosDesdeCuentas,
   codigoArticulo,
+  configDesdePlan,
   filtrarArticulos,
   normalizarArticulo,
   valoresUnicos,
@@ -123,4 +125,95 @@ test('articulosDesdeCuentas importa el plan de cuentas una sola vez', () => {
   assert.equal(nuevos[0].nombre, 'Inventario De Mercancía')
   assert.equal(nuevos[0].tipo, 'Servicio')
   assert.equal(nuevos[0].centroCostoCompra, '1.1.1.01.004')
+})
+
+// ------------------------------------------------------------
+// Fase 5 · Herencia de config desde el plan (DEC-2)
+// ------------------------------------------------------------
+
+function planConConfig() {
+  return [
+    { codigo: '5', nombre: 'Costos Y Gastos', config: { tipo: 'Producto', iva: '16%', paraVenta: true } },
+    { codigo: '5.1', nombre: 'Costos De Ventas', config: null },
+    { codigo: '5.1.1', nombre: 'Costo De La Mercancía Vendida', config: { grupoArticulos: 'MATERIA PRIMA' } },
+    { codigo: '5.1.1.01.002', nombre: 'Mercancía Vendida', config: null },
+    { codigo: '1', nombre: 'Activo', config: null }
+  ]
+}
+
+test('configDesdePlan devuelve la config de la propia cuenta', () => {
+  const r = configDesdePlan('5.1.1', planConConfig())
+  assert.equal(r.origen, '5.1.1')
+  assert.equal(r.nombre, 'Costo De La Mercancía Vendida')
+  assert.equal(r.heredado, false)
+  assert.deepEqual(r.config, { grupoArticulos: 'MATERIA PRIMA' })
+})
+
+test('configDesdePlan sube por la cadena de padres (herencia hacia arriba)', () => {
+  const r = configDesdePlan('5.1.1.01.002', planConConfig())
+  assert.equal(r.origen, '5.1.1')
+  assert.equal(r.heredado, true)
+  assert.equal(r.config.grupoArticulos, 'MATERIA PRIMA')
+  // No arrastra la config del nivel superior (5.1.1 manda).
+  assert.equal(r.config.tipo, undefined)
+})
+
+test('configDesdePlan devuelve null cuando ningún nivel tiene config', () => {
+  const cuentas = [
+    { codigo: '1', nombre: 'Activo', config: null },
+    { codigo: '1.1', nombre: 'Circulante' }
+  ]
+  assert.equal(configDesdePlan('1.1', cuentas), null)
+  assert.equal(configDesdePlan('', cuentas), null)
+  assert.equal(configDesdePlan('9.9.9', cuentas), null)
+})
+
+test('configDesdePlan no se cuelga con padres ciclicos o desconocidos', () => {
+  const ciclico = [
+    { codigo: '1.1', nombre: 'A', config: null, codigo_padre: '1.1' }
+  ]
+  assert.equal(configDesdePlan('1.1', ciclico), null)
+  // Padre derivado del código: 1.1 → 1 (que no existe) → ''.
+  assert.equal(configDesdePlan('1.1.1.1.1', ciclico), null)
+})
+
+test('aplicarConfigAlArticulo rellena solo las claves que la config trae', () => {
+  const form = articuloVacio()
+  const tocados = aplicarConfigAlArticulo(form, { iva: '16%', paraVenta: true, inexistente: 'x' })
+  assert.equal(form.iva, '16%')
+  assert.equal(form.paraVenta, true)
+  // Claves ajenas al artículo se ignoran.
+  assert.equal('inexistente' in form, false)
+  // `tipo` no venía: se conserva el valor por defecto.
+  assert.equal(form.tipo, 'Servicio')
+  assert.deepEqual(tocados.sort(), ['iva', 'paraVenta'])
+
+  // Sin cambios no reporta nada.
+  assert.deepEqual(aplicarConfigAlArticulo(form, { iva: '16%', paraVenta: true }), [])
+  assert.deepEqual(aplicarConfigAlArticulo(form, null), [])
+})
+
+test('aplicarConfigAlArticulo solo rellena centroCosto* vacíos', () => {
+  const vacio = { ...articuloVacio(), centroCostoCompra: '' }
+  aplicarConfigAlArticulo(vacio, { centroCostoCompra: '5.1.1', centroCostoVenta: '4.1.1' })
+  assert.equal(vacio.centroCostoCompra, '5.1.1')
+  assert.equal(vacio.centroCostoVenta, '4.1.1')
+
+  const ocupado = { ...articuloVacio(), centroCostoCompra: '6.1.1' }
+  aplicarConfigAlArticulo(ocupado, { centroCostoCompra: '5.1.1' })
+  assert.equal(ocupado.centroCostoCompra, '6.1.1')
+})
+
+test('articulosDesdeCuentas hereda la config de la rama', () => {
+  const cuentas = [
+    { codigo: '5.1', nombre: 'Costos De Ventas', config: { tipo: 'Producto', iva: '16%' } },
+    { codigo: '5.1.1.01.002', nombre: 'Mercancía Vendida', config: null }
+  ]
+  const lista = articulosDesdeCuentas(cuentas, [{ codigo: '5.1' }])
+  const articulo = lista.find((a) => a.codigo === '5.1.1.01.002')
+  assert.ok(articulo)
+  assert.equal(articulo.tipo, 'Producto')
+  assert.equal(articulo.iva, '16%')
+  // Su propio centro de compra sigue siendo la cuenta importada.
+  assert.equal(articulo.centroCostoCompra, '5.1.1.01.002')
 })
