@@ -319,6 +319,12 @@
               <label>Nombre / Razón Social</label>
               <input v-model="editForm.nombreRazon" type="text" />
             </div>
+            <div class="edit-field">
+              <label>Tipo de Documento</label>
+              <select v-model="editForm.tipoDocumento" @change="onTipoDocumentoChange">
+                <option v-for="t in tiposDocumento" :key="t.value" :value="t.value">{{ t.label }}</option>
+              </select>
+            </div>
             <div class="edit-field full">
               <label>Dirección fiscal (cliente/proveedor)</label>
               <input v-model="editForm.direccionFiscal" type="text" placeholder="Dirección fiscal del proveedor" />
@@ -462,6 +468,9 @@
       <button class="btn btn-add" @click="$emit('add-record')">
         &#10010; Agregar Registro
       </button>
+      <button class="btn btn-add" @click="$emit('add-record', 'factura_exportacion')" title="Registrar una factura de exportación">
+        &#128228; Factura de exportación
+      </button>
       <button class="btn btn-add" @click="$emit('go-upload')">
         &#128247; Agregar Más Imágenes
       </button>
@@ -493,6 +502,9 @@ import {
   totalRetenido,
   totalAPagar,
   esNotaCredito,
+  etiquetaTipoDocumento,
+  cambiosPorTipoDocumento,
+  TIPOS_DOCUMENTO_LIBRO,
   guardarDocumentos
 } from '../services/compras.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
@@ -570,6 +582,9 @@ export default {
     avisosEditForm() {
       if (!this.editingUid) return []
       return validarDocumento(this.editForm)
+    },
+    tiposDocumento() {
+      return TIPOS_DOCUMENTO_LIBRO
     },
     totalRetenidoEdit() {
       return totalRetenido(this.editForm)
@@ -1026,14 +1041,14 @@ export default {
       }
     },
 
+    // Clasificar el documento ajusta los valores por defecto del tipo
+    // (exportación: alícuota nacional 0; factura: 16 %).
+    onTipoDocumentoChange() {
+      Object.assign(this.editForm, cambiosPorTipoDocumento(this.editForm.tipoDocumento))
+    },
+
     docTypeLabel(type) {
-      const labels = {
-        factura: 'Factura',
-        nota_credito: 'Nota Crédito',
-        nota_debito: 'Nota Débito',
-        reporte_z: 'Reporte Z'
-      }
-      return labels[type] || type
+      return etiquetaTipoDocumento(type)
     },
 
     isDoubtful(record, campo) {

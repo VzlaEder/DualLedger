@@ -18,6 +18,17 @@
     </nav>
 
     <main class="app-main">
+      <div v-if="currentTab === 'upload'" class="lote-tipo">
+        <label for="lote-tipo">Tipo de documento de las imágenes:</label>
+        <select id="lote-tipo" v-model="tipoLote" class="input">
+          <option value="factura">Factura</option>
+          <option value="factura_exportacion">Factura de exportación</option>
+        </select>
+        <span v-if="tipoLote === 'factura_exportacion'" class="lote-nota">
+          Se procesan con alícuota nacional 0 % y tipo «Factura Exportación».
+        </span>
+      </div>
+
       <ImageUploader
         v-if="currentTab === 'upload'"
         ref="uploaderRef"
@@ -79,6 +90,7 @@ import { processImage, expandFile } from '../utils/ocr.js'
 import { showConfirm, showToast } from '../utils/dialog.js'
 import { unlockAudio, playCompletionSound, playErrorSound } from '../utils/sound.js'
 import { generarUid } from '../stores/comprasDb.js'
+import { cambiosPorTipoDocumento } from '../services/compras.js'
 
 function emptyRecord(nro) {
   return {
@@ -140,6 +152,9 @@ export default {
       records: [],
       rawTexts: [],
       miniaturaUrls: [],
+      // Tipo de documento que se asigna a las imágenes del lote
+      // ("factura" respeta lo que detecte el OCR; exportación lo fuerza).
+      tipoLote: 'factura',
       loading: false,
       loadingMessage: '',
       progress: 0,
@@ -306,6 +321,10 @@ export default {
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
           if (miniatura) r.miniatura = miniatura
+          // Lote de exportación: se clasifica como tal (alícuota 0).
+          if (this.tipoLote && this.tipoLote !== 'factura') {
+            Object.assign(r, cambiosPorTipoDocumento(this.tipoLote))
+          }
           if (!r.uid) r.uid = generarUid('doc')
           if (handwritten) r.handwritten = true
           if (r.confidencias && Object.keys(r.confidencias).length > 0) r.handwritten = true
@@ -358,8 +377,10 @@ export default {
       this.miniaturaUrls = []
     },
 
-    handleAddRecord() {
-      this.records.push(emptyRecord(this.records.length + 1))
+    handleAddRecord(tipo) {
+      const r = emptyRecord(this.records.length + 1)
+      if (tipo) Object.assign(r, cambiosPorTipoDocumento(tipo))
+      this.records.push(r)
     },
 
     recalculate(index) {
@@ -399,6 +420,19 @@ export default {
   margin: 6px auto 8px;
   display: table;
 }
+
+.lote-tipo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px auto 10px;
+  max-width: 800px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+.lote-tipo .input { max-width: 240px; }
+.lote-nota { font-size: 0.78rem; color: var(--text-secondary); }
 
 .nav-tabs {
   display: flex;

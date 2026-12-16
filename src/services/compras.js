@@ -180,6 +180,34 @@ export function validarDocumento(doc) {
   return avisos
 }
 
+// Tipos de documento que maneja el Libro de Compras (incluye
+// exportación, que se carga y procesa como cualquier otra pero con su
+// propio tipo para reportes y contabilización).
+export const TIPOS_DOCUMENTO_LIBRO = [
+  { value: 'factura', label: 'Factura' },
+  { value: 'nota_credito', label: 'Nota Crédito' },
+  { value: 'nota_debito', label: 'Nota Débito' },
+  { value: 'factura_exportacion', label: 'Factura Exportación' },
+  { value: 'reporte_z', label: 'Reporte Z' }
+]
+
+export function etiquetaTipoDocumento(tipo) {
+  const t = TIPOS_DOCUMENTO_LIBRO.find((x) => x.value === tipo)
+  return t ? t.label : (tipo || 'Factura')
+}
+
+// Defaults al clasificar un registro como factura de exportación:
+// el IVA de exportación no se carga como nacional (alícuota 0).
+export function cambiosPorTipoDocumento(tipo) {
+  if (tipo === 'factura_exportacion') {
+    return { tipoDocumento: tipo, alicuotaNac: 0, creditoFiscalNac: 0 }
+  }
+  if (tipo === 'factura') {
+    return { tipoDocumento: tipo, alicuotaNac: 16 }
+  }
+  return { tipoDocumento: tipo }
+}
+
 // Retención de IVA sugerida (base × alícuota × % contribución).
 export function calcularRetIva(record) {
   const base = Number(record.baseNacional) || 0

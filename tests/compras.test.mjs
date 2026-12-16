@@ -10,6 +10,9 @@ import {
   esNotaCredito,
   totalRetenido,
   totalAPagar,
+  TIPOS_DOCUMENTO_LIBRO,
+  etiquetaTipoDocumento,
+  cambiosPorTipoDocumento,
   GRUPOS_IVA
 } from '../src/services/compras.js'
 
@@ -152,6 +155,29 @@ test('nota de crédito: signo negativo en el libro', () => {
   assert.equal(signoDocumento({ tipoDocumento: 'nota_credito' }), -1)
   assert.equal(signoDocumento({ tipoDocumento: 'factura' }), 1)
   assert.equal(signoDocumento({}), 1)
+})
+
+// === Facturas de exportación ===
+
+test('los tipos del libro incluyen la factura de exportación', () => {
+  const tipos = TIPOS_DOCUMENTO_LIBRO.map((t) => t.value)
+  for (const t of ['factura', 'nota_credito', 'nota_debito', 'factura_exportacion']) {
+    assert.ok(tipos.includes(t), t)
+  }
+  assert.equal(etiquetaTipoDocumento('factura_exportacion'), 'Factura Exportación')
+  assert.equal(etiquetaTipoDocumento('desconocido'), 'desconocido')
+  assert.equal(etiquetaTipoDocumento(''), 'Factura')
+})
+
+test('clasificar como exportación deja la alícuota nacional en 0', () => {
+  const r = cambiosPorTipoDocumento('factura_exportacion')
+  assert.equal(r.tipoDocumento, 'factura_exportacion')
+  assert.equal(r.alicuotaNac, 0)
+  assert.equal(r.creditoFiscalNac, 0)
+  // Volver a factura restablece el 16 %.
+  assert.equal(cambiosPorTipoDocumento('factura').alicuotaNac, 16)
+  // Las notas solo cambian el tipo.
+  assert.deepEqual(cambiosPorTipoDocumento('nota_credito'), { tipoDocumento: 'nota_credito' })
 })
 
 // === Retenciones del documento (Ret ISLR 1 y 2) ===
