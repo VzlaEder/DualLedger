@@ -45,6 +45,8 @@
               <span v-if="e.esMatriz" class="badge-matriz">MATRIZ</span>
               <span v-if="e.id === empresaActivaId" class="badge-activa">ACTIVA</span>
               <button v-else class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
+              <button v-if="puedeCrear && e.esMatriz" class="btn btn-small" @click.stop="abrirMatriz(e)">✎ Abrir matriz</button>
+              <button v-if="puedeCrear && e.esMatriz && hijas.length" class="btn btn-small" @click.stop="aplicarATodas">↻ Aplicar a todas ({{ hijas.length }})</button>
               <button v-if="puedeCrear && matriz && e.matrizId === matriz.id" class="btn btn-small" @click.stop="actualizarDesdeMatriz(e)">↻ Desde matriz</button>
               <button v-if="puedeCrear" class="btn btn-small" @click.stop="alternarMatriz(e)">{{ e.esMatriz ? 'Quitar matriz' : 'Marcar matriz' }}</button>
               <button v-if="puedeCrear" class="btn btn-small" @click.stop="editarEmpresa(e)">Editar</button>
@@ -152,6 +154,25 @@
         </div>
       </div>
 
+      <!-- Modal aplicar la matriz a TODAS las hijas -->
+      <div v-if="modalMatrizTodas" class="modal-backdrop" @click.self="cerrarModalMatrizTodas">
+        <div class="modal">
+          <h3>Aplicar configuración a las empresas hijas</h3>
+          <p>Se aplicará la configuración de <strong>{{ matriz?.nombre }}</strong> a:</p>
+          <ul class="lista-hijas">
+            <li v-for="h in hijas" :key="h.id">{{ h.nombre }} ({{ h.rif }})</li>
+          </ul>
+          <p class="aviso">Se reemplazarán plan de cuentas, parámetros y conceptos.
+            Los documentos y maestros de cada empresa NO se tocan.</p>
+          <div class="modal-actions">
+            <button class="btn" @click="cerrarModalMatrizTodas">Cancelar</button>
+            <button class="btn btn-primary" :disabled="guardando" @click="aplicarATodasConfirmado">
+              {{ guardando ? 'Aplicando…' : `Aplicar a ${hijas.length} empresa(s)` }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="selector-footer">
         <p>DualLedger 2026.12 · Datos guardados localmente (IndexedDB por empresa)</p>
       </div>
@@ -206,7 +227,8 @@ export default {
       modalEliminar: false,
       empresaEliminar: null,
       modalMatriz: false,
-      empresaMatrizDestino: null
+      empresaMatrizDestino: null,
+      modalMatrizTodas: false
     }
   },
   computed: {
@@ -225,6 +247,11 @@ export default {
     },
     activa() {
       return empresaActiva()
+    },
+    // Empresas creadas desde la matriz (solo a ellas se les aplica).
+    hijas() {
+      const m = this.matriz
+      return m ? this.empresas.filter((e) => e.matrizId === m.id) : []
     }
   },
   async mounted() {
@@ -365,6 +392,54 @@ export default {
       await this.cargar()
     },
 
+    // Abre la matriz como empresa activa para editarla (plan de cuentas,
+    // parámetros, conceptos...). Después se propaga a las hijas.
+    abrirMatriz(e) {
+      if (!this.puedeCrear) return
+      const res = setEmpresaActiva(e.id)
+      if (!res.ok) {
+        showToast(res.error, { type: 'error' })
+        return
+      }
+      this.empresaActivaId = e.id
+      showToast(`Editando la matriz: ${e.nombre}. Al terminar, usa ↻ Aplicar a todas.`)
+      this.$router.push({ name: 'dashboard' })
+    },
+
+    // Aplica la configuración de la matriz a TODAS sus hijas (solo Admin).
+    aplicarATodas() {
+      if (!this.puedeCrear || !this.matriz || !this.hijas.length) return
+      this.modalMatrizTodas = true
+    },
+    cerrarModalMatrizTodas() {
+      this.modalMatrizTodas = false
+    },
+    async aplicarATodasConfirmado() {
+      if (!this.matriz) return
+      this.guardando = true
+      let ok = 0
+      const fallos = []
+      try {
+        for (const h of this.hijas) {
+          try {
+            const r = await copiarConfiguracionDeMatriz(this.matriz.id, h.id)
+            if (r.ok) ok++
+            else fallos.push(`${h.nombre}: ${r.error}`)
+          } catch (err) {
+            fallos.push(`${h.nombre}: ${err.message || err}`)
+          }
+        }
+        if (fallos.length) {
+          showToast(`Aplicado a ${ok} empresa(s). Fallaron ${fallos.length}: ${fallos[0]}`, { type: 'warning' })
+        } else {
+          showToast(`Configuración de la matriz aplicada a ${ok} empresa(s)`, { type: 'success' })
+        }
+        this.modalMatrizTodas = false
+      } finally {
+        this.guardando = false
+      }
+    },
+
     // Aplica de nuevo la configuración de la matriz a una hija,
     // con confirmación (requisito: confirmación manual por empresa).
     actualizarDesdeMatriz(e) {
@@ -475,6 +550,12 @@ export default {
   text-transform: none;
 }
 .check-line input { width: auto; }
+
+.lista-hijas {
+  margin: 6px 0 10px 18px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
 .selector-header {
   display: flex;
   align-items: center;
