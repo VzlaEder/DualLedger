@@ -176,8 +176,31 @@ test('clasificar como exportación deja la alícuota nacional en 0', () => {
   assert.equal(r.creditoFiscalNac, 0)
   // Volver a factura restablece el 16 %.
   assert.equal(cambiosPorTipoDocumento('factura').alicuotaNac, 16)
-  // Las notas solo cambian el tipo.
+  // Las notas solo cambian el tipo cuando no hay montos.
   assert.deepEqual(cambiosPorTipoDocumento('nota_credito'), { tipoDocumento: 'nota_credito' })
+})
+
+test('clasificar una nota de crédito niega todos los montos (incluida Ret IVA)', () => {
+  const r = cambiosPorTipoDocumento('nota_credito', factura({
+    baseNacional: 69515.42, creditoFiscalNac: 11122.47, totalComprasIVA: 80637.89, retIVA: 11122.47
+  }))
+  assert.equal(r.baseNacional, -69515.42)
+  assert.equal(r.creditoFiscalNac, -11122.47)
+  assert.equal(r.totalComprasIVA, -80637.89)
+  assert.equal(r.retIVA, -11122.47, 'la Ret IVA también resta en la NC')
+})
+
+test('una nota de crédito ya negativa no se vuelve positiva (idempotente)', () => {
+  const una = cambiosPorTipoDocumento('nota_credito', factura({ totalComprasIVA: 100 }))
+  const dos = cambiosPorTipoDocumento('nota_credito', { ...factura(), ...una })
+  assert.equal(dos.totalComprasIVA, -100)
+})
+
+test('volver a factura o pasar a nota de débito deja los montos positivos', () => {
+  const neg = factura({ totalComprasIVA: -100, baseNacional: -80, retIVA: -8 })
+  assert.equal(cambiosPorTipoDocumento('factura', neg).totalComprasIVA, 100)
+  assert.equal(cambiosPorTipoDocumento('factura', neg).baseNacional, 80)
+  assert.equal(cambiosPorTipoDocumento('nota_debito', neg).retIVA, 8)
 })
 
 // === Retenciones del documento (Ret ISLR 1 y 2) ===

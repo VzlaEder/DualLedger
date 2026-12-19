@@ -366,7 +366,7 @@ export default {
           r.ambito = this.ambitoLote
           // Lote de exportación: se clasifica como tal (alícuota 0).
           if (this.tipoLote && this.tipoLote !== 'factura') {
-            Object.assign(r, cambiosPorTipoDocumento(this.tipoLote))
+            Object.assign(r, cambiosPorTipoDocumento(this.tipoLote, r))
           }
           if (!r.uid) r.uid = generarUid('doc')
           if (handwritten) r.handwritten = true

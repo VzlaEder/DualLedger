@@ -196,14 +196,42 @@ export function etiquetaTipoDocumento(tipo) {
   return t ? t.label : (tipo || 'Factura')
 }
 
-// Defaults al clasificar un registro como factura de exportación:
-// el IVA de exportación no se carga como nacional (alícuota 0).
-export function cambiosPorTipoDocumento(tipo) {
+// Campos monetarios del documento: al clasificar como nota de crédito
+// se niegan (una NC RESTA en el Libro de Compras, incluida la Ret IVA).
+export const CAMPOS_MONETARIOS = [
+  'totalComprasIVA', 'baseNacional', 'creditoFiscalNac', 'noGravadas',
+  'baseImportacion', 'creditoFiscalImp', 'baseAdicional', 'creditoFiscalAdic',
+  'retIVA', 'retIslr1', 'islr1', 'retIslr2', 'islr2', 'igtf'
+]
+
+// Fija el signo (abs × signo) de los montos no nulos del registro.
+export function montosConSigno(record, signo) {
+  const out = {}
+  for (const campo of CAMPOS_MONETARIOS) {
+    const n = Number(record && record[campo]) || 0
+    if (n === 0) continue
+    out[campo] = Math.round(Math.abs(n) * signo * 100) / 100
+  }
+  return out
+}
+
+// Defaults al clasificar un registro por tipo de documento:
+//   - exportación: el IVA de exportación no se carga como nacional;
+//   - nota de crédito: TODOS los montos se vuelven negativos (resta);
+//   - nota de débito / factura: los montos quedan positivos (suman).
+export function cambiosPorTipoDocumento(tipo, record = {}) {
   if (tipo === 'factura_exportacion') {
     return { tipoDocumento: tipo, alicuotaNac: 0, creditoFiscalNac: 0 }
   }
+  if (tipo === 'nota_credito') {
+    return { tipoDocumento: tipo, ...montosConSigno(record, -1) }
+  }
+  if (tipo === 'nota_debito') {
+    return { tipoDocumento: tipo, ...montosConSigno(record, 1) }
+  }
   if (tipo === 'factura') {
-    return { tipoDocumento: tipo, alicuotaNac: 16 }
+    const alicuota = Number(record.alicuotaNac) || 16
+    return { tipoDocumento: tipo, alicuotaNac: alicuota, ...montosConSigno(record, 1) }
   }
   return { tipoDocumento: tipo }
 }

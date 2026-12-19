@@ -130,7 +130,7 @@
         </div>
 
         <div class="record-body" v-if="editingUid !== record.uid">
-          <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" />
+          <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" title="Clic para ampliar" @click="verImagen(record.miniatura)" />
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'fecha') }">
             <span class="field-label">Fecha:</span>
             <span class="field-value">{{ record.fecha || '-' }}</span>
@@ -239,7 +239,7 @@
           <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
             <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
             <span class="field-value">
-              {{ formatAmount(retIvaSugerido(record)) }}
+              {{ montoConSigno(record, retIvaSugerido(record)) }}
               <button
                 v-if="!Number(record.retIVA)"
                 class="mini-btn"
@@ -248,7 +248,7 @@
               >
                 Aplicar
               </button>
-              <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
+              <span v-else class="field-note">registrada: {{ montoConSigno(record, record.retIVA) }}</span>
             </span>
           </div>
           <div class="field-row" v-if="Number(record.retIslr1) || Number(record.islr1)">
@@ -276,7 +276,7 @@
         </div>
 
         <div class="record-edit" v-else>
-          <img v-if="editForm.miniatura" :src="editForm.miniatura" class="record-thumb" alt="Factura procesada" />
+          <img v-if="editForm.miniatura" :src="editForm.miniatura" class="record-thumb" alt="Factura procesada" title="Clic para ampliar" @click="verImagen(editForm.miniatura)" />
           <div class="edit-grid">
             <div class="edit-field full">
               <label>Proveedor (maestro)</label>
@@ -464,6 +464,12 @@
       @cancel="onCaptchaCancel"
       @retry="onCaptchaRetry"
     />
+
+    <!-- Vista ampliada de la factura procesada (clic en la miniatura) -->
+    <div v-if="imagenAmpliada" class="lightbox" @click="cerrarImagen" title="Clic para cerrar">
+      <img :src="imagenAmpliada" alt="Factura ampliada" />
+      <span class="lightbox-cerrar">&#10005;</span>
+    </div>
   </div>
 </template>
 
@@ -482,7 +488,6 @@ import {
   recalcularDocumento,
   totalRetenido,
   totalAPagar,
-  esNotaCredito,
   etiquetaTipoDocumento,
   cambiosPorTipoDocumento,
   TIPOS_DOCUMENTO_LIBRO,
@@ -508,6 +513,7 @@ export default {
       seniatControllers: {},
       captchaModalVisible: false,
       captchaImage: '',
+      imagenAmpliada: null,
       captchaPromiseResolve: {},
       captchaPromiseReject: {},
       captchaPromiseCleanup: {},
@@ -993,16 +999,28 @@ export default {
       }).format(Math.abs(val))
     },
 
-    // Monto con el signo del documento: las notas de crédito restan.
+    // Monto con su signo REAL del registro: las notas de crédito se
+    // guardan negativas al clasificarse y aquí no se disimula nada
+    // (si una NC trae montos positivos, la validación lo avisa).
     montoConSigno(record, valor) {
-      const texto = this.formatAmount(valor)
+      const n = Number(valor) || 0
+      const texto = this.formatAmount(n)
       if (texto === '-') return texto
-      return (esNotaCredito(record) ? '- ' : '') + texto
+      return (n < 0 ? '- ' : '') + texto
     },
 
     // Avisos fiscales de un registro guardado (validación en vivo).
     avisosDe(record) {
       return validarDocumento(record)
+    },
+
+    // Vista ampliada de la miniatura de la factura (clic en la imagen).
+    verImagen(src) {
+      if (src) this.imagenAmpliada = src
+    },
+
+    cerrarImagen() {
+      this.imagenAmpliada = null
     },
 
     totalRetenidoDe(record) {
@@ -1025,7 +1043,7 @@ export default {
     // Clasificar el documento ajusta los valores por defecto del tipo
     // (exportación: alícuota nacional 0; factura: 16 %).
     onTipoDocumentoChange() {
-      Object.assign(this.editForm, cambiosPorTipoDocumento(this.editForm.tipoDocumento))
+      Object.assign(this.editForm, cambiosPorTipoDocumento(this.editForm.tipoDocumento, this.editForm))
     },
 
     docTypeLabel(type) {
@@ -1053,6 +1071,35 @@ export default {
   border-radius: 8px;
   margin: 4px 0 10px;
   background: #fff;
+  cursor: zoom-in;
+}
+
+/* Vista ampliada de la factura (clic en la miniatura). */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(10, 12, 20, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  cursor: zoom-out;
+}
+.lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.lightbox-cerrar {
+  position: fixed;
+  top: 16px;
+  right: 22px;
+  color: #fff;
+  font-size: 1.4rem;
+  opacity: 0.85;
 }
 
 .field-row.validacion .field-label { color: var(--warning, #b45309); }
