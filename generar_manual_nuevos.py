@@ -297,7 +297,7 @@ story.append(tabla(form, [4.2 * cm, 2.6 * cm, 5.2 * cm, 4.6 * cm], hc='#ea580c')
 story.append(P(
     "Los <b>aportes patronales</b> (IVSS 12 %, FAOV 2 %, INCES 2 % — 16 % en "
     "total) no descuentan al empleado: se calculan aparte y alimentan el "
-    "asiento contable de nómina (cuenta 2.1.2.02.005).", nota))
+    "asiento contable de nómina (cuentas 2.1.1.01.005, .006 y .007).", nota))
 
 story.append(P("2.3 Datos que alimentan la contabilidad", h2))
 story.append(MEJORA(
@@ -320,45 +320,68 @@ story.append(P("3.1 Qué asientos genera", h2))
 asientos = [
     [P("<b>Tipo</b>", th), P("<b>Origen</b>", th), P("<b>Estructura (Debe / Haber)</b>", th)],
     [P("compras", tc), P("Facturas FC, NC, ND y FE de Compras Diarias", tc),
-     P("D: gasto (6.1.x) + IVA crédito fiscal · H: ret. IVA + ret. ISLR + "
-       "proveedor (neto). La nota de crédito invierte los signos.", tc)],
+     P("D: gasto (6.1.x) + IVA crédito fiscal · H: proveedor por el "
+       "<b>total bruto</b>. Las retenciones y el IGTF no se descuentan "
+       "aquí: van en su propio asiento. La nota de crédito invierte los "
+       "signos.", tc)],
     [P("retencion_iva", tc), P("Comprobantes de retención IVA", tc),
-     P("D: proveedor · H: retención IVA por pagar (2.1.2.01.001) por el "
-       "monto retenido.", tc)],
+     P("D: proveedor (2.1.1.01.013) · H: Iva retenido a proveedores "
+       "(2.1.1.01.003) por el monto retenido.", tc)],
     [P("retencion_islr", tc), P("Comprobantes de retención ISLR", tc),
-     P("D: proveedor · H: retención ISLR por pagar (2.1.2.01.002).", tc)],
+     P("D: proveedor (2.1.1.01.013) · H: Retenciones ISLR a terceros "
+       "(2.1.1.01.004).", tc)],
+    [P("igtf", tc), P("IGTF retenido en una factura de compra", tc),
+     P("D: proveedor (2.1.1.01.013) · H: IGTF percibido en ventas por "
+       "pagar (2.1.1.01.012). Es un pasivo, nunca un gasto.", tc)],
     [P("nomina", tc), P("Nóminas con líneas calculadas", tc),
-     P("D: gasto de nómina + aportes patronales · H: neto a pagar + "
-       "retenciones de empleados + aportes patronales.", tc)],
+     P("D: gasto de nómina (6.1.1.01.001) · H: neto a pagar + "
+       "retenciones de empleados (una cuenta por tipo) + aportes "
+       "patronales (2.1.1.01.005 / .006 / .007).", tc)],
 ]
 story.append(tabla(asientos, [2.6 * cm, 4.4 * cm, 9.6 * cm]))
+story.append(P(
+    "Resultado: al proveedor se le acredita una sola vez por el bruto de "
+    "la factura y cada comprobante lo descuenta exactamente una vez "
+    "(antes el descuento estaba en ambos y se duplicaba).", nota))
 
 story.append(P("3.2 Validación de cuentas requeridas", h2))
 story.append(P(
     "Antes de generar, el sistema verifica que existan en el Plan de Cuentas "
-    "las cuentas de <b>proveedores</b>, <b>retención IVA</b> y <b>retención "
-    "ISLR</b>. Si faltan, se muestra el panel «⚠ Faltan cuentas contables "
-    "requeridas» con el código ejemplo de cada una y un enlace a "
-    "<b>Contabilidad → Plan de Cuentas</b>.", body))
+    "las cuentas de <b>proveedores</b>, <b>retención IVA</b>, <b>retención "
+    "ISLR</b>, <b>IGTF</b>, <b>IVA</b> y <b>gastos</b>, entre otras. Si falta "
+    "alguna, se muestra el panel «⚠ Faltan cuentas contables requeridas» con "
+    "el código ejemplo de cada una y un enlace a "
+    "<b>Contabilidad → Plan de Cuentas</b>. Las cuentas que el cliente aún "
+    "no define (p. ej. <font face='Courier'>2.1.1.02.001</font> «Nómina por "
+    "pagar») aparecen aparte, en un aviso informativo que no bloquea.", body))
 story.append(captura("13-contabilizar.png",
                      "Figura 13 — Contabilizar: botones «Recargar», "
                      "«Generar Todos» y «Exportar», con el panel de validación "
                      "de cuentas requeridas."))
 
 story.append(P("3.3 Ejemplo de cuadre — factura FC-000123", h2))
+story.append(P("Asiento de la factura (total bruto 1.160,00):", body))
 cuadre = [
     [P("<b>Cuenta</b>", th), P("<b>Nombre</b>", th), P("<b>Debe</b>", th), P("<b>Haber</b>", th)],
     [P("6.1.1.01.010", tc), P("Compras", tc), P("1.000,00", tc), P("—", tc)],
-    [P("1.1.2.01.005", tc), P("IVA crédito fiscal", tc), P("160,00", tc), P("—", tc)],
-    [P("2.1.2.01.001", tc), P("Ret. IVA por pagar", tc), P("—", tc), P("120,00", tc)],
-    [P("2.1.2.01.002", tc), P("Ret. ISLR por pagar", tc), P("—", tc), P("60,00", tc)],
-    [P("2.1.1.01.001", tc), P("Proveedores (neto 980)", tc), P("—", tc), P("980,00", tc)],
+    [P("2.1.1.01.002", tc), P("IVA", tc), P("160,00", tc), P("—", tc)],
+    [P("2.1.1.01.013", tc), P("Cuentas por pagar proveedores (bruto)", tc), P("—", tc), P("1.160,00", tc)],
     [P("<b>Totales</b>", tc), P("—", tc), P("<b>1.160,00</b>", tc), P("<b>1.160,00</b>", tc)],
 ]
 story.append(tabla(cuadre, [3.4 * cm, 6.6 * cm, 3.3 * cm, 3.3 * cm]))
+story.append(P("Comprobantes que descuentan al proveedor:", body))
+comprobantes = [
+    [P("<b>Asiento</b>", th), P("<b>Cuenta</b>", th), P("<b>Debe</b>", th), P("<b>Haber</b>", th)],
+    [P("Ret. IVA 00000001", tc), P("2.1.1.01.013 · Proveedores", tc), P("120,00", tc), P("—", tc)],
+    [P("Ret. IVA 00000001", tc), P("2.1.1.01.003 · Iva retenido a proveedores", tc), P("—", tc), P("120,00", tc)],
+    [P("Ret. ISLR 00000002", tc), P("2.1.1.01.013 · Proveedores", tc), P("60,00", tc), P("—", tc)],
+    [P("Ret. ISLR 00000002", tc), P("2.1.1.01.004 · Retenciones ISLR a terceros", tc), P("—", tc), P("60,00", tc)],
+]
+story.append(tabla(comprobantes, [3.6 * cm, 7.4 * cm, 2.8 * cm, 2.8 * cm]))
 story.append(P(
-    "Cada asiento muestra la columna «Cuadrado» (SI/NO). Un asiento solo se "
-    "puede contabilizar cuando Debe = Haber.", nota))
+    "Saldo del proveedor: 1.160,00 (bruto) − 120,00 − 60,00 = "
+    "<b>980,00</b> por pagar. Cada asiento muestra la columna «Cuadrado» "
+    "(SI/NO) y solo se puede contabilizar cuando Debe = Haber.", nota))
 
 story.append(P("3.4 Estados del ciclo de vida (persistidos)", h2))
 est = [

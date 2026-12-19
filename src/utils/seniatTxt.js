@@ -73,19 +73,30 @@ function cedulaDeRif(rif) {
   return ''
 }
 
-// AAAAMM a partir de una fecha ISO (YYYY-MM-DD).
+// AAAAMM a partir de una fecha ISO (YYYY-MM-DD), dd/mm/aaaa o AAAAMM.
 export function periodoDeFecha(iso) {
-  const s = String(iso || '')
+  const s = String(iso || '').trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(0, 4) + s.slice(5, 7)
   if (/^\d{6}$/.test(s)) return s
+  const c = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/)
+  if (c) return c[3] + c[2].padStart(2, '0')
   return ''
 }
 
+// Un prefijo de comprobante sólo es periodo si parece AAAAMM real
+// (año 20xx y mes 01-12). Los comprobantes cortos tipo '00000001'
+// producían periodo '000000' y el portal rechazaba el archivo.
+function esPeriodoValido(v) {
+  return /^20\d{2}(0[1-9]|1[0-2])$/.test(v)
+}
+
 // Periodo de declaración: los 6 primeros dígitos del comprobante
-// (20261100001681 -> 202611); si no hay comprobante, la fecha.
+// (20261100001681 -> 202611); si el comprobante no trae periodo,
+// se usa la fecha de la retención.
 function periodoDe(ret) {
   const comp = String(ret.comprobante || '').replace(/\s/g, '')
-  if (/^\d{6}/.test(comp)) return comp.slice(0, 6)
+  const prefijo = comp.slice(0, 6)
+  if (esPeriodoValido(prefijo)) return prefijo
   return ret.periodo || periodoDeFecha(ret.fechaDeclaracion) || ''
 }
 
@@ -95,6 +106,16 @@ function tipoDocumentoDe(doc) {
   if (tipo.includes('nota_credito') || tipo.includes('nota credito') || tipo === 'nc') return '02'
   if (doc && doc.nroNotaCredito) return '02'
   return '01'
+}
+
+// dd/mm/aaaa o aaaa-mm-dd -> aaaa-mm-dd. El archivo real del SENIAT
+// trae la fecha del documento en ISO; el Libro de Compras la guarda
+// en formato local (10/12/2026).
+function aIso(fecha) {
+  const s = String(fecha || '').trim()
+  const c = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/)
+  if (c) return `${c[3]}-${c[2].padStart(2, '0')}-${c[1].padStart(2, '0')}`
+  return s
 }
 
 // Extrae las retenciones de IVA de un documento del Libro de Compras.
@@ -130,9 +151,9 @@ export function retencionIvaDeDocumento(doc) {
     iva,
     retencion: retIva,
     fechaDeclaracion,
-    fechaFactura: (doc && doc.fecha) || '',
+    fechaFactura: aIso((doc && doc.fechaIso) || (doc && doc.fecha) || ''),
     // --- campos del formato oficial de 16 columnas ---
-    fechaDocumento: (doc && doc.fecha) || '',
+    fechaDocumento: aIso((doc && doc.fechaIso) || (doc && doc.fecha) || ''),
     tipoOperacion: 'C',
     tipoDocumento: tipoDocumentoDe(doc),
     numeroDocumento: String((doc && doc.nroFactura) || '').trim(),

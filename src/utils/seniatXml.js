@@ -97,6 +97,16 @@ export function retencionIslrDeDocumento(doc) {
 
   const conceptoNombre = detalle.nombre || ''
 
+  // Retenciones adicionales (Ret ISLR 1 y 2): cada una va en su propio
+  // <DetalleRetencion>, igual que en el archivo real del cliente.
+  const adicionales = (Array.isArray(ret.retIslrAdicionales) ? ret.retIslrAdicionales : [])
+    .map((ad) => ({
+      conceptoCodigo: ad.codigoSeniat || ad.codigo || '',
+      porcentaje: num(ad.porcentaje),
+      baseImponible: num(ad.base)
+    }))
+    .filter((ad) => ad.conceptoCodigo)
+
   return {
     rifRetenido: String((doc && doc.rif) || '').replace(/[\s-]/g, '').toUpperCase(),
     nombreRetenido: String((doc && doc.nombreRazon) || '').trim(),
@@ -112,7 +122,8 @@ export function retencionIslrDeDocumento(doc) {
     // Datos del comprobante impreso (layout real del cliente):
     montoDocumento: num(totales.totalGeneral) || num(doc && doc.totalComprasIVA),
     sustraendo: num(detalle.sustraendo),
-    montoRetenido: retIslr
+    montoRetenido: retIslr,
+    adicionales
   }
 }
 
@@ -140,7 +151,11 @@ function lineaDetalle(r, indent = '') {
 // Construye el documento XML completo.
 // empresa: { rif, razonSocial }  (parametros.empresa)
 export function construirXmlRetencionesIslr(retenciones, empresa = {}, opciones = {}) {
-  const lista = Array.isArray(retenciones) ? retenciones : []
+  // Sin código de concepto de 3 dígitos el portal rechaza el archivo
+  // entero: esas retenciones quedan fuera del XML (siguen visibles en
+  // el reporte TXT y en la lista de Comprobantes).
+  const lista = (Array.isArray(retenciones) ? retenciones : [])
+    .filter((r) => r && r.conceptoCodigo)
 
   // Periodo AAAAMM: el del primer comprobante o el de la fecha actual.
   const periodo = opciones.periodo ||
@@ -151,7 +166,11 @@ export function construirXmlRetencionesIslr(retenciones, empresa = {}, opciones 
   const cabecera =
     `<RelacionRetencionesISLR RifAgente="${escaparXml(empresa.rif || '')}" Periodo="${escaparXml(periodo)}">`
 
-  const detalles = lista.map((r) => lineaDetalle(r))
+  // Cada retención (principal + adicionales) aporta su DetalleRetencion.
+  const detalles = lista.flatMap((r) => [
+    lineaDetalle(r),
+    ...(r.adicionales || []).map((ad) => lineaDetalle({ ...r, ...ad }))
+  ])
 
   return [
     '<?xml version="1.0" encoding="ISO-8859-1"?>',

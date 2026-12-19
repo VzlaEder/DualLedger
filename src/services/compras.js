@@ -363,20 +363,37 @@ export function prepararDocumento(record) {
     diasCredito: Number(record.diasCredito) || 0,
     conceptoIslr: record.conceptoIslr || '',
     estado: record.estado || 'BORRADOR',
+    // Apartado de destino: 'compras' | 'ventas'. Lo decide el usuario
+    // antes de procesar el lote (ProcesarPanel) y separa el Libro de
+    // Compras del de Ventas, además de orientar el asiento contable.
+    ambito: record.ambito || (record.payload && record.payload.ambito) || 'compras',
     origen: record.origen || 'ocr',
     origenArchivo: record.origenArchivo || record.source || '',
     motorOcr: record.engine || '',
     notas: record.notas || record.note || '',
     documentoPadreUid: record.documentoPadreUid || '',
-    payload: record.payload || {}
+    // `ambito` se replica dentro de `payload` (JSON libre que la API
+    // sí persiste): el back no conoce el campo y lo descarta, y sin
+    // él la venta volvería a clasificarse como compra al regenerar
+    // los asientos desde lo que devuelve el servidor.
+    payload: { ...(record.payload || {}), ambito: record.ambito || (record.payload && record.payload.ambito) || 'compras' }
   }
 }
 
 // Guarda los documentos: primero en local, después en la API.
 // Devuelve { guardados, errores, offline }.
+//
+// Al guardar se genera el asiento contable de cada documento (requisito:
+// "cada vez que se registra una factura se crea un asiento"). El asiento
+// se persiste con uid estable, de modo que corregir la factura lo
+// actualiza en lugar de duplicarlo.
 export async function guardarDocumentos(records) {
   const docs = records.map(prepararDocumento)
   const locales = await guardarDocumentosLocal(docs)
+
+  // Asiento automático: si falla (p. ej. sin IndexedDB) el documento
+  // ya quedó guardado; el asiento se regenerará en Contabilizar.
+  for (const doc of locales) await regenerarAsientoDe(doc)
 
   try {
     const res = await postJson('/compras/documentos/sync', { documentos: locales })
@@ -405,6 +422,29 @@ export async function guardarDocumentos(records) {
 
 // Lista los documentos. Si la API no responde, devuelve los locales.
 // Aislamiento por empresa: si la API ya etiqueta con `empresa_id`
+// El back (versión del compañero) todavía no persiste `payload` ni el
+// campo `ambito`: los descarta al guardar y no los devuelve al leer.
+// Como el apartado (compras/ventas) y el contenido de `payload`
+// (totales, retenciones, ámbito) son datos del documento, se
+// completan aquí desde la copia local, que sí los conserva. En cuanto
+// el back los incluya, esta fusión deja de aportar nada: los valores
+// ya vienen en la respuesta.
+async function completarDesdeLocal(filas) {
+  const locales = await getDocumentosLocales()
+  if (!locales.length) return filas
+  const porUid = new Map(locales.map((d) => [d.uid, d]))
+  return filas.map((f) => {
+    const l = porUid.get(f.uid)
+    if (!l) return f
+    const p = f.payload && typeof f.payload === 'object' ? f.payload : null
+    return {
+      ...f,
+      payload: p && Object.keys(p).length ? p : (l.payload || {}),
+      ambito: f.ambito || l.ambito || ''
+    }
+  })
+}
+
 // se devuelven solo los de esta empresa; si todavía no (back actual)
 // y otra empresa tiene datos locales, se usan los locales en lugar
 // de mezclar documentos ajenos. El header `X-Empresa-Id` viaja en
@@ -420,13 +460,15 @@ export async function listarDocumentos(filtros = {}) {
     const empresaId = (empresaActiva() || {}).id || null
     const { conEmpresa, filas } = filtrarPorEmpresa(crudos, empresaId)
     if (conEmpresa) {
-      return { documentos: filas, total: filas.length, origen: 'api', error: null, conEmpresa: true }
+      const documentos = await completarDesdeLocal(filas)
+      return { documentos, total: documentos.length, origen: 'api', error: null, conEmpresa: true }
     }
     if (await hayDatosEnOtraEmpresa()) {
       const locales = await getDocumentosLocales()
       return { documentos: locales, total: locales.length, origen: 'local', error: null, conEmpresa: false }
     }
-    return { documentos: crudos, total: res.total || 0, origen: 'api', error: null, conEmpresa: false }
+    const documentos = await completarDesdeLocal(crudos)
+    return { documentos, total: res.total || 0, origen: 'api', error: null, conEmpresa: false }
   } catch (e) {
     const locales = await getDocumentosLocales()
     return { documentos: locales, total: locales.length, origen: 'local', error: e.message, conEmpresa: false }
@@ -455,14 +497,38 @@ export async function obtenerResumen(filtros = {}, { conEmpresa = null } = {}) {
   }
 }
 
+// El asiento contable es una entidad derivada del documento: al borrar
+// la factura hay que borrar también sus asientos para no dejar filas
+// huérfanas en el Libro Diario. Nunca debe romper el borrado del doc.
+async function borrarAsientosDe(uid) {
+  try {
+    const { eliminarAsientosDeDocumento } = await import('./asientos.js')
+    await eliminarAsientosDeDocumento(uid)
+  } catch (e) {
+    console.warn('[compras] no se pudieron borrar los asientos de', uid, e)
+  }
+}
+
+// Regenera (y por uid estable, sobrescribe) el asiento del documento.
+async function regenerarAsientoDe(doc) {
+  try {
+    const { generarYGuardarAsientos } = await import('./asientos.js')
+    await generarYGuardarAsientos([doc], [])
+  } catch (e) {
+    console.warn('[compras] no se pudo generar el asiento:', e)
+  }
+}
+
 export async function eliminarDocumento(uid) {
   await deleteJson('/compras/documentos/' + encodeURIComponent(uid))
   await eliminarDocumentoLocal(uid)
+  await borrarAsientosDe(uid)
 }
 
 export async function guardarDocumento(documento) {
   const doc = prepararDocumento(documento)
   const [local] = await guardarDocumentosLocal([doc])
+  await regenerarAsientoDe(local)
   try {
     const res = await putJson('/compras/documentos/' + encodeURIComponent(local.uid), doc)
     await marcarSincronizado(local.uid, res.documento || {})

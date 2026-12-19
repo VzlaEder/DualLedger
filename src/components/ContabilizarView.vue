@@ -22,16 +22,25 @@
         <div class="filtro">
           <label>Período</label>
           <input v-model="filtros.periodo" class="input" type="month" />
+        </div>        <div class="filtro">
+          <label>Apartado</label>
+          <select v-model="filtros.ambito" class="input">
+            <option value="">Todos</option>
+            <option value="compras">Compras</option>
+            <option value="ventas">Ventas</option>
+          </select>
         </div>
         <div class="filtro">
           <label>Tipo Asiento</label>
           <select v-model="filtros.tipo" class="input">
             <option value="">Todos</option>
             <option value="compras">Facturas Compras</option>
+            <option value="venta">Facturas Ventas</option>
             <option value="nota_credito">Notas Crédito</option>
             <option value="nota_debito">Notas Débito</option>
             <option value="retencion_iva">Ret. IVA</option>
             <option value="retencion_islr">Ret. ISLR</option>
+            <option value="igtf">IGTF</option>
             <option value="nomina">Nómina</option>
           </select>
         </div>
@@ -65,6 +74,14 @@
           <li v-for="c in cuentasFaltantes" :key="c.clave">{{ c.etiqueta }} (ej. <code>{{ c.ejemplo }}</code>)</li>
         </ul>
         <p class="muted">Configúralas en <b>Contabilidad → Plan de Cuentas</b> antes de contabilizar.</p>
+      </div>
+
+      <!-- Cuentas que el cliente aún no definió: no bloquean, solo avisan -->
+      <div v-if="cuentasPendientes.length" class="alerta-pendientes">
+        <strong>ℹ Por definir con el cliente:</strong>
+        <ul>
+          <li v-for="c in cuentasPendientes" :key="c.clave">{{ c.etiqueta }} (ej. <code>{{ c.ejemplo }}</code>) — no está en el plan de cuentas actual.</li>
+        </ul>
       </div>
 
       <div v-if="filtrados.length" class="table-scroll">
@@ -177,12 +194,17 @@ import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { can } from '../utils/auth.js'
 import { getCuentas } from '../stores/maestrosDb.js'
 import { listarDocumentos } from '../services/compras.js'
-import { getNominas, getNominaLineas, getEstadosContables, guardarEstadoContable } from '../stores/maestrosDb.js'
+import { getNominas, getNominaLineas } from '../stores/maestrosDb.js'
 import {
-  generarAsientosPeriodo,
+  sincronizarAsientos,
+  contabilizarAsiento,
+  anularAsiento
+} from '../services/asientos.js'
+import {
   validarCuentasRequeridas,
   exportarAsientosTXT,
-  exportarAsientosCSV
+  exportarAsientosCSV,
+  exportarAsientosXLSX
 } from '../services/contabilizar.js'
 
 function hoyIso() {
@@ -205,7 +227,7 @@ export default {
       guardando: false,
       seleccionado: null,
       validacionCuentas: null,
-      filtros: { periodo: '', tipo: '', estado: '', busqueda: '' }
+      filtros: { periodo: '', tipo: '', estado: '', ambito: '', busqueda: '' }
     }
   },
   computed: {
@@ -218,6 +240,7 @@ export default {
           if (f.periodo && a.fecha?.slice(0, 7) !== f.periodo) return false
           if (f.tipo && a.tipo !== f.tipo) return false
           if (f.estado && a.estado !== f.estado) return false
+          if (f.ambito && (a.ambito || 'compras') !== f.ambito) return false
           if (!q) return true
           return [a.numeroDocumento, a.descripcion, a.proveedor].some((v) => String(v || '').toLowerCase().includes(q))
         })
@@ -228,6 +251,9 @@ export default {
     },
     cuentasFaltantes() {
       return this.validacionCuentas?.faltantes ?? []
+    },
+    cuentasPendientes() {
+      return this.validacionCuentas?.pendientes ?? []
     }
   },
   mounted() {
@@ -247,11 +273,13 @@ export default {
     tipoLabel(t) {
       const map = {
         compras: 'Factura Compra',
+        venta: 'Factura Venta',
         nota_credito: 'Nota Crédito',
         nota_debito: 'Nota Débito',
         factura_exportacion: 'Fact. Exportación',
         retencion_iva: 'Ret. IVA',
         retencion_islr: 'Ret. ISLR',
+        igtf: 'IGTF',
         nomina: 'Nómina'
       }
       return map[t] || t
@@ -298,25 +326,18 @@ export default {
       try {
         // Validar cuentas requeridas
         this.validacionCuentas = validarCuentasRequeridas(this.cuentas)
-        
-        // Generar asientos
-        const { asientos, errores } = generarAsientosPeriodo(this.documentos, this.nominas)
-        // uid estable: sirve como key de Vue y como identidad para
-        // persistir el estado (contabilizado/anulado) entre cargas.
-        for (const a of asientos) {
-          a.uid = `${a.tipo}:${a.uidOrigen || a.numeroDocumento}`
-        }
-        const estados = await getEstadosContables().catch(() => ({}))
-        for (const a of asientos) {
-          a.estado = estados[a.uid] || 'generado'
-        }
+
+        // Regenera los asientos de los documentos/nóminas y los PERSISTE:
+        // el Libro Diario y los libros por apartado se leen de ahí, así
+        // que no pueden divergir de lo que se ve aquí.
+        const { asientos, errores } = await sincronizarAsientos(this.documentos, this.nominas)
         this.asientos = asientos
         this.errores = errores
-        
+
         if (errores.length) {
           showToast(`${errores.length} errores al generar asientos`, { type: 'warning' })
         }
-        showToast(`${asientos.length} asientos generados`, { type: asientos.length ? 'success' : 'info' })
+        showToast(`${asientos.length} asientos en el libro`, { type: asientos.length ? 'success' : 'info' })
       } catch (e) {
         await showAlert((e && e.message) || 'Error generando asientos', { type: 'error', title: 'Contabilizar' })
       } finally {
@@ -329,7 +350,7 @@ export default {
     async marcarContabilizado(a) {
       a.estado = 'contabilizado'
       try {
-        await guardarEstadoContable(a.uid, 'contabilizado')
+        await contabilizarAsiento(a.uid)
       } catch { /* sin IndexedDB el cambio vive en memoria */ }
       showToast(`Asiento ${a.numeroDocumento} marcado como contabilizado`)
     },
@@ -338,7 +359,7 @@ export default {
       if (!ok) return
       a.estado = 'anulado'
       try {
-        await guardarEstadoContable(a.uid, 'anulado')
+        await anularAsiento(a.uid)
       } catch { /* sin IndexedDB el cambio vive en memoria */ }
       showToast('Asiento anulado')
     },
@@ -367,7 +388,19 @@ export default {
       showToast('CSV exportado')
     },
     exportarExcel() {
-      this.exportarCSV() // CSV sirve para Excel
+      // .xlsx real (antes este botón bajaba el CSV renombrado)
+      if (!this.asientos.length) { showToast('No hay asientos para exportar', { type: 'warning' }); return }
+      const buf = exportarAsientosXLSX(this.asientos)
+      const blob = new Blob([buf], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `asientos-${this.filtros.periodo || 'todos'}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+      showToast('Excel exportado')
     }
   }
 }
@@ -407,6 +440,9 @@ export default {
 .alerta-faltantes { background: rgba(234,88,12,0.1); border: 1px solid rgba(234,88,12,0.3); border-radius: 8px; padding: 12px; margin-bottom: 12px; color: #ea580c; }
 .alerta-faltantes ul { margin: 8px 0 0 18px; }
 .alerta-faltantes code { background: var(--surface); padding: 2px 4px; border-radius: 4px; font-size: 0.8em; }
+.alerta-pendientes { background: rgba(37,99,235,0.08); border: 1px solid rgba(37,99,235,0.25); border-radius: 8px; padding: 12px; margin-bottom: 12px; color: #2563eb; }
+.alerta-pendientes ul { margin: 8px 0 0 18px; }
+.alerta-pendientes code { background: var(--surface); padding: 2px 4px; border-radius: 4px; font-size: 0.8em; }
 .table-scroll { overflow-x: auto; }
 .cont-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .cont-table th, .cont-table td { text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--divider-weak); white-space: nowrap; }

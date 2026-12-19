@@ -13,7 +13,7 @@ import { empresaActiva, listarEmpresas } from '../utils/empresa.js'
 // (comprasDb, articulosDb, activosFijosDb, documentosNoFiscalesDb)
 // delegan en getDB(), por lo que quedan aislados sin más cambios.
 const DB_PREFIJO = 'dualledger-maestros'
-const DB_VERSION = 9
+const DB_VERSION = 10
 // BD única anterior a multiempresa: sus datos pertenecen a la empresa
 // que estaba activa al migrar (la semilla GRUPO HIERROCA).
 const DB_LEGADO = DB_PREFIJO
@@ -147,6 +147,18 @@ function crearStores(db, oldVersion, newVersion, tx) {
   // resultado del ciclo de vida para que no se pierda al recargar.
   store('estadosContables', 'id', [
     ['estado', 'estado']
+  ])
+  // === ASIENTOS CONTABLES (v10) ===
+  // El asiento es una entidad persistente, no un cálculo efímero: se
+  // crea al registrar la factura y de él se derivan el Libro Diario y
+  // los libros de Compras/Ventas (misma fuente, sin descuadres).
+  // `estado` y `uidOrigen` son los índices que sostienen ese flujo.
+  store('asientos', 'uid', [
+    ['fecha', 'fecha'],
+    ['tipo', 'tipo'],
+    ['estado', 'estado'],
+    ['ambito', 'ambito'],
+    ['uidOrigen', 'uidOrigen']
   ])
   // === RETENCIONES A TRABAJADORES (v9) ===
   // Pagos con retención ISLR a personas (fuera de nómina y fuera
@@ -615,6 +627,112 @@ export async function guardarEstadoContable(id, estado) {
     estado,
     actualizadoEn: new Date().toISOString()
   })
+}
+
+// === Asientos contables persistidos (v10) ===
+// El asiento se crea al registrar el documento y vive en la BD: el
+// Libro Diario y los libros de Compras/Ventas se leen de aquí, así que
+// no pueden divergir del asiento. `uid` es estable
+// (`<tipo>:<uidOrigen>`), por lo que volver a generar el mismo
+// documento sobrescribe su asiento en lugar de duplicarlo.
+
+// Serializa un asiento para IndexedDB: los números no deben viajar
+// como NaN y `lineas` se guarda como copia plana.
+function aPlanoAsiento(a) {
+  const lineas = (Array.isArray(a.lineas) ? a.lineas : []).map((l) => ({
+    cuenta: String(l.cuenta || ''),
+    debe: Number(l.debe) || 0,
+    haber: Number(l.haber) || 0,
+    concepto: String(l.concepto || '')
+  }))
+  return {
+    uid: a.uid,
+    fecha: a.fecha || '',
+    tipo: a.tipo || '',
+    ambito: a.ambito === 'ventas' ? 'ventas' : 'compras',
+    numeroDocumento: a.numeroDocumento || '',
+    proveedor: a.proveedor || '',
+    rif: a.rif || '',
+    descripcion: a.descripcion || '',
+    origen: a.origen || '',
+    uidOrigen: a.uidOrigen || '',
+    lineas,
+    totalDebe: Number(a.totalDebe) || 0,
+    totalHaber: Number(a.totalHaber) || 0,
+    cuadrado: !!a.cuadrado,
+    estado: a.estado || 'generado',
+    creadoEn: a.creadoEn || new Date().toISOString(),
+    actualizadoEn: new Date().toISOString()
+  }
+}
+
+export async function getAsientos() {
+  const db = await getDB()
+  return db.getAll('asientos')
+}
+
+export async function getAsiento(uid) {
+  const db = await getDB()
+  return db.get('asientos', uid)
+}
+
+export async function getAsientosPorOrigen(uidOrigen) {
+  const db = await getDB()
+  return db.getAllFromIndex('asientos', 'uidOrigen', uidOrigen)
+}
+
+// Guarda (o sobrescribe) un asiento. Si ya existía, se conserva su
+// `estado` salvo que el nuevo lo traiga explícito: así un documento
+// corregido actualiza sus importes sin perder la marca de
+// "contabilizado" ni la de "anulado".
+export async function guardarAsiento(a) {
+  const db = await getDB()
+  const previo = a.uid ? await db.get('asientos', a.uid) : null
+  const fila = aPlanoAsiento({
+    ...a,
+    estado: a.estado || (previo ? previo.estado : 'generado'),
+    creadoEn: previo ? previo.creadoEn : undefined
+  })
+  await db.put('asientos', fila)
+  return fila
+}
+
+export async function guardarAsientos(lista) {
+  const guardados = []
+  for (const a of lista || []) {
+    if (!a || !a.uid) continue
+    guardados.push(await guardarAsiento(a))
+  }
+  return guardados
+}
+
+export async function setEstadoAsiento(uid, estado) {
+  const db = await getDB()
+  const previo = await db.get('asientos', uid)
+  if (!previo) return null
+  const fila = { ...previo, estado, actualizadoEn: new Date().toISOString() }
+  await db.put('asientos', fila)
+  // Se refleja también en el mapa de estados legado, por compatibilidad
+  // con pantallas que todavía lean getEstadosContables().
+  await guardarEstadoContable(uid, estado)
+  return fila
+}
+
+// Elimina todos los asientos derivados de un documento (p. ej. al
+// borrar la factura) para no dejar asientos huérfanos.
+export async function borrarAsientosPorOrigen(uidOrigen) {
+  const db = await getDB()
+  const lista = await db.getAllFromIndex('asientos', 'uidOrigen', uidOrigen)
+  const tx = db.transaction('asientos', 'readwrite')
+  for (const a of lista) tx.store.delete(a.uid)
+  await tx.done
+  return lista.length
+}
+
+// Elimina un asiento concreto por su uid.
+export async function borrarAsiento(uid) {
+  const db = await getDB()
+  await db.delete('asientos', uid)
 }
 
 // === Retenciones de ISLR a trabajadores (v9) ===

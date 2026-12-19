@@ -129,9 +129,13 @@ import {
   generarXMLRetencionesISLR,
   generarComprobanteRetencionHTML,
   descargarArchivo,
+  generarLibroComprasXLSX,
+  descargarXLSX,
+  normalizarDocumentos,
   exportarTodo as exportarTodoService
 } from '../services/exportacion.js'
 import { generarAsientosPeriodo, exportarAsientosTXT, exportarAsientosCSV } from '../services/contabilizar.js'
+import { descargarXml as descargarXmlSeniat } from '../utils/seniatXml.js'
 
 function hoyIso() {
   const d = new Date()
@@ -180,10 +184,28 @@ export default {
           getCuentas().catch(() => []),
           getNominas().catch(() => [])
         ])
-        this.documentos = resDocs.documentos || []
+        // Los documentos del panel Procesar llegan con payload = { ambito }
+        // y los importes en columnas planas: sin normalizar, todas las
+        // exportaciones salían con montos en 0.00 y sin comprobantes.
+        this.documentos = normalizarDocumentos(resDocs.documentos || [])
         this.origen = resDocs.origen || 'local'
         this.cuentas = resCuentas || []
         this.nominas = resNominas || []
+
+        // El XML del SENIAT exige código de concepto de 3 dígitos: si falta
+        // (dato de captura), se avisa en vez de generar un archivo inválido.
+        const sinConcepto = this.documentos.filter((d) => {
+          const r = (d.payload && d.payload.retenciones) || {}
+          const det = r.detalleIslr || {}
+          const codigo = det.codigoSeniat || det.codigo || d.conceptoIslr || r.conceptoIslr || ''
+          return Number(r.retIslr) > 0 && !codigo
+        }).length
+        if (sinConcepto) {
+          showToast(
+            `${sinConcepto} retención(es) ISLR sin código de concepto: no entran al XML del SENIAT.`,
+            { type: 'warning' }
+          )
+        }
         
         // Generar asientos y comprobantes
         await this.generarAsientosYComprobantes()
@@ -251,7 +273,11 @@ export default {
       descargarArchivo('\uFEFF' + csv, `LibroCompras_${hoyIso().replace(/-/g, '')}.csv`, 'text/csv')
     },
     descargarLibroComprasExcel() {
-      this.descargarLibroComprasCSV() // CSV sirve para Excel
+      // .xlsx real (antes bajaba un CSV renombrado como "Excel")
+      descargarXLSX(
+        generarLibroComprasXLSX(this.documentos),
+        `LibroCompras_${hoyIso().replace(/-/g, '')}.xlsx`
+      )
     },
     descargarLibroMayorTXT() {
       const txt = generarLibroMayorTXT(this.asientos, this.cuentas)
@@ -271,7 +297,9 @@ export default {
       descargarArchivo('\uFEFF' + txt, `BalanceComprobacion_${hoyIso().replace(/-/g, '')}.csv`, 'text/csv')
     },
     descargarRetIVATXT() {
-      const txt = generarRetencionesIVATXT(this.documentos)
+      // Formato oficial SENIAT: 16 columnas TAB (el rif del agente
+      // sale de los parámetros de empresa).
+      const txt = generarRetencionesIVATXT(this.documentos, this.empresa)
       descargarArchivo(txt, `RetencionesIVA_${hoyIso().replace(/-/g, '')}.txt`)
     },
     descargarRetIVAXML() {
@@ -298,8 +326,9 @@ export default {
       descargarArchivo(txt, `RetencionesISLR_${hoyIso().replace(/-/g, '')}.txt`)
     },
     descargarRetISLRXML() {
+      // ISO-8859-1 (encoding real del archivo del cliente), no UTF-8
       const xml = generarXMLRetencionesISLR(this.documentos, this.empresa)
-      descargarArchivo(xml, `RetencionesISLR_${hoyIso().replace(/-/g, '')}.xml`, 'application/xml')
+      descargarXmlSeniat(`RetencionesISLR_${hoyIso().replace(/-/g, '')}.xml`, xml)
     },
     descargarRetISLRCSV() {
       const lineas = ['COMPROBANTE;FECHA;RIF;PROVEEDOR;CONCEPTO;PORCENTAJE;BASE;SUSTRAENDO;RETENCION;FACTURA']

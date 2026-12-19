@@ -82,17 +82,17 @@
             </div>
             <div class="field field-wide">
               <label>Logo (opcional)</label>
-              <input type="file" accept="image/*" @change="onImagenChange('logo')" class="input" />
+              <input ref="logo" type="file" accept="image/*" @change="onImagenChange('logo')" class="input" />
               <img v-if="form.logo" :src="form.logo" alt="Logo preview" class="preview-img" />
             </div>
             <div class="field field-wide">
               <label>Firma digital *</label>
-              <input type="file" accept="image/*" @change="onImagenChange('firma')" class="input" />
+              <input ref="firma" type="file" accept="image/*" @change="onImagenChange('firma')" class="input" />
               <img v-if="form.firma" :src="form.firma" alt="Firma preview" class="preview-img" />
             </div>
             <div class="field field-wide">
               <label>Sello húmedo/digital *</label>
-              <input type="file" accept="image/*" @change="onImagenChange('sello')" class="input" />
+              <input ref="sello" type="file" accept="image/*" @change="onImagenChange('sello')" class="input" />
               <img v-if="form.sello" :src="form.sello" alt="Sello preview" class="preview-img" />
             </div>
             <div v-if="!editandoEmpresa" class="field field-wide">

@@ -23,6 +23,10 @@ function enqueue(kind, message, options = {}) {
       confirmText: options.confirmText || 'Confirmar',
       cancelText: options.cancelText || 'Cancelar',
       danger: options.danger !== false,
+      // 'choice': lista de opciones. Cada una resuelve el promise con
+      // su `value`; cancelar (Esc o botón Cancelar) resuelve `null`.
+      // `options` aquí es el array de { value, label, hint?, primary? }.
+      choices: kind === 'choice' ? (options.options || []) : null,
       resolve
     })
   })
@@ -34,6 +38,13 @@ export function showAlert(message, options = {}) {
 
 export function showConfirm(message, options = {}) {
   return enqueue('confirm', message, options)
+}
+
+// Diálogo de elección múltiple: el usuario elige una de `options`
+// (array de { value, label, hint, primary }) y esa es la respuesta.
+// Cancelar o cerrar resuelve `null`.
+export function showChoice(message, options = {}) {
+  return enqueue('choice', message, options)
 }
 
 export function dialogTitle(item) {

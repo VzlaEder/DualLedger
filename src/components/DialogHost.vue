@@ -4,15 +4,28 @@
       <div class="dialog-icon" :class="'type-' + current.type">{{ icon }}</div>
       <h3 class="dialog-title">{{ title }}</h3>
       <p class="dialog-message">{{ current.message }}</p>
+      <div v-if="current.kind === 'choice'" class="dialog-choices">
+        <button
+          v-for="c in current.choices"
+          :key="c.value"
+          class="dialog-choice"
+          :class="{ primary: c.primary }"
+          @click="settle(c.value)"
+        >
+          <span class="dialog-choice-label">{{ c.label }}</span>
+          <span v-if="c.hint" class="dialog-choice-hint">{{ c.hint }}</span>
+        </button>
+      </div>
       <div class="dialog-actions">
         <button
-          v-if="current.kind === 'confirm'"
+          v-if="current.kind === 'confirm' || current.kind === 'choice'"
           class="dialog-btn dialog-btn-cancel"
-          @click="settle(false)"
+          @click="settle(current.kind === 'choice' ? null : false)"
         >
           {{ current.cancelText }}
         </button>
         <button
+          v-if="current.kind !== 'choice'"
           ref="primaryBtn"
           class="dialog-btn dialog-btn-primary"
           :class="{ danger: current.kind === 'confirm' && current.danger }"
@@ -51,11 +64,26 @@ export default {
       if (value) {
         this.$nextTick(() => {
           if (this.$refs.primaryBtn) this.$refs.primaryBtn.focus()
+          else if (value.kind === 'choice') {
+            const primero = this.$el.querySelector('.dialog-choice.primary, .dialog-choice')
+            if (primero) primero.focus()
+          }
         })
       }
     }
   },
+  mounted() {
+    // Esc cierra: en `choice` resuelve null (cancelar), en `confirm` false.
+    this._onKey = (e) => {
+      if (e.key !== 'Escape' || !dialogState.queue[0]) return
+      e.preventDefault()
+      const cur = dialogState.queue[0]
+      settle(cur.kind === 'choice' ? null : cur.kind === 'confirm' ? false : true)
+    }
+    window.addEventListener('keydown', this._onKey)
+  },
   beforeUnmount() {
+    window.removeEventListener('keydown', this._onKey)
     document.body.style.overflow = ''
   },
   methods: { settle }
@@ -118,6 +146,53 @@ export default {
   display: flex;
   gap: 10px;
   margin-top: 20px;
+}
+
+/* --- Elección múltiple (showChoice) --- */
+.dialog-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.dialog-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+
+.dialog-choice:hover {
+  border-color: var(--primary);
+  background: rgba(26, 86, 219, 0.06);
+}
+
+.dialog-choice:active { transform: translateY(1px); }
+
+.dialog-choice.primary {
+  border-color: var(--primary);
+  background: rgba(26, 86, 219, 0.1);
+}
+
+.dialog-choice-label {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.dialog-choice-hint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .dialog-btn {

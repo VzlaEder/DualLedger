@@ -20,6 +20,7 @@ import ConfigRolesView from '../components/ConfigRolesView.vue'
 import PlanCuentasView from '../components/PlanCuentasView.vue'
 import NominaView from '../components/NominaView.vue'
 import ContabilizarView from '../components/ContabilizarView.vue'
+import LibroDiarioView from '../components/LibroDiarioView.vue'
 import ExportacionView from '../components/ExportacionView.vue'
 import EmpresaSelector from '../components/EmpresaSelector.vue'
 
@@ -179,6 +180,12 @@ const router = createRouter({
           path: 'contabilizar/generar',
           name: 'contabilizar-generar',
           component: ContabilizarView,
+          meta: { roles: ['Administrador', 'Consultor'] }
+        },
+        {
+          path: 'contabilidad/libro-diario',
+          name: 'contabilidad-libro-diario',
+          component: LibroDiarioView,
           meta: { roles: ['Administrador', 'Consultor'] }
         },
         { path: 'exportacion', redirect: { name: 'exportacion-general' } },

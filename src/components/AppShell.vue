@@ -146,8 +146,8 @@
       <DataExplorer @open-tools="openHerramientas" />
     </div>
 
-    <DialogHost />
-    <ToastHost />
+    <!-- DialogHost y ToastHost viven ahora en App.vue (raíz): /login y
+         /empresa quedan fuera de AppShell y necesitan los mismos hosts. -->
   </div>
 </template>
 
@@ -156,8 +156,6 @@ import ApiKeySetup from './ApiKeySetup.vue'
 import EmpresaSwitcher from './EmpresaSwitcher.vue'
 import HerramientasModal from './HerramientasModal.vue'
 import DataExplorer from './DataExplorer.vue'
-import DialogHost from './DialogHost.vue'
-import ToastHost from './ToastHost.vue'
 import brandLogo from '../assets/logo/DualLedger.svg'
 import { state, logout } from '../utils/auth.js'
 import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
@@ -171,9 +169,7 @@ export default {
     ApiKeySetup,
     EmpresaSwitcher,
     HerramientasModal,
-    DataExplorer,
-    DialogHost,
-    ToastHost
+    DataExplorer
   },
   data() {
     return {
@@ -221,6 +217,7 @@ export default {
           icon: '&#128218;',
           children: [
             { id: 'plan-cuentas', label: 'Plan de Cuentas', icon: '&#128218;', path: '/contabilidad/plan-cuentas' },
+            { id: 'libro-diario', label: 'Libro Diario', icon: '&#128214;', path: '/contabilidad/libro-diario' },
             { id: 'contabilizar', label: 'Contabilizar', icon: '&#128203;', path: '/contabilizar/generar' },
             { id: 'exportacion', label: 'Exportación', icon: '&#128190;', path: '/exportacion/general' }
           ]
