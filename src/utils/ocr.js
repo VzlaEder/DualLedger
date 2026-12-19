@@ -3,6 +3,7 @@ import { deslashZeros } from './deslash'
 import { parseReportData } from './parse'
 import { recognizeWithGemini } from './gemini'
 import { hasApiKey } from './apiKey'
+import { escalaParaDimensiones, paginasAProcesar } from './media.js'
 
 let pdfjsLibPromise = null
 
@@ -67,7 +68,10 @@ async function renderPdfPages(file) {
   const pages = []
 
   try {
-    for (let i = 1; i <= pdf.numPages; i++) {
+    // Un PDF de cientos de páginas renderizadas de golpe agota la
+    // memoria: mejor un aviso claro que tumbar la app.
+    const total = paginasAProcesar(pdf.numPages)
+    for (let i = 1; i <= total; i++) {
       const page = await pdf.getPage(i)
       const blob = await renderPdfPageToBlob(page, { scale: 2 })
       pages.push({ blob, name: `${file.name || 'PDF'} (pág. ${i})` })
@@ -331,9 +335,11 @@ function loadImage(file) {
 }
 
 function preprocessImage(img) {
-  const scale = 3
-  const width = img.naturalWidth * scale
-  const height = img.naturalHeight * scale
+  // Escala de trabajo acotada por presupuesto de memoria (una foto
+  // grande a ×3 pediría cientos de MB y puede tumbar la pestaña).
+  const scale = escalaParaDimensiones(img.naturalWidth, img.naturalHeight)
+  const width = Math.max(1, Math.round(img.naturalWidth * scale))
+  const height = Math.max(1, Math.round(img.naturalHeight * scale))
 
   const canvas = document.createElement('canvas')
   canvas.width = width

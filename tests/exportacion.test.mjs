@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import {
   generarLibroComprasTXT,
   generarLibroComprasCSV,
+  celdaCsv,
   generarLibroMayorTXT,
   generarBalanceComprobacion,
   generarRetencionesIVATXT,
@@ -76,10 +77,10 @@ function docReal(extra = {}) {
 // Cuenta y asientos de ejemplo para Libro Mayor / Balance
 const cuentas = [
   { codigo: '6.1.1.01.010', nombre: 'Compras' },
-  { codigo: '1.1.2.01.005', nombre: 'IVA Crédito Fiscal' },
-  { codigo: '2.1.1.01.001', nombre: 'Proveedores' },
-  { codigo: '2.1.2.01.001', nombre: 'Ret. IVA por pagar' },
-  { codigo: '2.1.2.01.002', nombre: 'Ret. ISLR por pagar' }
+  { codigo: '2.1.1.01.002', nombre: 'Impuesto Al Valor Agregado - Iva' },
+  { codigo: '2.1.1.01.013', nombre: 'Cuentas Por Pagar Proveedores' },
+  { codigo: '2.1.1.01.003', nombre: 'Iva Retenido A Proveedores' },
+  { codigo: '2.1.1.01.004', nombre: 'Retenciones Islr A Terceros' }
 ]
 
 function asientosEjemplo() {
@@ -160,9 +161,10 @@ describe('generarLibroMayorTXT', () => {
     const txt = generarLibroMayorTXT(asientos, cuentas)
     const lineas = txt.split('\r\n')
     assert.equal(lineas[0], 'FECHA|TIPO_ASIENTO|DOCUMENTO|CUENTA|NOMBRE_CUENTA|DEBE|HABER|CONCEPTO|CUADRADO')
-    // El asiento de compras tiene 5 partidas
+    // El asiento de compras tiene 3 partidas: gasto, IVA y proveedor
+    // (las retenciones van en su propio asiento)
     const compras = lineas.filter((l) => l.startsWith('2026-03-15|compras|'))
-    assert.equal(compras.length, 5)
+    assert.equal(compras.length, 3)
     assert.ok(compras[0].includes('|Compras|'))
     assert.ok(compras[0].endsWith('|SI'))
     // Montos con 2 decimales
@@ -194,9 +196,10 @@ describe('generarBalanceComprobacion', () => {
     const asientos = asientosEjemplo()
     assert.equal(asientos.length, 3)
     const txt = generarBalanceComprobacion(asientos, cuentas)
-    // Proveedores: debe en el asiento de retención IVA (120) e ISLR (60)
-    const prov = txt.split('\r\n').find((l) => l.startsWith('2.1.1.01.001|'))
-    assert.ok(prov.includes('|180.00|980.00|'))
+    // Proveedores: acreditado por el bruto en la factura (1160) y
+    // debitado una vez por cada comprobante (120 + 60)
+    const prov = txt.split('\r\n').find((l) => l.startsWith('2.1.1.01.013|'))
+    assert.ok(prov.includes('|180.00|1160.00|'))
   })
 })
 
@@ -204,19 +207,30 @@ describe('generarBalanceComprobacion', () => {
 // Retenciones TXT
 // ============================================================
 describe('generarRetencionesIVATXT', () => {
-  test('solo documentos con retención IVA, con sus 9 columnas', () => {
-    const txt = generarRetencionesIVATXT([docReal()])
-    const lineas = txt.split('\r\n')
-    assert.equal(lineas[0].split('|').length, 9)
-    assert.equal(lineas.length, 2)
-    const fila = lineas[1].split('|')
-    assert.equal(fila[0], '00000001') // comprobante
-    assert.equal(fila[1], '2026-03-20')
-    assert.equal(fila[4], '1000.00') // base
-    assert.equal(fila[5], '16.00') // alícuota
-    assert.equal(fila[6], '75.00') // % contribución
-    assert.equal(fila[7], '120.00') // retención
-    assert.equal(fila[8], 'FC-000123')
+  test('solo documentos con retención IVA, en las 16 columnas oficiales (TAB)', () => {
+    const txt = generarRetencionesIVATXT([docReal()], { rif: 'J500821484' })
+    const lineas = txt.split('\r\n').filter(Boolean)
+    assert.equal(lineas.length, 1)
+    assert.ok(!txt.includes('|'), 'el oficial separa con TAB, no con pipe')
+    assert.ok(txt.endsWith('\r\n'), 'CRLF final')
+    const fila = lineas[0].split('\t')
+    assert.equal(fila.length, 16)
+    assert.equal(fila[0], 'J500821484') // RIF del agente de retención
+    assert.equal(fila[1], '202603') // periodo AAAAMM (de la fecha)
+    assert.equal(fila[2], '2026-03-15') // fecha del documento
+    assert.equal(fila[3], 'C') // operación de compras
+    assert.equal(fila[4], '01') // factura
+    assert.equal(fila[5], 'J123456789') // RIF retenido sin guiones
+    assert.equal(fila[6], 'FC-000123')
+    assert.equal(fila[7], '00-000123')
+    assert.equal(fila[8], ' 1160') // monto del documento
+    assert.equal(fila[9], ' 1000') // base imponible
+    assert.equal(fila[10], ' 120') // IVA retenido
+    assert.equal(fila[11], '0') // documento afectado
+    assert.equal(fila[12], '00000001') // comprobante
+    assert.equal(fila[13], ' 0') // exento
+    assert.equal(fila[14], ' 16') // alícuota
+    assert.equal(fila[15], '0') // expediente de importación
   })
 
   test('documento sin retención IVA → no se incluye', () => {
@@ -292,18 +306,32 @@ describe('generarXMLRetencionesIVA', () => {
 })
 
 describe('generarXMLRetencionesISLR', () => {
-  test('estructura raíz y detalle con código de concepto', () => {
+  test('estructura raíz SENIAT y detalle con código de concepto', () => {
     const xml = generarXMLRetencionesISLR([docReal()], { rif: 'J500821484', razonSocial: 'GRUPO HIERROCA' })
     assert.ok(xml.startsWith('<?xml version="1.0" encoding="ISO-8859-1"?>'))
-    assert.ok(xml.includes('<RetencionesISLR>'))
-    assert.ok(xml.includes('</RetencionesISLR>'))
+    // Raíz oficial: RelacionRetencionesISLR con RIF y periodo en atributos
+    assert.ok(xml.includes('<RelacionRetencionesISLR RifAgente="J500821484" Periodo="202603">'))
+    assert.ok(xml.trim().endsWith('</RelacionRetencionesISLR>'))
+    assert.ok(xml.includes('<RifRetenido>J123456789</RifRetenido>'))
+    assert.ok(xml.includes('<NumeroFactura>FC-000123</NumeroFactura>'))
+    assert.ok(xml.includes('<NumeroControl>00-000123</NumeroControl>'))
+    assert.ok(xml.includes('<FechaOperacion>15/03/2026</FechaOperacion>'))
     assert.ok(xml.includes('<CodigoConcepto>001</CodigoConcepto>'))
-    assert.ok(xml.includes('<Porcentaje>10.00</Porcentaje>'))
-    assert.ok(xml.includes('<BaseImponible>1000.00</BaseImponible>'))
-    assert.ok(xml.includes('<MontoRetencion>60.00</MontoRetencion>'))
-    // Concepto adicional
+    assert.ok(xml.includes('<PorcentajeRetencion>10</PorcentajeRetencion>'))
+    assert.ok(xml.includes('<MontoOperacion>1000</MontoOperacion>'))
+    // Ret ISLR 2: cada retención va en su propio DetalleRetencion
+    assert.equal((xml.match(/<DetalleRetencion>/g) || []).length, 2)
     assert.ok(xml.includes('<CodigoConcepto>055</CodigoConcepto>'))
-    assert.ok(xml.includes('<MontoRetencion>20.00</MontoRetencion>'))
+    assert.ok(xml.includes('<MontoOperacion>400</MontoOperacion>'))
+  })
+
+  test('documento sin retención ISLR → solo la estructura', () => {
+    const doc = docReal()
+    doc.payload.retenciones.retIslr = 0
+    doc.payload.retenciones.retIslrAdicionales = []
+    const xml = generarXMLRetencionesISLR([doc], { rif: 'J500821484' })
+    assert.ok(!xml.includes('<DetalleRetencion>'))
+    assert.ok(xml.trim().endsWith('</RelacionRetencionesISLR>'))
   })
 })
 
@@ -340,5 +368,41 @@ describe('generarComprobanteRetencionHTML', () => {
     assert.ok(html.includes('Honorarios profesionales'))
     assert.ok(html.includes('00000002'))
     assert.ok(html.includes('60.00'))
+  })
+})
+
+// ============================================================
+// Robustez de la generaci�n de archivos
+// ============================================================
+
+describe('exportaci�n robusta', () => {
+  test('un documento sin payload no rompe los generadores', () => {
+    const doc = { uid: 'x', rif: 'J123', nombreRazon: 'SIN PAYLOAD S.A.' }
+    assert.doesNotThrow(() => generarLibroComprasTXT([doc]))
+    assert.doesNotThrow(() => generarLibroComprasCSV([doc]))
+    assert.doesNotThrow(() => generarRetencionesISLRTXT([doc]))
+    assert.doesNotThrow(() => generarXMLRetencionesIVA([doc]))
+  })
+
+  test('un asiento con l�neas incompletas no rompe el Libro Mayor', () => {
+    const txt = generarLibroMayorTXT(
+      [{ fecha: '2026-12-01', tipo: 'compras', numeroDocumento: '1', lineas: [{ cuenta: '1.1.1', concepto: 'x' }] }],
+      [{ codigo: '1.1.1', nombre: 'CAJA' }]
+    )
+    assert.ok(txt.includes('0.00|0.00'))
+  })
+
+  test('celdaCsv: escapa comillas y neutraliza f�rmulas de Excel', () => {
+    assert.equal(celdaCsv('hola'), '"hola"')
+    assert.equal(celdaCsv('di "hola"'), '"di ""hola"""')
+    // Inyecci�n de f�rmulas: se antepone un ap�strofo a los textos.
+    assert.equal(celdaCsv('=SUM(A1:A9)'), '"\'=SUM(A1:A9)"')
+    assert.equal(celdaCsv('+1+2'), '"\'+1+2"')
+    assert.equal(celdaCsv('@cmd'), '"\'@cmd"')
+    assert.equal(celdaCsv('-HYPERLINK()'), '"\'-HYPERLINK()"')
+    // Los n�meros (incluidos negativos) se exportan tal cual.
+    assert.equal(celdaCsv('-123.45'), '"-123.45"')
+    assert.equal(celdaCsv('1234,56'), '"1234,56"')
+    assert.equal(celdaCsv(null), '""')
   })
 })

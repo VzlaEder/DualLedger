@@ -3,7 +3,10 @@
 // Genera libros, reportes y comprobantes en .xlsx, .txt, .xml, .pdf
 // ============================================================
 
-import { exportarAsientosTXT, exportarAsientosCSV } from './contabilizar.js'
+import { exportarAsientosTXT, exportarAsientosCSV, payloadEfectivo } from './contabilizar.js'
+import { construirTxtRetencionesIva, listarRetencionesIva } from '../utils/seniatTxt.js'
+import { generarXmlRetencionesIslr, descargarXml as descargarXmlSeniat } from '../utils/seniatXml.js'
+import * as XLSX from 'xlsx'
 
 // Utilidades locales (num, red, texto no se exportan desde comprasDiarias)
 function num(v, def = 0) {
@@ -30,6 +33,58 @@ function escapeXml(v) {
 }
 
 /**
+ * Normaliza la lista de documentos antes de exportarla.
+ *
+ * El Libro de Compras se persiste de dos formas:
+ *  · documentos de Compras Diarias, con `payload.factura/totales/retenciones`;
+ *  · documentos del panel Procesar (OCR) e importados, donde la API sólo
+ *    devuelve `payload = { ambito }` y los importes viven en las columnas
+ *    planas (`totalComprasIVA`, `baseNacional`, `retIVA`…).
+ *
+ * Todos los generadores de este módulo leen `payload`, así que sin esta
+ * normalización los documentos de la segunda grupo se descargaban con
+ * TODOS los montos en 0.00, sin número de factura y sin retenciones.
+ */
+export function normalizarDocumentos(documentos) {
+  return (Array.isArray(documentos) ? documentos : []).map((doc) => {
+    if (!doc) return doc
+    const p = doc.payload || {}
+    // Ya viene completo (Compras Diarias): no se toca.
+    if (p.totales && p.retenciones && p.factura) return doc
+
+    const { totales, retenciones } = payloadEfectivo(doc)
+
+    return {
+      ...doc,
+      payload: {
+        ...p,
+        totales,
+        retenciones: {
+          ...retenciones,
+          // Campos que sólo existen en el payload de Compras Diarias y
+          // que los reportes de retenciones necesitan también en los
+          // documentos planos.
+          fechaRetencion: texto(retenciones.fechaRetencion) || texto(doc.fechaIVA),
+          alicuota: num(retenciones.alicuota) || num(doc.alicuotaNac) || 16,
+          baseIva: num(retenciones.baseIva) || num(doc.baseNacional)
+        },
+        factura: p.factura || {
+          tipoDocumento: texto(doc.tipoDocumento) || 'factura',
+          nroFactura: texto(doc.nroFactura),
+          nroControl: texto(doc.nroControl),
+          fechaEmision: texto(doc.fecha),
+          proveedorRif: texto(doc.rif),
+          proveedorNombre: texto(doc.nombreRazon),
+          porcentajeContribucion: num(doc.porcentajeContribucion),
+          conceptoIslr: texto(doc.conceptoIslr),
+          direccionFiscal: texto(doc.direccionFiscal)
+        }
+      }
+    }
+  })
+}
+
+/**
  * Genera LIBRO DE COMPRAS (formato SENIAT TXT)
  * Columnas según providencia SENIAT
  */
@@ -40,7 +95,7 @@ export function generarLibroComprasTXT(documentos) {
   
   for (const doc of (documentos || [])) {
     if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
+    const p = doc.payload || {}
     const f = p.factura || {}
     const r = p.retenciones || {}
     
@@ -71,9 +126,11 @@ export function generarLibroComprasTXT(documentos) {
 }
 
 /**
- * Genera LIBRO DE COMPRAS en CSV (para Excel)
+ * Filas del LIBRO DE COMPRAS (cabecera + un renglón por documento).
+ * Fuente única para el CSV y el .xlsx: si un día cambian las columnas,
+ * cambian en los dos formatos a la vez.
  */
-export function generarLibroComprasCSV(documentos) {
+export function filasLibroCompras(documentos) {
   const filas = [
     ['TIPO_DOCUMENTO', 'NRO_FACTURA', 'NRO_CONTROL', 'FECHA_EMISION', 'RIF_PROVEEDOR', 'NOMBRE_PROVEEDOR',
      'TOTAL_COMPRAS', 'BASE_IMPONIBLE', 'ALICUOTA', 'CREDITO_FISCAL', 'RET_IVA', 'COMPROBANTE_IVA',
@@ -82,7 +139,7 @@ export function generarLibroComprasCSV(documentos) {
   
   for (const doc of (documentos || [])) {
     if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
+    const p = doc.payload || {}
     const f = p.factura || {}
     const r = p.retenciones || {}
     
@@ -108,7 +165,64 @@ export function generarLibroComprasCSV(documentos) {
       doc.estado || 'VALIDADO'
     ])
   }
-  return filas.map(f => f.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+  return filas
+}
+
+/**
+ * Genera LIBRO DE COMPRAS en CSV (para Excel)
+ */
+// Una celda CSV: comillas dobles escapadas. Además, Excel evalúa como
+// FÓRMULA lo que empieza por = + - @ (inyección de fórmulas): a los
+// textos se les antepone un apóstrofo; los números no se tocan.
+export function celdaCsv(valor) {
+  let s = String(valor == null ? '' : valor)
+  const esNumero = /^-?\d+([.,]\d+)?$/.test(s.trim())
+  if (!esNumero && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
+  return `"${s.replace(/"/g, '""')}"`
+}
+
+export function generarLibroComprasCSV(documentos) {
+  return filasLibroCompras(documentos)
+    .map(f => f.map(celdaCsv).join(';'))
+    .join('\r\n')
+}
+
+// Columnas numéricas del Libro de Compras: en el .xlsx van como número
+// (no como texto) para que Excel los sume y ordene correctamente.
+const COLUMNAS_NUM_COMPRAS = new Set([6, 7, 8, 9, 10, 13, 15])
+
+/**
+ * Genera LIBRO DE COMPRAS en .xlsx real (librería `xlsx`).
+ * Devuelve un ArrayBuffer listo para el Blob.
+ */
+export function generarLibroComprasXLSX(documentos) {
+  const aoa = filasLibroCompras(documentos).map((fila, i) => {
+    if (i === 0) return fila
+    return fila.map((v, c) => {
+      if (!COLUMNAS_NUM_COMPRAS.has(c)) return v
+      const n = Number(v)
+      return v !== '' && v != null && isFinite(n) ? n : v
+    })
+  })
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+  XLSX.utils.book_append_sheet(wb, ws, 'Libro de Compras')
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+}
+
+/**
+ * Descarga un ArrayBuffer como .xlsx.
+ */
+export function descargarXLSX(buffer, nombre) {
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 /**
@@ -127,8 +241,8 @@ export function generarLibroMayorTXT(asientos, cuentas) {
         a.numeroDocumento,
         l.cuenta,
         mapaCuentas.get(l.cuenta) || '',
-        l.debe.toFixed(2),
-        l.haber.toFixed(2),
+        num(l.debe).toFixed(2),
+        num(l.haber).toFixed(2),
         l.concepto,
         a.cuadrado ? 'SI' : 'NO'
       ].join('|'))
@@ -167,32 +281,49 @@ export function generarBalanceComprobacion(asientos, cuentas) {
 }
 
 /**
- * Genera RETENCIONES IVA (formato SENIAT)
+ * Presenta un documento con los campos en columnas planas.
+ *
+ * Los generadores SENIAT validados (utils/seniatTxt.js y utils/seniatXml.js)
+ * leen `doc.nroFactura`, `doc.nroControl`, `doc.totalComprasIVA`…, pero las
+ * facturas de Compras Diarias guardan todo dentro de `payload`. Sin este
+ * puente, el TXT oficial salía con la factura vacía y el monto en 0.
  */
-export function generarRetencionesIVATXT(documentos) {
-  const lineas = []
-  lineas.push('COMPROBANTE|FECHA|RIF_PROVEEDOR|NOMBRE_PROVEEDOR|BASE_IMPONIBLE|ALICUOTA|PORC_CONTRIB|RETENCION|FACTURA')
-  
-  for (const doc of (documentos || [])) {
-    if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
-    const f = p.factura || {}
-    const r = p.retenciones || {}
-    if (!r.retIva) continue
-    
-    lineas.push([
-      r.comprobanteIVA,
-      r.fechaRetencion,
-      f.proveedorRif || '',
-      f.proveedorNombre || '',
-      red(num(p.totales?.baseImponible)).toFixed(2),
-      num(r.alicuota).toFixed(2),
-      num(f.porcentajeContribucion).toFixed(2),
-      red(num(r.retIva)).toFixed(2),
-      f.nroFactura || ''
-    ].join('|'))
+function aVistaPlana(doc) {
+  if (!doc) return doc
+  const p = doc.payload || {}
+  const f = p.factura || {}
+  const t = p.totales || {}
+  const r = p.retenciones || {}
+  return {
+    ...doc,
+    rif: doc.rif || f.proveedorRif || '',
+    nombreRazon: doc.nombreRazon || f.proveedorNombre || '',
+    nroFactura: doc.nroFactura || f.nroFactura || '',
+    nroControl: doc.nroControl || f.nroControl || '',
+    fecha: doc.fecha || f.fechaEmision || '',
+    totalComprasIVA: doc.totalComprasIVA ?? t.totalGeneral,
+    baseNacional: doc.baseNacional ?? t.baseImponible,
+    noGravadas: doc.noGravadas ?? t.exento,
+    alicuotaNac: doc.alicuotaNac ?? r.alicuota,
+    tipoDocumento: doc.tipoDocumento || f.tipoDocumento || '',
+    conceptoIslr: doc.conceptoIslr || f.conceptoIslr || ''
   }
-  return lineas.join('\r\n')
+}
+
+/**
+ * Genera RETENCIONES IVA en el formato OFICIAL del SENIAT:
+ * 16 columnas separadas por TAB, terminadas en CRLF y sin BOM.
+ *
+ * Es el mismo archivo que genera el módulo Retenciones
+ * (utils/seniatTxt.js, validado contra el archivo real del cliente).
+ * Antes este módulo emitía un reporte propio de 9 columnas con el
+ * rótulo "TXT (SENIAT)", que el portal no acepta.
+ */
+export function generarRetencionesIVATXT(documentos, empresa = {}) {
+  const docs = normalizarDocumentos(documentos).map(aVistaPlana)
+  return construirTxtRetencionesIva(listarRetencionesIva(docs), {
+    rifAgente: empresa.rif || ''
+  })
 }
 
 /**
@@ -202,9 +333,9 @@ export function generarRetencionesISLRTXT(documentos) {
   const lineas = []
   lineas.push('COMPROBANTE|FECHA|RIF_PROVEEDOR|NOMBRE_PROVEEDOR|CONCEPTO|PORCENTAJE|BASE|SUSTRAENDO|RETENCION|FACTURA')
   
-  for (const doc of (documentos || [])) {
+  for (const doc of normalizarDocumentos(documentos)) {
     if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
+    const p = doc.payload || {}
     const f = p.factura || {}
     const r = p.retenciones || {}
     if (!r.retIslr) continue
@@ -239,6 +370,23 @@ export function generarRetencionesISLRTXT(documentos) {
         f.nroFactura || ''
       ].join('|'))
     }
+    // Retención declarada pero sin detalle de concepto (documento
+    // capturado sin código/porcentaje): se muestra igual para que no
+    // desaparezca del reporte; el dato faltante es de captura.
+    if (!r.detalleIslr && !(r.retIslrAdicionales || []).length) {
+      lineas.push([
+        r.comprobanteISLR || '',
+        r.fechaRetencion || '',
+        f.proveedorRif || doc.rif || '',
+        f.proveedorNombre || doc.nombreRazon || '',
+        f.conceptoIslr || doc.conceptoIslr || '',
+        num(f.porcentajeContribucion || doc.porcentajeContribucion).toFixed(2),
+        red(num(p.totales?.baseImponible)).toFixed(2),
+        '0.00',
+        red(num(r.retIslr)).toFixed(2),
+        f.nroFactura || doc.nroFactura || ''
+      ].join('|'))
+    }
   }
   return lineas.join('\r\n')
 }
@@ -260,7 +408,7 @@ export function generarXMLRetencionesIVA(documentos, empresa = {}) {
   
   for (const doc of (documentos || [])) {
     if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
+    const p = doc.payload || {}
     const f = p.factura || {}
     const r = p.retenciones || {}
     if (!r.retIva) continue
@@ -285,65 +433,16 @@ export function generarXMLRetencionesIVA(documentos, empresa = {}) {
 }
 
 /**
- * Genera XML para SENIAT (Retenciones ISLR)
+ * Genera XML para SENIAT (Retenciones ISLR).
+ *
+ * Delega en el generador VALIDADO contra el archivo real del cliente
+ * (utils/seniatXml.js): raíz <RelacionRetencionesISLR RifAgente Periodo>,
+ * una etiqueta por línea, ISO-8859-1 y CRLF. El emisor propio de este
+ * módulo emitía <RetencionesISLR> con <RazonSocial> y un orden de
+ * campos que el portal del SENIAT no reconoce.
  */
 export function generarXMLRetencionesISLR(documentos, empresa = {}) {
-  const fecha = hoyIso()
-  const rifEmpresa = texto(empresa.rif || 'J000000000')
-  const razonSocial = escapeXml(texto(empresa.razonSocial || 'EMPRESA'))
-  
-  let xml = `<?xml version="1.0" encoding="ISO-8859-1"?>
-<RetencionesISLR>
-  <RifRetenido>${rifEmpresa}</RifRetenido>
-  <Periodo>${fecha.slice(0, 7).replace('-', '')}</Periodo>
-  <RazonSocial>${razonSocial}</RazonSocial>
-`
-  
-  for (const doc of (documentos || [])) {
-    if (doc.payload?.origenModulo && doc.payload.origenModulo !== 'compras_diarias') continue
-    const p = doc.payload
-    const f = p.factura || {}
-    const r = p.retenciones || {}
-    if (!r.retIslr) continue
-    
-    // Principal
-    if (r.detalleIslr) {
-      xml += `  <DetalleRetencion>
-    <Comprobante>${escapeXml(r.comprobanteISLR)}</Comprobante>
-    <Fecha>${escapeXml(r.fechaRetencion)}</Fecha>
-    <RifRetenido>${escapeXml(f.proveedorRif || '')}</RifRetenido>
-    <NombreRetenido>${escapeXml(f.proveedorNombre || '')}</NombreRetenido>
-    <CodigoConcepto>${escapeXml(r.detalleIslr.codigoSeniat || r.detalleIslr.codigo)}</CodigoConcepto>
-    <Porcentaje>${num(r.detalleIslr.porcentaje).toFixed(2)}</Porcentaje>
-    <BaseImponible>${red(num(r.detalleIslr.base)).toFixed(2)}</BaseImponible>
-    <Sustraendo>${num(r.detalleIslr.sustraendoUt).toFixed(2)}</Sustraendo>
-    <MontoRetencion>${red(num(r.retIslrPrincipal || r.retIslr)).toFixed(2)}</MontoRetencion>
-    <NumeroFactura>${escapeXml(f.nroFactura || '')}</NumeroFactura>
-    <NumeroControl>${escapeXml(f.nroControl || '')}</NumeroControl>
-  </DetalleRetencion>
-`
-    }
-    // Adicionales
-    for (const ad of (r.retIslrAdicionales || [])) {
-      xml += `  <DetalleRetencion>
-    <Comprobante>${escapeXml(r.comprobanteISLR)}</Comprobante>
-    <Fecha>${escapeXml(r.fechaRetencion)}</Fecha>
-    <RifRetenido>${escapeXml(f.proveedorRif || '')}</RifRetenido>
-    <NombreRetenido>${escapeXml(f.proveedorNombre || '')}</NombreRetenido>
-    <CodigoConcepto>${escapeXml(ad.codigo)}</CodigoConcepto>
-    <Porcentaje>${num(ad.porcentaje).toFixed(2)}</Porcentaje>
-    <BaseImponible>${red(num(ad.base)).toFixed(2)}</BaseImponible>
-    <Sustraendo>${num(ad.sustraendoUt).toFixed(2)}</Sustraendo>
-    <MontoRetencion>${red(num(ad.monto)).toFixed(2)}</MontoRetencion>
-    <NumeroFactura>${escapeXml(f.nroFactura || '')}</NumeroFactura>
-    <NumeroControl>${escapeXml(f.nroControl || '')}</NumeroControl>
-  </DetalleRetencion>
-`
-    }
-  }
-  
-  xml += `</RetencionesISLR>`
-  return xml
+  return generarXmlRetencionesIslr(normalizarDocumentos(documentos).map(aVistaPlana), empresa)
 }
 
 /**
@@ -389,10 +488,10 @@ td{font-size:11px}.mono{font-family:Consolas,Monospace,monospace;font-size:11px}
 <tr><th>Factura N°</th><td class="mono">${escapeXml(factura.nroFactura || '')}</td></tr>
 <tr><th>N° de control</th><td class="mono">${escapeXml(factura.nroControl || '')}</td></tr>
 <tr><th>Concepto</th><td>${escapeXml(concepto)}</td></tr>
-<tr><th>Base imponible</th><td class="num">${base.toFixed(2)}</td></tr>
+<tr><th>Base imponible</th><td class="num">${num(base).toFixed(2)}</td></tr>
 <tr><th>Alícuota / % contrib.</th><td>${escapeXml(alicuota)}</td></tr>
-<tr><th>Monto retenido</th><td class="num fuerte">${monto.toFixed(2)}</td></tr>
-<tr><th>N° de comprobante</th><td class="mono">${comprobante}</td></tr>
+<tr><th>Monto retenido</th><td class="num fuerte">${num(monto).toFixed(2)}</td></tr>
+<tr><th>N° de comprobante</th><td class="mono">${escapeXml(comprobante || '')}</td></tr>
 </table>
 <p class="nota">LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL ${factura.porcentajeContribucion || 75}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA…</p>
 <div class="firma">Firma y sello del retenedor</div>
@@ -419,20 +518,24 @@ export function descargarArchivo(contenido, nombre, tipo = 'text/plain') {
  */
 export async function exportarTodo(documentos, asientos, cuentas, nominas, empresa = {}) {
   const fecha = hoyIso().replace(/-/g, '')
-  
+  // Mismo normalizador que usa la vista: los documentos del panel
+  // Procesar vienen sin payload.totales y exportarían en 0.00.
+  const docs = normalizarDocumentos(documentos)
+
   // TXT
-  descargarArchivo(generarLibroComprasTXT(documentos), `LibroCompras_${fecha}.txt`)
+  descargarArchivo(generarLibroComprasTXT(docs), `LibroCompras_${fecha}.txt`)
   descargarArchivo(generarLibroMayorTXT(asientos, cuentas), `LibroMayor_${fecha}.txt`)
   descargarArchivo(generarBalanceComprobacion(asientos, cuentas), `BalanceComprobacion_${fecha}.txt`)
-  descargarArchivo(generarRetencionesIVATXT(documentos), `RetencionesIVA_${fecha}.txt`)
-  descargarArchivo(generarRetencionesISLRTXT(documentos), `RetencionesISLR_${fecha}.txt`)
+  descargarArchivo(generarRetencionesIVATXT(docs, empresa), `RetencionesIVA_${fecha}.txt`)
+  descargarArchivo(generarRetencionesISLRTXT(docs), `RetencionesISLR_${fecha}.txt`)
   
   // XML
-  descargarArchivo(generarXMLRetencionesIVA(documentos, empresa), `RetencionesIVA_${fecha}.xml`, 'application/xml')
-  descargarArchivo(generarXMLRetencionesISLR(documentos, empresa), `RetencionesISLR_${fecha}.xml`, 'application/xml')
+  descargarArchivo(generarXMLRetencionesIVA(docs, empresa), `RetencionesIVA_${fecha}.xml`, 'application/xml')
+  // El ISLR real va en ISO-8859-1 (así lo entrega el archivo del cliente).
+  descargarXmlSeniat(`RetencionesISLR_${fecha}.xml`, generarXMLRetencionesISLR(docs, empresa))
   
   // CSV (Excel)
-  descargarArchivo(generarLibroComprasCSV(documentos), `LibroCompras_${fecha}.csv`, 'text/csv')
+  descargarArchivo(generarLibroComprasCSV(docs), `LibroCompras_${fecha}.csv`, 'text/csv')
   
   // Asientos
   descargarArchivo(exportarAsientosTXT(asientos), `Asientos_${fecha}.txt`)

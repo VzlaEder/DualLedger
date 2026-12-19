@@ -394,6 +394,11 @@ export default {
         showToast('No hay retenciones de IVA para generar en el período seleccionado.', { type: 'warning' })
         return
       }
+      // Sin el RIF del agente el portal rechaza el archivo completo.
+      if (!String(this.empresa.rif || '').trim()) {
+        showToast('Falta el RIF de la empresa (agente de retención). Configúralo en Maestros → Parámetros.', { type: 'error' })
+        return
+      }
       const contenido = construirTxtRetencionesIva(this.retencionesIva, {
         rifAgente: this.empresa.rif
       })
@@ -406,6 +411,11 @@ export default {
     generarXml() {
       if (!this.retencionesIslr.length) {
         showToast('No hay retenciones de ISLR para generar en el período seleccionado.', { type: 'warning' })
+        return
+      }
+      // Sin el RIF del agente el portal rechaza el archivo completo.
+      if (!String(this.empresa.rif || '').trim()) {
+        showToast('Falta el RIF de la empresa (agente de retención). Configúralo en Maestros → Parámetros.', { type: 'error' })
         return
       }
       const contenido = construirXmlRetencionesIslr(this.retencionesIslr, this.empresa)
