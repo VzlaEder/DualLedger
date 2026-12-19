@@ -2,7 +2,6 @@ import Tesseract from 'tesseract.js'
 import { transcribeCaptchaWithGemini } from './gemini'
 import { resolveApiBase } from './api.js'
 import { leerToken } from './session.js'
-import { normalizarRifSeniat } from '../../shared/seniat.mjs'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
@@ -18,9 +17,14 @@ function workerAvailable() {
 }
 
 function normalizeRif(rif) {
-  // Misma regla que el back (shared/seniat.mjs): una sola fuente
-  // para que la cache local, /lookup y /verify usen la misma clave.
-  return normalizarRifSeniat(rif)
+  // Misma regla que el back (DualLedger-API, shared/seniat.mjs): el front
+  // no puede importar del repo del API, así que se replica para que la
+  // cache local, /lookup y /verify usen la misma clave.
+  const crudo = String(rif || '').trim().toUpperCase()
+  // J-500821484-4 (forma oficial) -> J500821484 (sin dígito de verificación)
+  const oficial = crudo.match(/^([VEJPGC])-(\d{9})-(\d)$/)
+  if (oficial) return oficial[1] + oficial[2]
+  return crudo.replace(/[\s-]/g, '')
 }
 
 function sanitizeCaptcha(text) {
