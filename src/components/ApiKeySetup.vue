@@ -1,12 +1,16 @@
-<template>
+﻿<template>
   <div class="api-key-setup">
     <div class="setup-card" v-if="!configured || showSettings">
       <div class="setup-row">
-        <span class="setup-label">&#9889; API Gemini</span>
+        <span class="setup-label">&#9889; API IA (OCR)</span>
+        <select v-model="provider" class="provider-select" @change="onProviderChange">
+          <option value="gemini">Gemini</option>
+          <option value="nvidia">NVIDIA (Nemotron)</option>
+        </select>
         <input
           v-model="keyInput"
           :type="showKey ? 'text' : 'password'"
-          placeholder="AIza... o AQ..."
+          :placeholder="provider === 'nvidia' ? 'nvapi-...' : 'AIza... o AQ...'"
           class="key-input"
           @keyup.enter="saveKey"
         />
@@ -30,11 +34,16 @@
       </div>
 
       <details class="help-details">
-        <summary>&#10067; Cómo obtener la clave de Google AI Studio</summary>
-        <ol class="help-list">
-          <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> e inicia sesión con tu cuenta de Google.</li>
-          <li>Copia la clave que aparece (empieza con "AIza..." o "AQ."). Ambos formatos son válidos.</li>
-          <li>Pégala arriba y haz clic en Guardar. Es gratis: 1500 requests/día.</li>
+        <summary>&#10067; Cómo obtener la clave</summary>
+        <ol class="help-list" v-if="provider === 'gemini'">
+          <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> e inicia sesión.</li>
+          <li>Copia la clave (empieza con "AIza..." o "AQ.").</li>
+          <li>Pégala arriba y guarda. Gratis: 1500 requests/día.</li>
+        </ol>
+        <ol class="help-list" v-else>
+          <li>Entra a <a href="https://build.nvidia.com/" target="_blank" rel="noopener">NVIDIA Build</a> e inicia sesión.</li>
+          <li>Genera una API key (empieza con "nvapi-...").</li>
+          <li>Pégala arriba y guarda. Se usa el modelo <code>nvidia/nemotron-3-nano-omni-30b-a3b-reasoning</code>.</li>
         </ol>
       </details>
 
@@ -42,47 +51,59 @@
     </div>
 
     <div class="engine-badge" v-else>
-      <span class="engine-dot gemini"></span>
-      <span class="engine-label">Gemini AI activo</span>
-      <button class="settings-btn" @click="showSettings = true" title="Configurar API key">&#9881;</button>
+      <span class="engine-dot" :class="provider"></span>
+      <span class="engine-label">{{ provider === 'nvidia' ? 'NVIDIA AI activo' : 'Gemini AI activo' }}</span>
+      <button class="settings-btn" @click="openSettings" title="Configurar API key">&#9881;</button>
     </div>
   </div>
 </template>
 
 <script>
-import { setApiKey, hasApiKey } from '../utils/apiKey'
-import { testCredential } from '../utils/gemini'
+import { setApiKey, hasApiKey, getApiKey, getAiProvider, setAiProvider } from '../utils/apiKey'
+import { testCredential as testGemini } from '../utils/gemini'
+import { testCredential as testNvidia } from '../utils/nvidia'
 
 export default {
   name: 'ApiKeySetup',
   data() {
+    const provider = getAiProvider()
     return {
-      keyInput: '',
+      provider,
+      keyInput: getApiKey(provider),
       showKey: false,
       showSettings: false,
-      configured: hasApiKey(),
+      configured: hasApiKey(provider),
       error: '',
       testing: false,
       testResult: null
     }
   },
   methods: {
+    onProviderChange() {
+      setAiProvider(this.provider)
+      this.keyInput = getApiKey(this.provider)
+      this.configured = hasApiKey(this.provider)
+      this.testResult = null
+      this.error = ''
+      this.$emit('key-saved')
+    },
     saveKey() {
       this.error = ''
       this.testResult = null
       const key = this.keyInput.trim()
-      if (!key) {
-        this.error = 'Ingresa una API key válida'
+      if (!key) { this.error = 'Ingresa una API key válida'; return }
+      if (this.provider === 'gemini' && !key.startsWith('AIza') && !key.startsWith('AQ.')) {
+        this.error = 'Formato no reconocido. Las claves de Gemini empiezan con "AIza" o "AQ."'
         return
       }
-      if (!key.startsWith('AIza') && !key.startsWith('AQ.')) {
-        this.error = 'Formato no reconocido. Las claves empiezan con "AIza" o "AQ."'
+      if (this.provider === 'nvidia' && !/^nvapi[-_]/i.test(key)) {
+        this.error = 'Formato no reconocido. Las claves de NVIDIA empiezan con "nvapi-".'
         return
       }
-      setApiKey(key)
+      setAiProvider(this.provider)
+      setApiKey(key, this.provider)
       this.configured = true
       this.showSettings = false
-      this.keyInput = ''
       this.$emit('key-saved')
     },
     async testKey() {
@@ -92,12 +113,16 @@ export default {
       this.testing = true
       this.testResult = null
       try {
-        this.testResult = await testCredential(key)
+        this.testResult = this.provider === 'nvidia' ? await testNvidia(key) : await testGemini(key)
       } catch (e) {
         this.testResult = { ok: false, message: e.message || 'Error inesperado' }
       } finally {
         this.testing = false
       }
+    },
+    openSettings() {
+      this.keyInput = getApiKey(this.provider)
+      this.showSettings = true
     },
     closeSettings() {
       this.showSettings = false
@@ -110,7 +135,6 @@ export default {
 
 <style scoped>
 .api-key-setup { margin-bottom: 12px; }
-
 .setup-card {
   background: var(--surface);
   border-radius: var(--radius);
@@ -118,180 +142,45 @@ export default {
   padding: 12px 14px;
   border-left: 4px solid var(--accent);
 }
-
-.setup-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.setup-label {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.key-input {
-  flex: 1;
-  min-width: 180px;
+.setup-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.setup-label { font-size: 0.82rem; font-weight: 700; color: var(--text); white-space: nowrap; }
+.provider-select {
   padding: 8px 10px;
   border: 2px solid var(--border);
   border-radius: 8px;
-  font-size: 0.85rem;
-  font-family: monospace;
+  font-size: 0.82rem;
   background: var(--background);
-  transition: border-color 0.2s;
+  color: var(--text);
 }
-
-.key-input:focus {
-  outline: none;
-  border-color: var(--primary);
+.key-input {
+  flex: 1; min-width: 180px; padding: 8px 10px; border: 2px solid var(--border);
+  border-radius: 8px; font-size: 0.85rem; font-family: monospace; background: var(--background); transition: border-color 0.2s;
 }
-
-.toggle-visibility {
-  padding: 8px 10px;
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  cursor: pointer;
-  font-size: 0.9rem;
-  flex-shrink: 0;
-}
-
-.btn {
-  padding: 9px 16px;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, var(--primary), var(--primary-light));
-  color: white;
-}
-
+.key-input:focus { outline: none; border-color: var(--primary); }
+.toggle-visibility { padding: 8px 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 0.9rem; flex-shrink: 0; }
+.btn { padding: 9px 16px; border: none; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+.btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: white; }
 .btn-primary:hover { opacity: 0.9; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.btn-text {
-  background: transparent;
-  color: var(--text-secondary);
-}
-
-.help-details {
-  margin-top: 8px;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-}
-
-.help-details summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--primary);
-}
-
-.help-list {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  line-height: 1.5;
-}
-
-.error-msg {
-  color: var(--error);
-  font-size: 0.8rem;
-  margin-top: 8px;
-  text-align: center;
-}
-
-.engine-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--badge-strong);
-  border: 2px solid var(--success);
-  padding: 5px 14px;
-  border-radius: 20px;
-  font-size: 0.78rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.engine-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.engine-dot.gemini {
-  background: var(--success);
-  animation: pulse-dot 2s infinite;
-}
-
-.engine-dot.red {
-  background: var(--error);
-}
-
-.test-result {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.test-result.ok {
-  border-color: rgba(var(--success-rgb), 0.4);
-  color: var(--success);
-}
-
-.test-result.bad {
-  border-color: rgba(198, 40, 40, 0.4);
-  color: var(--error);
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.engine-label {
-  color: var(--success);
-  font-weight: 700;
-}
-
-.settings-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 1rem;
-  color: var(--badge-text);
-  opacity: 0.8;
-  transition: opacity 0.2s;
-}
-
+.btn-text { background: transparent; color: var(--text-secondary); }
+.help-details { margin-top: 8px; font-size: 0.75rem; color: var(--text-secondary); }
+.help-details summary { cursor: pointer; font-weight: 600; color: var(--primary); }
+.help-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }
+.error-msg { color: var(--error); font-size: 0.8rem; margin-top: 8px; text-align: center; }
+.engine-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--badge-strong); border: 2px solid var(--success); padding: 5px 14px; border-radius: 20px; font-size: 0.78rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.engine-dot { width: 8px; height: 8px; border-radius: 50%; }
+.engine-dot.gemini, .engine-dot.nvidia { background: var(--success); animation: pulse-dot 2s infinite; }
+.engine-dot.red { background: var(--error); }
+.test-result { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; background: var(--surface); border: 1px solid var(--border); }
+.test-result.ok { border-color: rgba(var(--success-rgb), 0.4); color: var(--success); }
+.test-result.bad { border-color: rgba(198, 40, 40, 0.4); color: var(--error); }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+.engine-label { color: var(--success); font-weight: 700; }
+.settings-btn { background: none; border: none; cursor: pointer; font-size: 1rem; color: var(--badge-text); opacity: 0.8; transition: opacity 0.2s; }
 .settings-btn:hover { opacity: 1; }
-
 @media (max-width: 600px) {
-  .key-input {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .setup-label {
-    white-space: normal;
-  }
-
-  .btn {
-    padding: 10px 14px;
-  }
+  .key-input { min-width: 0; width: 100%; }
+  .setup-label { white-space: normal; }
+  .btn { padding: 10px 14px; }
 }
 </style>

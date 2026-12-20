@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DualLedger · Documentación técnica</title>
+<style>
+:root{
+  --primary:#1a56db; --primary-dark:#1e3a8a; --ink:#0f172a; --muted:#475569;
+  --line:#e2e8f0; --soft:#f8fafc; --ok:#15803d; --warn:#b45309; --danger:#b91c1c;
+}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#eef2f7;color:var(--ink);font-family:'Segoe UI',system-ui,Arial,sans-serif;font-size:15px;line-height:1.6}
+.sheet{max-width:920px;margin:32px auto;background:#fff;padding:56px 64px;border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.12)}
+.cover{padding-bottom:26px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.cover img.logo{width:76px;height:76px;border-radius:16px;display:block;margin-bottom:18px}
+.eyebrow{color:var(--primary);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:34px;line-height:1.15;margin:8px 0 12px;letter-spacing:-.02em}
+.lead{font-size:17px;color:var(--muted);max-width:660px}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px;margin-top:24px;font-size:13px}
+.meta div{display:flex;gap:8px}
+.meta b{min-width:104px;color:var(--muted);font-weight:600;flex:none}
+h2{font-size:23px;margin:38px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line);letter-spacing:-.01em}
+h3{font-size:16.5px;margin:24px 0 8px}
+h4{font-size:13px;margin:18px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:4px 0}
+code{font-family:'Cascadia Mono',Consolas,monospace;font-size:.86em;background:#f1f5f9;border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12px;line-height:1.5}
+pre code{background:none;border:0;color:inherit;padding:0}
+figure{margin:20px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fcfdff}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
+table{width:100%;border-collapse:collapse;margin:14px 0 18px;font-size:13px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f1f5f9;font-weight:700;color:#334155}
+tbody tr:nth-child(even){background:#fbfcfe}
+.toc{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:18px 0 8px}
+.toc ol{columns:2;column-gap:36px;margin:0;padding-left:20px;font-size:14px}
+.toc a{color:var(--primary);text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.callout{border-radius:10px;padding:12px 16px;margin:16px 0;border:1px solid;font-size:13.5px}
+.callout p:last-child{margin-bottom:0}
+.callout.info{background:#eff6ff;border-color:#bfdbfe}
+.callout.ok{background:#f0fdf4;border-color:#bbf7d0}
+.callout.warn{background:#fffbeb;border-color:#fde68a}
+.callout.danger{background:#fef2f2;border-color:#fecaca}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.card h4{margin-top:0;margin-bottom:4px}
+.card .big{font-size:22px;font-weight:700;color:var(--primary);line-height:1.2}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.02em;white-space:nowrap}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.warn{background:#fef3c7;color:#92400e}
+.tag.danger{background:#fee2e2;color:#991b1b}
+.tag.info{background:#dbeafe;color:#1e40af}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.docfooter{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 20px}.grid2,.grid3{grid-template-columns:1fr}.toc ol{columns:1}.meta{grid-template-columns:1fr}}
+@page{size:A4;margin:14mm 13mm 15mm}
+@media print{
+  body{background:#fff;font-size:11.5pt}
+  .sheet{max-width:none;margin:0;padding:0;border-radius:0;box-shadow:none}
+  h1{font-size:26pt}
+  h2{font-size:16pt;margin-top:20px}
+  h3{font-size:12.5pt}
+  figure,table,.callout,.card,.toc,pre{break-inside:avoid}
+  h2,h3,h4{break-after:avoid}
+  a{color:inherit;text-decoration:none}
+  .page{break-before:page}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<header class="cover">
+  <img class="logo" src="img/logo.png" alt="DualLedger">
+  <div class="eyebrow">DualLedger · Módulo de Compras</div>
+  <h1>Documentación técnica</h1>
+  <p class="lead">Arquitectura, flujo funcional, modelo de datos, API, reglas fiscales y estado del proyecto. Documento acumulado hasta la fecha.</p>
+  <div class="meta">
+    <div><b>Proyecto</b><span>image-info-pwa · Libro de Compras</span></div>
+    <div><b>Versión</b><span>1.0 · pasos 0 y 1</span></div>
+    <div><b>Fecha</b><span>04/11/2026</span></div>
+    <div><b>Entorno</b><span>Windows 11 · Node 24 · PostgreSQL 18</span></div>
+    <div><b>Base de datos</b><span><code>dualledger</code> · puerto 5432</span></div>
+    <div><b>API</b><span>Express · puerto 8787</span></div>
+  </div>
+</header>
+
+<nav class="toc">
+  <ol>
+    <li><a href="#resumen">Resumen ejecutivo</a></li>
+    <li><a href="#alcance">Alcance</a></li>
+    <li><a href="#arquitectura">Arquitectura</a></li>
+    <li><a href="#flujo">Flujo funcional</a></li>
+    <li><a href="#datos">Modelo de datos</a></li>
+    <li><a href="#api">API HTTP</a></li>
+    <li><a href="#fiscal">Reglas fiscales</a></li>
+    <li><a href="#frontend">Frontend</a></li>
+    <li><a href="#operacion">Operación</a></li>
+    <li><a href="#verificacion">Verificación</a></li>
+    <li><a href="#estado">Estado del proyecto</a></li>
+    <li><a href="#deuda">Deuda técnica</a></li>
+    <li><a href="#abierto">Decisiones abiertas</a></li>
+    <li><a href="#anexos">Anexos</a></li>
+  </ol>
+</nav>
+
+<h2 id="resumen">1 · Resumen ejecutivo</h2>
+<p>DualLedger es una PWA para extraer datos de facturas de compra y construir el Libro de Compras del SENIAT. El proyecto se reorganizó en dos despliegues independientes: una API Express con PostgreSQL y un frontend Vue que conserva el OCR en el navegador.</p>
+<p>Los pasos 0 y 1 están implementados y verificados: el OCR se persiste en la base de datos mediante una API versionada y la ficha de compra se auto-completa a partir del maestro de proveedores, incluyendo la retención de IVA sugerida.</p>
+
+<h3>Principios de diseño</h3>
+<ul>
+  <li><strong>Una sola ficha de compra.</strong> <code>DataPreview</code> es el único lugar donde se edita y valida un documento.</li>
+  <li><strong>Modelo plano.</strong> Una fila del Libro es un documento; no hay tabla de líneas de detalle.</li>
+  <li><strong>Offline-first.</strong> El dato se guarda primero en IndexedDB y luego se sincroniza.</li>
+  <li><strong>Idempotencia.</strong> El <code>uid</code> del documento permite reintentar sin duplicar.</li>
+  <li><strong>Servidor como autoridad fiscal.</strong> La API valida antes de persistir y devuelve avisos explícitos.</li>
+</ul>
+
+<h2 id="alcance">2 · Alcance</h2>
+<div class="grid2">
+  <div class="card">
+    <h4>Incluido</h4>
+    <ul>
+      <li>OCR de imágenes y PDF en el navegador.</li>
+      <li>Consulta de RIF al SENIAT con captcha.</li>
+      <li>Persistencia del Libro de Compras en PostgreSQL.</li>
+      <li>Maestros de proveedores, cuentas, conceptos ISLR y parámetros.</li>
+      <li>Exportación del libro al formato de Excel del SENIAT.</li>
+      <li>Administración provisional de la base por API.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>Fuera de alcance (por ahora)</h4>
+    <ul>
+      <li>Líneas de detalle por factura (cantidad, precio).</li>
+      <li>Generación del TXT/XML oficial del SENIAT.</li>
+      <li>Multiempresa y multidivisa.</li>
+      <li>Usuarios, roles y auditoría por usuario.</li>
+      <li>Sustitución del ERP heredado.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="arquitectura">3 · Arquitectura</h2>
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" role="img">
+  <defs>
+    <marker id="ar-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="620" fill="#ffffff"/>
+  <rect x="24" y="70" width="292" height="470" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.4"/><text x="44" y="96" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#1e40af" text-anchor="start">FRONTEND · PWA</text><text x="44" y="114" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#1e40af" text-anchor="start">Vue 3 + Vite · cliente</text><rect x="40" y="126" width="260" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="54" y="148" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">OCR en el navegador</text><text x="54" y="165" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">Tesseract.js · PDF.js</text><text x="54" y="182" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">Gemini opcional</text><rect x="40" y="200" width="260" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="54" y="222" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">DataPreview</text><text x="54" y="239" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">ficha única de compra</text><text x="54" y="256" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">25 columnas SENIAT</text><rect x="40" y="274" width="260" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="54" y="296" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">IndexedDB</text><text x="54" y="313" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">dualledger-maestros</text><text x="54" y="330" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">comprasDocumentos · syncQueue</text><rect x="40" y="348" width="260" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="54" y="370" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Pestaña Documentos</text><text x="54" y="387" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">listado · filtros</text><text x="54" y="404" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">resumen · borrado</text><rect x="40" y="430" width="260" height="95" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="54" y="452" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Configuración</text><text x="54" y="472" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">VITE_API_URL</text><text x="54" y="489" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">dualledger:apiUrl</text><text x="54" y="506" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="start">proxy /api en desarrollo</text><rect x="380" y="70" width="320" height="470" rx="10" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1.4"/><text x="400" y="96" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#065f46" text-anchor="start">API · Express (Node)</text><text x="400" y="114" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#065f46" text-anchor="start">servicio independiente · :8787</text><rect x="396" y="126" width="288" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="410" y="148" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">SENIAT</text><text x="410" y="165" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/captcha · /lookup</text><text x="410" y="182" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/verify</text><rect x="396" y="200" width="288" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="410" y="222" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Maestros</text><text x="410" y="239" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">/proveedores · /accounts</text><text x="410" y="256" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">/conceptos_islr · /parametros</text><rect x="396" y="274" width="288" height="62" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.4"/><text x="410" y="296" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#065f46" text-anchor="start">Libro de Compras</text><text x="410" y="313" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/compras/documentos</text><text x="410" y="330" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/sync · /resumen</text><rect x="396" y="348" width="288" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="410" y="370" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Administración</text><text x="410" y="387" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/admin/*</text><text x="410" y="404" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">/health</text><rect x="396" y="430" width="288" height="95" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="410" y="452" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Arranque</text><text x="410" y="472" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">migrate.mjs · init-db.mjs</text><text x="410" y="489" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">CORS_ORIGIN · SERVE_STATIC</text><text x="410" y="506" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="start">Pool pg · parsers DATE</text><rect x="736" y="70" width="240" height="300" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4"/><text x="756" y="96" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#92400e" text-anchor="start">PostgreSQL 18</text><text x="756" y="114" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#92400e" text-anchor="start">dualledger · :5432</text><rect x="756" y="130" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="145" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">schema_migrations</text><rect x="756" y="158" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="173" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">proveedores</text><rect x="756" y="186" width="200" height="22" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.8"/><text x="766" y="201" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#92400e" text-anchor="start">compras_documentos</text><rect x="756" y="214" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="229" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">cuentas_contables</text><rect x="756" y="242" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="257" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">conceptos_islr</text><rect x="756" y="270" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="285" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">parametros</text><rect x="756" y="298" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="313" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">rif_cache</text><rect x="756" y="326" width="200" height="22" rx="6" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/><text x="766" y="341" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">numeradores_serie</text><rect x="736" y="400" width="240" height="140" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="6 4"/><text x="756" y="426" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#334155" text-anchor="start">SENIAT (externo)</text><text x="756" y="448" font-family="Cascadia Mono, Consolas, monospace" font-size="9" font-weight="400" fill="#475569" text-anchor="start">contribuyente.seniat.gob.ve</text><text x="756" y="470" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">captcha · razón social</text><text x="756" y="488" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">reintentos automáticos</text><line x1="316" y1="300" x2="380" y2="300" stroke="#64748b" stroke-width="1.6" marker-end="url(#ar-arrow)"/><text x="348" y="286" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#334155" text-anchor="middle">HTTP /api</text><text x="348" y="320" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="400" fill="#64748b" text-anchor="middle">proxy</text><line x1="700" y1="220" x2="736" y2="220" stroke="#64748b" stroke-width="1.6" marker-end="url(#ar-arrow)"/><text x="718" y="206" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#334155" text-anchor="middle">SQL</text><line x1="700" y1="470" x2="736" y2="470" stroke="#64748b" stroke-width="1.6" marker-end="url(#ar-arrow)"/><text x="718" y="456" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="400" fill="#334155" text-anchor="middle">HTTPS</text><text x="24" y="588" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">Línea continua: tráfico de la aplicación · Amarillo: persistencia · Gris: servicio externo</text>
+</svg>
+  <figcaption>Figura 1. Tres capas: cliente, API y persistencia. El SENIAT queda como servicio externo consultado solo por la API.</figcaption>
+</figure>
+
+<h3>3.1 · Separación de procesos</h3>
+<p>El frontend y la API se ejecutan en procesos distintos. El frontend nunca importa código del servidor: <code>vite.config.js</code> ya no carga <code>server/</code>. La única relación es HTTP bajo el prefijo <code>/api</code>.</p>
+<ul>
+  <li><strong>Desarrollo:</strong> Vite en <code>:3000</code> con proxy <code>/api</code> hacia <code>http://127.0.0.1:8787</code>.</li>
+  <li><strong>Producción separada:</strong> front estático + API en otro dominio; se define <code>VITE_API_URL</code> en el build.</li>
+  <li><strong>Producción de un proceso:</strong> <code>SERVE_STATIC=1</code> hace que la API sirva <code>dist/</code>; es opt-in y está apagado por defecto.</li>
+</ul>
+
+<h3>3.2 · Variables de entorno</h3>
+<table>
+  <thead><tr><th>Variable</th><th>Dónde</th><th>Por defecto</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>VITE_API_URL</code></td><td>Frontend</td><td>vacío</td><td>URL de la API. Vacío = usar <code>/api</code> del mismo origen.</td></tr>
+    <tr><td><code>VITE_API_PROXY_TARGET</code></td><td>Frontend (dev)</td><td><code>http://127.0.0.1:8787</code></td><td>Destino del proxy de Vite.</td></tr>
+    <tr><td><code>VITE_SENIAT_WORKER_URL</code></td><td>Frontend</td><td>vacío</td><td>Compatibilidad con builds anteriores.</td></tr>
+    <tr><td><code>PORT</code></td><td>API</td><td><code>8787</code></td><td>Puerto de escucha.</td></tr>
+    <tr><td><code>DATABASE_URL</code></td><td>API</td><td>—</td><td>Cadena de conexión a PostgreSQL.</td></tr>
+    <tr><td><code>CORS_ORIGIN</code></td><td>API</td><td><code>*</code></td><td>Orígenes permitidos, separados por coma.</td></tr>
+    <tr><td><code>SERVE_STATIC</code></td><td>API</td><td><code>0</code></td><td><code>1</code> sirve <code>dist/</code> desde la API.</td></tr>
+  </tbody>
+</table>
+<p>La API lee primero <code>server/.env</code> y luego el <code>.env</code> de la raíz; el archivo del servidor tiene prioridad.</p>
+
+<h3>3.3 · Modos de ejecución</h3>
+<table>
+  <thead><tr><th>Modo</th><th>Frontend</th><th>API</th><th>Notas</th></tr></thead>
+  <tbody>
+    <tr><td>Desarrollo</td><td><code>vite</code> :3000</td><td><code>node --watch server/index.js</code></td><td><code>npm run dev</code> levanta ambos con prefijos de color.</td></tr>
+    <tr><td>Un proceso</td><td><code>dist/</code></td><td>:8787</td><td>Requiere <code>SERVE_STATIC=1</code> y build previo.</td></tr>
+    <tr><td>Separado</td><td>CDN / Nginx</td><td>dominio propio</td><td>Recomendado para producción.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="flujo">4 · Flujo funcional</h2>
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img">
+  <defs>
+    <marker id="fl-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="580" fill="#ffffff"/>
+  <rect x="30" y="80" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="50" cy="100" r="11" fill="#1a56db"/><text x="50" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text><text x="68" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">Imagen / PDF</text><text x="44" y="126" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">foto, escaneo o archivo</text><text x="44" y="143" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">arrastrar o cámara</text><rect x="277" y="80" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="297" cy="100" r="11" fill="#1a56db"/><text x="297" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text><text x="315" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">OCR local</text><text x="291" y="126" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">Tesseract.js · PDF.js</text><text x="291" y="143" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">Gemini opcional</text><rect x="524" y="80" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="544" cy="100" r="11" fill="#1a56db"/><text x="544" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">3</text><text x="562" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">records[]</text><text x="538" y="126" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">ProcesarPanel</text><text x="538" y="143" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">uid estable por fila</text><rect x="771" y="80" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="791" cy="100" r="11" fill="#1a56db"/><text x="791" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">4</text><text x="809" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">DataPreview</text><text x="785" y="126" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">proveedor + Ret IVA</text><text x="785" y="143" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">validación en vivo</text><line x1="235" y1="130" x2="277" y2="130" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><line x1="482" y1="130" x2="524" y2="130" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><line x1="729" y1="130" x2="771" y2="130" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><rect x="771" y="300" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="791" cy="320" r="11" fill="#0d9488"/><text x="791" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">5</text><text x="809" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">IndexedDB</text><text x="785" y="346" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">comprasDocumentos</text><text x="785" y="363" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">sincronizado = 0</text><rect x="524" y="300" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="544" cy="320" r="11" fill="#0d9488"/><text x="544" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">6</text><text x="562" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">API /sync</text><text x="538" y="346" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">POST por lote</text><text x="538" y="363" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">upsert por uid</text><rect x="277" y="300" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="297" cy="320" r="11" fill="#0d9488"/><text x="297" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">7</text><text x="315" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">PostgreSQL</text><text x="291" y="346" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">compras_documentos</text><text x="291" y="363" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">25 columnas SENIAT</text><rect x="30" y="300" width="205" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><circle cx="50" cy="320" r="11" fill="#0d9488"/><text x="50" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">8</text><text x="68" y="324" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="start">Documentos</text><text x="44" y="346" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">GET · filtros</text><text x="44" y="363" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">resumen · borrado</text><line x1="873" y1="180" x2="873" y2="300" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><text x="885" y="244" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#334155" text-anchor="start">Guardar</text><line x1="771" y1="350" x2="729" y2="350" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><line x1="524" y1="350" x2="482" y2="350" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><line x1="277" y1="350" x2="235" y2="350" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)"/><rect x="771" y="435" width="205" height="56" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4"/><text x="785" y="457" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#92400e" text-anchor="start">syncQueue</text><text x="785" y="475" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#92400e" text-anchor="start">reintento posterior</text><line x1="873" y1="400" x2="873" y2="435" stroke="#64748b" stroke-width="1.6" marker-end="url(#fl-arrow)" stroke-dasharray="5 4"/><text x="885" y="422" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="400" fill="#92400e" text-anchor="start">si falla</text><path d="M 771 463 H 626 V 400" fill="none" stroke="#b45309" stroke-width="1.6" marker-end="url(#fl-arrow)" stroke-dasharray="5 4"/><text x="700" y="455" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="400" fill="#92400e" text-anchor="middle">al volver la red</text><text x="30" y="540" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">El uid es la clave de idempotencia: reintentar no duplica documentos.</text>
+</svg>
+  <figcaption>Figura 2. Pipeline completo: imagen → OCR → filas → ficha → persistencia local → API → PostgreSQL.</figcaption>
+</figure>
+
+<h3>4.1 · Extracción (OCR)</h3>
+<p>El OCR se ejecuta en el cliente con Tesseract.js y PDF.js; Gemini se usa como apoyo opcional para captchas y texto impreso. El resultado se normaliza a un arreglo de registros con las 25 columnas del libro.</p>
+
+<h3>4.2 · Ficha de compra (paso 0 y paso 1)</h3>
+<ul>
+  <li>Cada registro recibe un <code>uid</code> estable al crearse, de modo que la identidad no depende de la posición en la lista.</li>
+  <li>Al seleccionar un proveedor del maestro se aplican: razón social, condición, % de retención, días de crédito, cuenta contable y concepto ISLR.</li>
+  <li>El auto-completado <strong>solo rellena campos vacíos</strong>: el dato leído del documento manda. Si el usuario elige un proveedor explícitamente en el formulario, se fuerza la aplicación de los valores del maestro.</li>
+  <li>Se sugiere la retención de IVA a partir de base, alícuota y porcentaje de contribución, con un botón para aplicarla.</li>
+  <li>El usuario elige el concepto ISLR y la fecha de declaración; no se imponen.</li>
+</ul>
+
+<h3>4.3 · Guardado y sincronización</h3>
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 360" role="img">
+  <defs>
+    <marker id="of-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="360" fill="#ffffff"/>
+  <rect x="30" y="95" width="180" height="84" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="44" y="123" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Guardar en BD</text><text x="44" y="145" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="start">botón por fila o todos</text><text x="44" y="162" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#475569" text-anchor="start">valida antes de enviar</text><rect x="250" y="95" width="220" height="84" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.4"/><text x="264" y="123" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#0f766e" text-anchor="start">IndexedDB</text><text x="264" y="143" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">comprasDocumentos</text><text x="264" y="160" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">sincronizado = 0</text><polygon points="620,92 720,137 620,182 520,137" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/><text x="620" y="133" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">¿API</text><text x="620" y="150" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">responde?</text><rect x="760" y="58" width="210" height="70" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/><text x="774" y="84" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#166534" text-anchor="start">Sincronizado = 1</text><text x="774" y="104" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#166534" text-anchor="start">badge ✓ BD</text><rect x="760" y="190" width="210" height="70" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4"/><text x="774" y="216" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#92400e" text-anchor="start">syncQueue</text><text x="774" y="236" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#92400e" text-anchor="start">reintento posterior</text><line x1="210" y1="137" x2="250" y2="137" stroke="#64748b" stroke-width="1.6" marker-end="url(#of-arrow)"/><line x1="470" y1="137" x2="520" y2="137" stroke="#64748b" stroke-width="1.6" marker-end="url(#of-arrow)"/><path d="M 720 137 H 740 V 93 H 760" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#of-arrow)"/><path d="M 720 137 H 740 V 225 H 760" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#of-arrow)"/><path d="M 760 225 H 600 V 268 H 360 V 179" fill="none" stroke="#b45309" stroke-width="1.6" marker-end="url(#of-arrow)" stroke-dasharray="5 4"/><text x="470" y="258" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#92400e" text-anchor="middle">al recuperar la conexión</text><text x="30" y="320" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">El guardado es idempotente: la API hace upsert por uid, así que reintentar no duplica documentos.</text>
+</svg>
+  <figcaption>Figura 3. Guardado offline-first con reintento posterior.</figcaption>
+</figure>
+<p>La ficha ofrece guardado por registro y guardado masivo. En ambos casos el documento se escribe en IndexedDB con <code>sincronizado = 0</code> y se envía a <code>POST /api/compras/documentos/sync</code>. Si la API no responde, se encola en <code>syncQueue</code> y la ficha muestra el estado <span class="tag warn">pendiente</span>.</p>
+
+<h2 id="datos">5 · Modelo de datos</h2>
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" role="img">
+  <defs>
+    <marker id="md-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="650" fill="#ffffff"/>
+  <rect x="30" y="80" width="270" height="210" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="30" y="80" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="42" y="100" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">proveedores</text><text x="42" y="122" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">rif · PK</text><text x="42" y="138" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">nombre</text><text x="42" y="154" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">direccion · telefono</text><text x="42" y="170" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">porcentaje_ret_iva</text><text x="42" y="186" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">concepto_islr · FK</text><text x="42" y="202" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">codigo_cuenta · FK</text><text x="42" y="218" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">condicion</text><text x="42" y="234" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">dias_credito</text><text x="42" y="250" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">fecha_vencimiento</text><text x="42" y="266" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">direccion_fiscal</text><rect x="30" y="320" width="270" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="30" y="320" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="42" y="340" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">cuentas_contables</text><text x="42" y="362" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">codigo · PK</text><text x="42" y="378" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">nombre</text><text x="42" y="394" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">nivel · codigo_padre</text><text x="42" y="410" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">grupo · grupo_nombre</text><text x="42" y="426" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">es_movimiento</text><text x="42" y="442" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">saldo_inicial · debe · haber</text><rect x="30" y="500" width="270" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="30" y="500" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="42" y="520" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">numeradores_serie</text><text x="42" y="542" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">serie · PK</text><text x="42" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">ultimo_numero</text><text x="42" y="574" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">formato</text><rect x="700" y="80" width="270" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="700" y="80" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="712" y="100" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">conceptos_islr</text><text x="712" y="122" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">codigo · PK</text><text x="712" y="138" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">nombre</text><text x="712" y="154" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">porcentaje</text><text x="712" y="170" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">sustraendo_ut</text><text x="712" y="186" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">base_minima_ut</text><text x="712" y="202" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">activo</text><rect x="700" y="260" width="270" height="100" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="700" y="260" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="712" y="280" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">parametros</text><text x="712" y="302" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">clave · PK</text><text x="712" y="318" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">valor · JSONB</text><rect x="700" y="390" width="270" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="700" y="390" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="712" y="410" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">rif_cache</text><text x="712" y="432" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">rif · PK</text><text x="712" y="448" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">nombre_razon</text><text x="712" y="464" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">porcentaje_contribucion</text><text x="712" y="480" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">condicion</text><rect x="700" y="530" width="270" height="70" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><rect x="700" y="530" width="270" height="30" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="712" y="550" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a" text-anchor="start">schema_migrations</text><text x="712" y="572" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">version · PK</text><text x="712" y="588" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">name · checksum</text><text x="712" y="604" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">applied_at</text><rect x="340" y="55" width="320" height="470" rx="10" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/><text x="356" y="81" font-family="Cascadia Mono, Consolas, monospace" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="start">compras_documentos</text><text x="356" y="99" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#1e40af" text-anchor="start">1 fila = 1 documento del Libro</text><text x="356" y="123" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">uid · PK</text><text x="356" y="140" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">tipo_documento</text><text x="356" y="157" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">fecha · rif · nombre_razon</text><text x="356" y="174" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">nro_factura · nro_control</text><text x="356" y="191" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">total_compras_iva · no_gravadas</text><text x="356" y="208" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">base_nacional · alicuota_nac</text><text x="356" y="225" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">credito_fiscal_nac</text><text x="356" y="242" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">base_importacion · alicuota_imp</text><text x="356" y="259" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">credito_fiscal_imp</text><text x="356" y="276" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">num_expediente · num_planilla</text><text x="356" y="293" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">fecha_planilla · igtf</text><text x="356" y="310" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">ret_iva · comprobante_iva</text><text x="356" y="327" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">fecha_iva</text><text x="356" y="344" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">porcentaje_contribucion · condicion</text><text x="356" y="361" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">proveedor_rif · FK</text><text x="356" y="378" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">codigo_cuenta · FK</text><text x="356" y="395" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">dias_credito · concepto_islr · FK</text><text x="356" y="412" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">estado · origen · notas</text><text x="356" y="429" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">documento_padre_uid · FK</text><text x="356" y="446" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">payload · JSONB</text><text x="356" y="463" font-family="Cascadia Mono, Consolas, monospace" font-size="9.8" font-weight="400" fill="#1e293b" text-anchor="start">created_at · updated_at</text><path d="M 340 358 H 318 V 210 H 300" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#md-arrow)"/><rect x="321" y="291" width="23" height="13" fill="#ffffff"/><text x="324" y="300" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9" font-weight="400" fill="#64748b" text-anchor="start">N:1</text><path d="M 340 392 H 318 V 380 H 300" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#md-arrow)"/><rect x="321" y="363" width="23" height="13" fill="#ffffff"/><text x="324" y="372" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9" font-weight="400" fill="#64748b" text-anchor="start">N:1</text><path d="M 660 400 H 682 V 155 H 700" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#md-arrow)"/><rect x="671" y="261" width="23" height="13" fill="#ffffff"/><text x="674" y="270" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="9" font-weight="400" fill="#64748b" text-anchor="start">N:1</text><path d="M 470 525 V 560 H 560 V 525" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#md-arrow)"/><text x="468" y="578" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#6d28d9" text-anchor="start">documento_padre_uid → uid</text><text x="30" y="625" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">Claves lógicas: la API valida la coherencia fiscal; las relaciones marcadas se usan para filtros y reportes.</text>
+</svg>
+  <figcaption>Figura 4. Tablas principales. Las claves foráneas se usan para filtros y reportes; la API valida la coherencia fiscal.</figcaption>
+</figure>
+
+<h3>5.1 · <code>compras_documentos</code></h3>
+<p>Las 25 columnas del Libro se guardan como columnas reales, en el mismo orden que la plantilla de exportación. Se añaden campos internos que no forman parte del archivo del SENIAT.</p>
+<table>
+  <thead><tr><th>#</th><th>Columna</th><th>Tipo</th><th>Descripción</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><code>nro</code></td><td>INTEGER</td><td>Nro. de fila del libro.</td></tr>
+    <tr><td>2</td><td><code>fecha</code></td><td>DATE</td><td>Fecha del documento.</td></tr>
+    <tr><td>3</td><td><code>rif</code></td><td>TEXT</td><td>RIF del proveedor.</td></tr>
+    <tr><td>4</td><td><code>nombre_razon</code></td><td>TEXT</td><td>Nombre o razón social.</td></tr>
+    <tr><td>5</td><td><code>nro_factura</code></td><td>TEXT</td><td>Número de factura.</td></tr>
+    <tr><td>6</td><td><code>nro_control</code></td><td>TEXT</td><td>Número de control.</td></tr>
+    <tr><td>7</td><td><code>nro_nota_debito</code></td><td>TEXT</td><td>Nota de débito.</td></tr>
+    <tr><td>8</td><td><code>nro_nota_credito</code></td><td>TEXT</td><td>Nota de crédito.</td></tr>
+    <tr><td>9</td><td><code>tipo_transaccion</code></td><td>TEXT</td><td><code>01 -Reg</code> por defecto.</td></tr>
+    <tr><td>10</td><td><code>nro_factura_afectada</code></td><td>TEXT</td><td>Factura afectada por la nota.</td></tr>
+    <tr><td>11</td><td><code>total_compras_iva</code></td><td>NUMERIC(14,2)</td><td>Total incluyendo IVA.</td></tr>
+    <tr><td>12</td><td><code>no_gravadas</code></td><td>NUMERIC(14,2)</td><td>Monto no gravado.</td></tr>
+    <tr><td>13</td><td><code>base_nacional</code></td><td>NUMERIC(14,2)</td><td>Base imponible nacional.</td></tr>
+    <tr><td>14</td><td><code>alicuota_nac</code></td><td>NUMERIC(6,2)</td><td>Alícuota nacional (16 por defecto).</td></tr>
+    <tr><td>15</td><td><code>credito_fiscal_nac</code></td><td>NUMERIC(14,2)</td><td>Crédito fiscal nacional.</td></tr>
+    <tr><td>16</td><td><code>base_importacion</code></td><td>NUMERIC(14,2)</td><td>Base imponible de importación.</td></tr>
+    <tr><td>17</td><td><code>alicuota_imp</code></td><td>NUMERIC(6,2)</td><td>Alícuota de importación.</td></tr>
+    <tr><td>18</td><td><code>credito_fiscal_imp</code></td><td>NUMERIC(14,2)</td><td>Crédito fiscal de importación.</td></tr>
+    <tr><td>19</td><td><code>num_expediente</code></td><td>TEXT</td><td>Expediente de importación.</td></tr>
+    <tr><td>20</td><td><code>num_planilla</code></td><td>TEXT</td><td>Planilla de importación.</td></tr>
+    <tr><td>21</td><td><code>fecha_planilla</code></td><td>DATE</td><td>Fecha de la planilla.</td></tr>
+    <tr><td>22</td><td><code>ret_iva</code></td><td>NUMERIC(14,4)</td><td>Retención de IVA (4 decimales).</td></tr>
+    <tr><td>23</td><td><code>comprobante_iva</code></td><td>TEXT</td><td>Comprobante <code>AAAAMM</code> + 8 dígitos.</td></tr>
+    <tr><td>24</td><td><code>fecha_iva</code></td><td>DATE</td><td>Fecha del comprobante.</td></tr>
+    <tr><td>25</td><td><code>igtf</code></td><td>NUMERIC(14,4)</td><td>IGTF (3 %).</td></tr>
+  </tbody>
+</table>
+
+<h4>Campos internos</h4>
+<table>
+  <thead><tr><th>Campo</th><th>Tipo</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>uid</code></td><td>TEXT PK</td><td>Identidad estable e idempotencia.</td></tr>
+    <tr><td><code>tipo_documento</code></td><td>TEXT</td><td>factura, nota de débito/crédito, retención…</td></tr>
+    <tr><td><code>porcentaje_contribucion</code></td><td>NUMERIC(5,2)</td><td>75 % o 100 % para la retención.</td></tr>
+    <tr><td><code>condicion</code></td><td>TEXT</td><td>Condición del contribuyente.</td></tr>
+    <tr><td><code>proveedor_rif</code></td><td>TEXT</td><td>Enlace lógico con el maestro.</td></tr>
+    <tr><td><code>codigo_cuenta</code></td><td>TEXT</td><td>Cuenta contable por defecto.</td></tr>
+    <tr><td><code>dias_credito</code></td><td>INTEGER</td><td>Días de crédito del proveedor.</td></tr>
+    <tr><td><code>concepto_islr</code></td><td>TEXT</td><td>Concepto de retención de ISLR.</td></tr>
+    <tr><td><code>estado</code></td><td>TEXT</td><td><code>BORRADOR</code>, <code>VALIDADO</code>, <code>ENVIADO</code>, <code>ANULADO</code>.</td></tr>
+    <tr><td><code>origen</code>, <code>origen_archivo</code>, <code>motor_ocr</code></td><td>TEXT</td><td>Trazabilidad de la extracción.</td></tr>
+    <tr><td><code>numero_maquina_fiscal</code></td><td>TEXT</td><td>Dato adicional de la imprenta.</td></tr>
+    <tr><td><code>documento_padre_uid</code></td><td>TEXT FK</td><td>Enlaza la retención con su factura.</td></tr>
+    <tr><td><code>payload</code></td><td>JSONB</td><td>Respaldo del JSON original.</td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 · Otras tablas</h3>
+<table>
+  <thead><tr><th>Tabla</th><th>Contenido</th></tr></thead>
+  <tbody>
+    <tr><td><code>proveedores</code></td><td>RIF, nombre, contacto, % Ret IVA, condición, cuenta, concepto ISLR, días de crédito, vencimiento y dirección fiscal.</td></tr>
+    <tr><td><code>cuentas_contables</code></td><td>Plan de cuentas con jerarquía y saldos.</td></tr>
+    <tr><td><code>conceptos_islr</code></td><td>Conceptos con porcentaje, sustraendo y base mínima en UT.</td></tr>
+    <tr><td><code>parametros</code></td><td>Configuración en JSONB (empresa, UT, tasas).</td></tr>
+    <tr><td><code>rif_cache</code></td><td>Resultado de consultas al SENIAT.</td></tr>
+    <tr><td><code>numeradores_serie</code></td><td>Correlativos por serie (comprobantes).</td></tr>
+    <tr><td><code>schema_migrations</code></td><td>Versión, checksum y fecha de cada migración aplicada.</td></tr>
+  </tbody>
+</table>
+
+<h3>5.3 · Migraciones</h3>
+<p>El esquema evoluciona con archivos SQL numerados en <code>server/migrations/</code>. El runner <code>server/migrate.mjs</code> aplica cada migración en una transacción, registra el checksum y toma un lock de asesoría para evitar ejecuciones concurrentes. Se ejecuta automáticamente en <code>predev</code> y <code>prestart</code> vía <code>server/init-db.mjs</code>.</p>
+<pre><code>node server/migrate.mjs            # aplica pendientes
+node server/migrate.mjs --status   # muestra el estado</code></pre>
+
+<h2 id="api">6 · API HTTP</h2>
+<h3>6.1 · Convenciones</h3>
+<ul>
+  <li>Prefijo <code>/api</code>; JSON en <code>camelCase</code> y base de datos en <code>snake_case</code>.</li>
+  <li>Respuestas <code>{ ok: true, ... }</code> o <code>{ ok: false, error }</code>.</li>
+  <li>Fechas de entrada: <code>DD/MM/AAAA</code>, ISO o serial de Excel. Salida: <code>DD/MM/AAAA</code> + <code>fechaIso</code>.</li>
+  <li>El upsert por <code>uid</code> hace que <code>POST</code> y <code>PUT</code> sean equivalentes para el cliente.</li>
+</ul>
+
+<h3>6.2 · Endpoints</h3>
+<table>
+  <thead><tr><th>Método</th><th>Ruta</th><th>Descripción</th></tr></thead>
+  <tbody>
+    <tr><td>GET</td><td><code>/api/health</code></td><td>Estado del servicio y de la base.</td></tr>
+    <tr><td>POST</td><td><code>/api/captcha</code></td><td>Obtiene imagen y cookies del SENIAT.</td></tr>
+    <tr><td>POST</td><td><code>/api/lookup</code></td><td>Consulta en caché.</td></tr>
+    <tr><td>POST</td><td><code>/api/verify</code></td><td>Consulta al SENIAT con captcha.</td></tr>
+    <tr><td>GET / POST</td><td><code>/api/accounts</code>, <code>/api/accounts/sync</code></td><td>Plan de cuentas.</td></tr>
+    <tr><td>GET / POST</td><td><code>/api/conceptos_islr</code>, <code>/sync</code></td><td>Conceptos ISLR.</td></tr>
+    <tr><td>GET / POST</td><td><code>/api/proveedores</code>, <code>/sync</code>, <code>/delete</code></td><td>Maestro de proveedores.</td></tr>
+    <tr><td>GET / POST</td><td><code>/api/parametros</code>, <code>/sync</code></td><td>Parámetros generales.</td></tr>
+    <tr><td>GET</td><td><code>/api/compras/documentos</code></td><td>Listado con filtros y paginación.</td></tr>
+    <tr><td>GET</td><td><code>/api/compras/documentos/resumen</code></td><td>Totales del libro.</td></tr>
+    <tr><td>GET</td><td><code>/api/compras/documentos/:uid</code></td><td>Detalle.</td></tr>
+    <tr><td>POST</td><td><code>/api/compras/documentos</code></td><td>Alta o edición (upsert).</td></tr>
+    <tr><td>PUT</td><td><code>/api/compras/documentos/:uid</code></td><td>Edición por uid.</td></tr>
+    <tr><td>DELETE</td><td><code>/api/compras/documentos/:uid</code></td><td>Baja.</td></tr>
+    <tr><td>POST</td><td><code>/api/compras/documentos/sync</code></td><td>Lote <code>{ documentos: [...] }</code>.</td></tr>
+    <tr><td>GET / POST</td><td><code>/api/admin/*</code></td><td>Estado, tablas, exportación e importación.</td></tr>
+  </tbody>
+</table>
+
+<h3>6.3 · Contrato de un documento</h3>
+<pre><code>{
+  "uid": "doc-m8x2-4f1c9a",
+  "tipoDocumento": "factura",
+  "fecha": "16/07/2026",
+  "rif": "J-01234567-8",
+  "nombreRazon": "PROVEEDOR C.A.",
+  "porcentajeContribucion": 75,
+  "condicion": "02 -Contado",
+  "nroFactura": "000123",
+  "nroControl": "00-CTRL",
+  "totalComprasIVA": 1160.00,
+  "baseNacional": 1000.00,
+  "alicuotaNac": 16,
+  "creditoFiscalNac": 160.00,
+  "retIVA": 120.0000,
+  "comprobanteIVA": "20260700012345",
+  "fechaIVA": "31/07/2026",
+  "proveedorRif": "J-01234567-8",
+  "codigoCuenta": "5.1.1.01.001",
+  "diasCredito": 30,
+  "conceptoIslr": "01",
+  "estado": "BORRADOR",
+  "documentoPadreUid": ""
+}</code></pre>
+
+<h3>6.4 · Validación fiscal</h3>
+<p><code>validarDocumento</code> devuelve una lista de avisos con nivel <code>error</code> o <code>aviso</code>:</p>
+<ul>
+  <li>Falta de fecha o de RIF; formato de RIF inválido.</li>
+  <li>Total distinto de la suma de sus componentes (tolerancia 0.02).</li>
+  <li>Crédito fiscal distinto de base × alícuota.</li>
+  <li>Retención distinta de base × alícuota × % contribución.</li>
+  <li>Comprobante fuera del formato <code>AAAAMM</code> + 8 dígitos o sin fecha.</li>
+  <li>Documento sin importes ni retención.</li>
+</ul>
+
+<h2 id="fiscal">7 · Reglas fiscales</h2>
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" role="img">
+  <defs>
+    <marker id="fi-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="440" fill="#ffffff"/>
+  <rect x="30" y="70" width="290" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="48" y="100" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">Crédito Fiscal Nacional</text><text x="48" y="130" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1a56db" text-anchor="start">Base Nac. × Alícuota</text><text x="48" y="156" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">552.700,43 × 16 % = 88.432,07</text><text x="48" y="182" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">Alícuota general 16 %</text><rect x="355" y="70" width="290" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="373" y="100" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">Retención de IVA</text><text x="373" y="130" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1a56db" text-anchor="start">Base × Alícuota × % Contrib.</text><text x="373" y="156" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">552.700,43 × 12 % = 66.324,0516</text><text x="373" y="182" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">75 % ⇒ 12 % de la base</text><rect x="680" y="70" width="290" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="698" y="100" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">Total de Compras</text><text x="698" y="130" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700" fill="#1a56db" text-anchor="start">Base + CF + No Grav. + Imp.</text><text x="698" y="156" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">1.000 + 160 + 0 + 0 = 1.160,00</text><text x="698" y="182" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">Suma de los cinco componentes</text><rect x="30" y="240" width="940" height="90" rx="10" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1.4"/><text x="50" y="268" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#166534" text-anchor="start">Verificado contra el libro real del cliente</text><text x="50" y="290" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#166534" text-anchor="start">96 filas: 53 con montos + 43 retenciones · 95 exactas y 1 diferencia de redondeo de 0,01</text><text x="50" y="310" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="400" fill="#166534" text-anchor="start">Las 43 retenciones son filas separadas (montos en 0) enlazadas por RIF + Nro. Control + fecha</text><rect x="30" y="355" width="460" height="60" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="48" y="378" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start">Comprobante de retención</text><text x="48" y="398" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">AAAAMM + 8 dígitos · correlativo 1323 → 1365</text><rect x="510" y="355" width="460" height="60" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/><text x="528" y="378" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start">Fechas del libro</text><text x="528" y="398" font-family="Cascadia Mono, Consolas, monospace" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Serial de Excel 46219 → 16/07/2026 · salida DD/MM/AAAA</text>
+</svg>
+  <figcaption>Figura 5. Fórmulas y evidencia de la verificación contra el libro real.</figcaption>
+</figure>
+
+<table>
+  <thead><tr><th>Concepto</th><th>Fórmula</th><th>Ejemplo</th></tr></thead>
+  <tbody>
+    <tr><td>Crédito fiscal nacional</td><td>Base Nac. × Alícuota</td><td>552.700,43 × 16 % = 88.432,07</td></tr>
+    <tr><td>Retención de IVA</td><td>Base × Alícuota × % Contribución</td><td>552.700,43 × 16 % × 75 % = 66.324,0516</td></tr>
+    <tr><td>Total de compras</td><td>Base Nac. + CF Nac. + No Gravadas + Base Imp. + CF Imp.</td><td>1.000 + 160 + 0 + 0 + 0 = 1.160,00</td></tr>
+  </tbody>
+</table>
+
+<h3>7.1 · Comprobante de retención</h3>
+<p>Formato <code>AAAAMM</code> + correlativo de 8 dígitos. En el libro real, los 43 comprobantes van de 1323 a 1365 de forma consecutiva.</p>
+
+<h3>7.2 · Fechas</h3>
+<p>Las fechas del archivo original son seriales de Excel (por ejemplo <code>46219</code>, que corresponde al 16/07/2026). La API las convierte y las devuelve en <code>DD/MM/AAAA</code>.</p>
+
+<h3>7.3 · RIF admitidos</h3>
+<ul>
+  <li><code>J-########-C</code> (con o sin dígito verificador).</li>
+  <li><code>G-########</code> para organismos del Estado.</li>
+  <li><code>V</code> y <code>E</code> para personas naturales.</li>
+  <li>RIF de importación con el patrón <code>20265004/C25350</code>.</li>
+</ul>
+<div class="callout info">
+  <p><code>J-00007702-9</code> es un RIF válido: el sufijo es el dígito verificador y no debe rechazarse.</p>
+</div>
+
+<h2 id="frontend">8 · Frontend</h2>
+<table>
+  <thead><tr><th>Capa</th><th>Archivo</th><th>Responsabilidad</th></tr></thead>
+  <tbody>
+    <tr><td>Vista</td><td><code>src/components/ProcesarPanel.vue</code></td><td>Pestañas, estado global de registros y generación de <code>uid</code>.</td></tr>
+    <tr><td>Vista</td><td><code>src/components/DataPreview.vue</code></td><td>Ficha única: edición, proveedor, Ret IVA, guardado y badges.</td></tr>
+    <tr><td>Vista</td><td><code>src/components/ComprasDocumentos.vue</code></td><td>Listado persistido, filtros, resumen y borrado.</td></tr>
+    <tr><td>Servicio</td><td><code>src/services/compras.js</code></td><td>Reglas fiscales, auto-completado, guardado, sync y consultas.</td></tr>
+    <tr><td>Store</td><td><code>src/stores/comprasDb.js</code></td><td>CRUD local de documentos y estado de sincronización.</td></tr>
+    <tr><td>Store</td><td><code>src/stores/maestrosDb.js</code></td><td>IndexedDB <code>dualledger-maestros</code> v2 y <code>syncQueue</code>.</td></tr>
+    <tr><td>HTTP</td><td><code>src/utils/api.js</code></td><td><code>resolveApiBase()</code> y verbos JSON.</td></tr>
+    <tr><td>Config</td><td><code>src/utils/settings.js</code></td><td>Override de URL de API en <code>localStorage</code>.</td></tr>
+    <tr><td>OCR</td><td><code>src/utils/ocr.js</code>, <code>gemini.js</code>, <code>seniat.js</code></td><td>Extracción, apoyo con Gemini y consulta SENIAT.</td></tr>
+  </tbody>
+</table>
+
+<h3>8.1 · Prioridad de la URL de la API</h3>
+<ol>
+  <li>Override manual en <code>localStorage</code> (<code>dualledger:apiUrl</code>).</li>
+  <li><code>VITE_API_URL</code> del build.</li>
+  <li><code>VITE_SENIAT_WORKER_URL</code> (compatibilidad).</li>
+  <li><code>/api</code> del mismo origen.</li>
+</ol>
+
+<h2 id="operacion">9 · Operación</h2>
+<h3>9.1 · Comandos</h3>
+<table>
+  <thead><tr><th>Comando</th><th>Efecto</th></tr></thead>
+  <tbody>
+    <tr><td><code>npm run dev</code></td><td>API + Vite con proxy. Antes aplica migraciones.</td></tr>
+    <tr><td><code>npm run dev:api</code></td><td>Solo API con recarga.</td></tr>
+    <tr><td><code>npm run dev:web</code></td><td>Solo Vite.</td></tr>
+    <tr><td><code>npm run build</code></td><td>Build de producción en <code>dist/</code>.</td></tr>
+    <tr><td><code>npm start</code></td><td>Migra y levanta la API.</td></tr>
+    <tr><td><code>npm run preview</code></td><td>Sirve el build con proxy a la API.</td></tr>
+    <tr><td><code>node server/migrate.mjs --status</code></td><td>Estado de las migraciones.</td></tr>
+  </tbody>
+</table>
+
+<h3>9.2 · Requisitos</h3>
+<ul>
+  <li>Node 20 o superior (verificado con Node 24).</li>
+  <li>PostgreSQL 16 o superior (verificado con 18).</li>
+  <li>Dependencias del servidor instaladas; <code>postinstall</code> las asegura.</li>
+</ul>
+
+<h3>9.3 · Diagnóstico</h3>
+<ul>
+  <li><code>GET /api/health</code> informa <code>db: ok | error | deshabilitado</code>.</li>
+  <li>Si el puerto 8787 está ocupado, la API no arranca: cerrar el proceso anterior.</li>
+  <li>Sin <code>DATABASE_URL</code> la app funciona, pero sin persistencia; la ficha cae al modo local.</li>
+</ul>
+
+<h2 id="verificacion">10 · Verificación realizada</h2>
+<div class="callout ok">
+  <p><strong>Importación E2E:</strong> se importaron las 96 filas del archivo real (<code>Libro de Compras con importación 2da quincena con importación.xls</code>): 96 guardadas, 0 errores de validación y totales idénticos al XLS.</p>
+</div>
+<ul>
+  <li>CRUD completo, sincronización por lote, filtros por RIF y rango de fechas, resumen y borrado.</li>
+  <li>Reglas fiscales del front y del servidor contrastadas con los datos reales (95 coincidencias exactas y 1 diferencia de redondeo de 0.01).</li>
+  <li>Build de producción correcto y migraciones <code>0001</code> y <code>0002</code> aplicadas en PostgreSQL 18 local.</li>
+</ul>
+
+<h2 id="estado">11 · Estado del proyecto</h2>
+<table>
+  <thead><tr><th>Área</th><th>Estado</th><th>Detalle</th></tr></thead>
+  <tbody>
+    <tr><td>Separación API / frontend</td><td><span class="tag ok">Hecho</span></td><td>Proxy, CORS, <code>VITE_API_URL</code> y <code>SERVE_STATIC</code>.</td></tr>
+    <tr><td>Migraciones versionadas</td><td><span class="tag ok">Hecho</span></td><td>Runner, checksum y ejecución automática.</td></tr>
+    <tr><td>API del Libro de Compras</td><td><span class="tag ok">Hecho</span></td><td>CRUD, sync, resumen, filtros y validación.</td></tr>
+    <tr><td>Persistencia desde la ficha</td><td><span class="tag ok">Hecho</span></td><td>IndexedDB + API; guardado individual y masivo.</td></tr>
+    <tr><td>Auto-completado por proveedor</td><td><span class="tag ok">Hecho</span></td><td>Razón social, condición, % Ret IVA, crédito, cuenta e ISLR.</td></tr>
+    <tr><td>Pestaña Documentos</td><td><span class="tag ok">Hecho</span></td><td>Listado, filtros, resumen y borrado.</td></tr>
+    <tr><td>Drenaje automático de la cola</td><td><span class="tag warn">Pendiente</span></td><td><code>sincronizarPendientes()</code> no se invoca al recuperar conexión.</td></tr>
+    <tr><td>Docker de la API</td><td><span class="tag warn">Pendiente</span></td><td>Falta servicio <code>api</code> y <code>server/Dockerfile</code>.</td></tr>
+    <tr><td>Documentación del análisis</td><td><span class="tag warn">Pendiente</span></td><td><code>ANALISIS-MODULO-COMPRAS.md</code> no refleja el modelo plano.</td></tr>
+    <tr><td>TXT / XML del SENIAT</td><td><span class="tag danger">Bloqueado</span></td><td>Paso 3 a la espera de los formatos oficiales.</td></tr>
+    <tr><td>Calibración 75 % / 100 %</td><td><span class="tag warn">Pendiente</span></td><td>Faltan las facturas originales de los 43 comprobantes.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="deuda">12 · Deuda técnica</h2>
+<table>
+  <thead><tr><th>Tema</th><th>Impacto</th><th>Acción sugerida</th></tr></thead>
+  <tbody>
+    <tr><td>La cola offline no se drena sola</td><td>Un documento puede quedar pendiente hasta que el usuario vuelva a guardar.</td><td>Invocar <code>sincronizarPendientes()</code> al iniciar y al recuperar conexión.</td></tr>
+    <tr><td><code>server/schema.sql</code> convive con las migraciones</td><td>Dos fuentes de esquema; el SQL no incluye <code>compras_documentos</code>.</td><td>Retirarlo o generarlo desde las migraciones.</td></tr>
+    <tr><td><code>docker-compose.yml</code> sin servicio <code>api</code></td><td>El despliegue con Docker está incompleto.</td><td>Añadir el servicio y montar las migraciones.</td></tr>
+    <tr><td><code>guardarDocumento()</code> sin uso</td><td>Código muerto que confunde el flujo.</td><td>Eliminarlo o usarlo para ediciones puntuales.</td></tr>
+    <tr><td>Comentario desactualizado en <code>comprasDb.js</code></td><td>Habla de <code>false</code> pero se guarda <code>0/1</code>.</td><td>Corregir el comentario.</td></tr>
+    <tr><td>Sin suite de pruebas automatizada</td><td>Las verificaciones fueron scripts temporales.</td><td>Convertirlas en pruebas del repositorio.</td></tr>
+    <tr><td><code>estado</code> siempre <code>BORRADOR</code></td><td>No hay interfaz para validar o enviar.</td><td>Definir el flujo de estados en el paso 2/3.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="abierto">13 · Decisiones abiertas</h2>
+<table>
+  <thead><tr><th>Tema</th><th>Pregunta pendiente</th></tr></thead>
+  <tbody>
+    <tr><td>Numeración de comprobantes</td><td>¿El ERP heredado sigue emitiendo? ¿Quién numera para evitar duplicados?</td></tr>
+    <tr><td>Retención 75 % / 100 %</td><td>¿Qué proveedores aplican 100 % y cómo se identifica en la factura?</td></tr>
+    <tr><td>Sustraendo ISLR</td><td>¿Se expresa en UT o en bolívares?</td></tr>
+    <tr><td>Formato oficial</td><td>Falta el TXT y el XML del SENIAT para implementar el paso 3.</td></tr>
+    <tr><td>Entorno de producción</td><td>¿API en el mismo dominio o separada? ¿Docker o servicio del sistema?</td></tr>
+  </tbody>
+</table>
+
+<h2 id="anexos">14 · Anexos</h2>
+<h3>14.1 · Archivos clave</h3>
+<table>
+  <thead><tr><th>Ruta</th><th>Contenido</th></tr></thead>
+  <tbody>
+    <tr><td><code>server/index.js</code></td><td>API Express, CORS, <code>/api/health</code> y montaje de rutas.</td></tr>
+    <tr><td><code>server/routes/compras.js</code></td><td>CRUD, sync, resumen y validación fiscal.</td></tr>
+    <tr><td><code>server/migrations/0001_base.sql</code></td><td>Esquema base.</td></tr>
+    <tr><td><code>server/migrations/0002_compras.sql</code></td><td><code>compras_documentos</code> y ampliación de proveedores.</td></tr>
+    <tr><td><code>server/migrate.mjs</code></td><td>Runner de migraciones.</td></tr>
+    <tr><td><code>server/dbAdmin.mjs</code></td><td>Pool, parsers de fecha y utilidades de administración.</td></tr>
+    <tr><td><code>src/services/compras.js</code></td><td>Reglas fiscales y capa de servicio del front.</td></tr>
+    <tr><td><code>src/stores/comprasDb.js</code></td><td>Persistencia local de documentos.</td></tr>
+    <tr><td><code>src/components/DataPreview.vue</code></td><td>Ficha única de compra.</td></tr>
+    <tr><td><code>src/components/ComprasDocumentos.vue</code></td><td>Listado persistido.</td></tr>
+    <tr><td><code>src/utils/excelTemplate.js</code></td><td>Orden oficial de las 25 columnas.</td></tr>
+    <tr><td><code>vite.config.js</code></td><td>Proxy <code>/api</code> y configuración PWA.</td></tr>
+    <tr><td><code>scripts/dev.mjs</code></td><td>Lanzador de API + frontend.</td></tr>
+  </tbody>
+</table>
+
+<h3>14.2 · Glosario</h3>
+<table>
+  <thead><tr><th>Término</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td>ocr</td><td>Reconocimiento óptico de caracteres.</td></tr>
+    <tr><td>pc</td><td>Número de control del documento fiscal.</td></tr>
+    <tr><td>zi</td><td>Zona de renta o tipo de documento.</td></tr>
+    <tr><td>ut</td><td>Unidad tributaria.</td></tr>
+    <tr><td>igtf</td><td>Impuesto a las Grandes Transacciones Financieras.</td></tr>
+    <tr><td>upsert</td><td>Insertar o actualizar según exista la clave.</td></tr>
+  </tbody>
+</table>
+
+<div class="docfooter">
+  <span>DualLedger · Documentación técnica · v1.0</span>
+  <span>Generada con <code>node docs/build-docs.mjs</code></span>
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DualLedger — Guía local y mapa de servicios</title>
+<style>
+:root{
+  --primary:#1a56db; --primary-dark:#1e3a8a; --ink:#0f172a; --muted:#475569;
+  --line:#e2e8f0; --soft:#f8fafc; --ok:#15803d; --warn:#b45309; --danger:#b91c1c;
+}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#eef2f7;color:var(--ink);font-family:'Segoe UI',system-ui,Arial,sans-serif;font-size:15px;line-height:1.6}
+.sheet{max-width:920px;margin:32px auto;background:#fff;padding:56px 64px;border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.12)}
+.cover{padding-bottom:26px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.cover img.logo{width:76px;height:76px;border-radius:16px;display:block;margin-bottom:18px}
+.eyebrow{color:var(--primary);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:34px;line-height:1.15;margin:8px 0 12px;letter-spacing:-.02em}
+.lead{font-size:17px;color:var(--muted);max-width:660px}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px;margin-top:24px;font-size:13px}
+.meta div{display:flex;gap:8px}
+.meta b{min-width:104px;color:var(--muted);font-weight:600;flex:none}
+h2{font-size:23px;margin:38px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line);letter-spacing:-.01em}
+h3{font-size:16.5px;margin:24px 0 8px}
+h4{font-size:13px;margin:18px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:4px 0}
+code{font-family:'Cascadia Mono',Consolas,monospace;font-size:.86em;background:#f1f5f9;border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12px;line-height:1.5}
+pre code{background:none;border:0;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;margin:14px 0 18px;font-size:13px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f1f5f9;font-weight:700;color:#334155}
+tbody tr:nth-child(even){background:#fbfcfe}
+.toc{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:18px 0 8px}
+.toc ol{columns:2;column-gap:36px;margin:0;padding-left:20px;font-size:14px}
+.toc a{color:var(--primary);text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.callout{border-radius:10px;padding:12px 16px;margin:16px 0;border:1px solid;font-size:13.5px}
+.callout p:last-child{margin-bottom:0}
+.callout.info{background:#eff6ff;border-color:#bfdbfe}
+.callout.ok{background:#f0fdf4;border-color:#bbf7d0}
+.callout.warn{background:#fffbeb;border-color:#fde68a}
+.callout.danger{background:#fef2f2;border-color:#fecaca}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.card h4{margin-top:0;margin-bottom:4px}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.02em;white-space:nowrap}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.warn{background:#fef3c7;color:#92400e}
+.tag.danger{background:#fee2e2;color:#991b1b}
+.tag.info{background:#dbeafe;color:#1e40af}
+.tag.mut{background:#f1f5f9;color:#475569}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.steps{counter-reset:step;list-style:none;padding-left:0}
+.steps>li{counter-increment:step;position:relative;padding:10px 14px 10px 46px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fcfdff}
+.steps>li::before{content:counter(step);position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.docfooter{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 20px}.grid2{grid-template-columns:1fr}.toc ol{columns:1}.meta{grid-template-columns:1fr}}
+@page{size:A4;margin:14mm 13mm 15mm}
+@media print{
+  body{background:#fff;font-size:11.5pt}
+  .sheet{max-width:none;margin:0;padding:0;border-radius:0;box-shadow:none}
+  h1{font-size:26pt}
+  h2{font-size:16pt;margin-top:20px}
+  h3{font-size:12.5pt}
+  table,.callout,.card,.toc,pre,.steps>li{break-inside:avoid}
+  h2,h3,h4{break-after:avoid}
+  a{color:inherit;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<header class="cover">
+  <img class="logo" src="img/logo.png" alt="DualLedger">
+  <div class="eyebrow">DualLedger — Guía operativa</div>
+  <h1>Correr la aplicación en local y mapa de servicios</h1>
+  <p class="lead">Dos guías en un solo documento: (1) cómo levantar backend y frontend integrados en tu máquina, incluida la conexión desde pgAdmin, y (2) qué servicios del backend consume el frontend actualmente.</p>
+  <div class="meta">
+    <div><b>Proyecto</b><span>DualLedger — frontend + backend</span></div>
+    <div><b>Fecha</b><span>08/12/2026</span></div>
+    <div><b>Entorno</b><span>Windows 11 · Node · PostgreSQL 18</span></div>
+    <div><b>Backend</b><span><code>DualLedger-API</code> · Express · :8787</span></div>
+    <div><b>Frontend</b><span><code>image-info-pwa</code> · Vue + Vite · :3000</span></div>
+    <div><b>Base de datos</b><span><code>dualledger</code> · puerto 5432</span></div>
+  </div>
+</header>
+
+<nav class="toc">
+  <ol>
+    <li><a href="#requisitos">Requisitos</a></li>
+    <li><a href="#correr">Correr la aplicación (2 terminales)</a></li>
+    <li><a href="#verificacion">Verificación rápida</a></li>
+    <li><a href="#pgadmin">pgAdmin: ver la base de datos</a></li>
+    <li><a href="#servicios">Servicios del backend que usa el front</a></li>
+    <li><a href="#externos">Lo que NO va por tu backend</a></li>
+    <li><a href="#resumen-servicios">Resumen del flujo</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="requisitos">1 · Requisitos</h2>
+<p>Para correr la aplicación completa en local necesitas:</p>
+<table>
+  <thead><tr><th>Requisito</th><th>Para qué</th><th>Verificación</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Node.js</strong></td><td>Ejecutar la API y el frontend (Vite)</td><td><code>node -v</code></td></tr>
+    <tr><td><strong>PostgreSQL 18</strong> corriendo</td><td>Base de datos <code>dualledger</code></td><td>Servicio <code>postgresql-x64-18</code> en <em>Services</em> = <em>Running</em>, puerto 5432</td></tr>
+    <tr><td><strong>Repo backend</strong> <code>DualLedger-API</code></td><td>API Express + Worker SENIAT</td><td>Carpeta con <code>package.json</code></td></tr>
+    <tr><td><strong>Repo frontend</strong> <code>Image-Info\image-info-pwa</code></td><td>SPA Vue</td><td>Carpeta con <code>package.json</code></td></tr>
+    <tr><td><strong><code>.env</code> de cada repo</strong></td><td>Config local (no se commitean)</td><td>Backend: <code>DATABASE_URL</code>, <code>PORT</code>, <code>ADMIN_TOKEN</code>, <code>DUALLEDGER_ADMIN_PASSWORD</code> · Frontend: <code>VITE_ADMIN_TOKEN</code> (mismo valor que el del backend)</td></tr>
+  </tbody>
+</table>
+<div class="callout info">
+  <p><strong>La base de datos se inicializa sola.</strong> El backend tiene hooks <code>predev</code>/<code>prestart</code> que ejecutan <code>server/init-db.mjs</code> y aplican las migraciones pendientes (0001–0006). No hace falta crear tablas a mano.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="correr">2 · Correr la aplicación (2 terminales)</h2>
+<p>Se levantan por separado — backend primero, frontend después — y quedan integrados por el proxy de Vite.</p>
+
+<h3>Terminal 1 — Backend (API)</h3>
+<pre><code>cd C:\Users\Usuario\OneDrive\Documents\algo\DualLedger-API
+npm install        <span class="muted"># solo la primera vez</span>
+npm run dev        <span class="muted"># arranca en http://127.0.0.1:8787</span></code></pre>
+
+<h3>Terminal 2 — Frontend (SPA)</h3>
+<pre><code>cd C:\Users\Usuario\OneDrive\Documents\algo\Image-Info\image-info-pwa
+npm install        <span class="muted"># solo la primera vez</span>
+npm run dev        <span class="muted"># arranca en http://localhost:3000</span></code></pre>
+
+<div class="callout ok">
+  <p><strong>Integración automática.</strong> El proxy de Vite redirige <code>/api</code> → <code>http://127.0.0.1:8787</code> (configurable con <code>VITE_API_PROXY_TARGET</code>). <strong>No hay que configurar nada más:</strong> el frontend habla con <code>/api</code> y el proxy se encarga.</p>
+</div>
+
+<h3 id="verificacion">3 · Verificación rápida</h3>
+<table>
+  <thead><tr><th>Qué probar</th><th>Dónde</th><th>Esperado</th></tr></thead>
+  <tbody>
+    <tr><td>App</td><td><code>http://localhost:3000</code></td><td>Carga la SPA</td></tr>
+    <tr><td>Login</td><td>usuario <code>admin</code></td><td>Contraseña local <code>8b7hxwzg9m68djapf2tpwzcj</code></td></tr>
+    <tr><td>API directa</td><td><code>http://127.0.0.1:8787/api/health</code></td><td><code>{"ok":true,...}</code></td></tr>
+    <tr><td>Swagger</td><td><code>http://127.0.0.1:8787/api/docs/</code></td><td>Interfaz de documentación</td></tr>
+    <tr><td>Proxy</td><td><code>http://localhost:3000/api/health</code></td><td>Misma respuesta que la API directa</td></tr>
+    <tr><td>Admin DB</td><td>Panel de herramientas en la app</td><td>Con <code>VITE_ADMIN_TOKEN</code> configurado responde; sin él, 403</td></tr>
+  </tbody>
+</table>
+<div class="callout warn">
+  <p><strong>La contraseña por defecto <code>admin123</code> ya no sirve.</strong> Se cambió con <code>DUALLEDGER_ADMIN_PASSWORD</code> y el archivo <code>server/usuarios.json</code> fue regenerado. Si algún día quieres re-migrar la contraseña: borra <code>server/usuarios.json</code>, define la env y reinicia (solo se aplica en el primer arranque).</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="pgadmin">4 · pgAdmin: ver la base de datos</h2>
+<p><strong>Si abriste pgAdmin y no ves la BD, no es un problema de la base:</strong> la BD <code>dualledger</code> existe y responde (12 tablas, 6 migraciones). Simplemente pgAdmin no tiene registrado el servidor. Hay que crear la conexión:</p>
+
+<ol class="steps">
+  <li><strong>Registrar el servidor.</strong> Abre pgAdmin → clic derecho en <strong>Servers</strong> → <strong>Register</strong> → <strong>Server…</strong></li>
+  <li><strong>Pestaña General:</strong> Name = <code>DualLedger</code>.</li>
+  <li><strong>Pestaña Connection:</strong>
+    <table>
+      <thead><tr><th>Campo</th><th>Valor</th></tr></thead>
+      <tbody>
+        <tr><td>Host</td><td><code>localhost</code></td></tr>
+        <tr><td>Port</td><td><code>5432</code></td></tr>
+        <tr><td>Maintenance database</td><td><code>postgres</code></td></tr>
+        <tr><td>Username</td><td><code>dualledger</code></td></tr>
+        <tr><td>Password</td><td><code>dualledger</code> <span class="muted">(marca “Save password”)</span></td></tr>
+        <tr><td>SSL</td><td><code>prefer</code></td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li><strong>Save.</strong> Después ve a <code>Servers → Databases → dualledger → Schemas → public → Tables</code>.</li>
+</ol>
+
+<div class="callout danger">
+  <p><strong>El usuario es <code>dualledger</code>, no <code>postgres</code>.</strong> El rol <code>postgres</code> no tiene permisos sobre esta base en tu instalación; con él pgAdmin no conecta.</p>
+</div>
+
+<h3>Tablas que deberías ver (12)</h3>
+<p class="small muted">activos_fijos · articulos · compras · compras_documentos · conceptos_islr · cuentas_contables · documentos_no_fiscales · numeradores_serie · parametros · proveedores · rif_cache · schema_migrations</p>
+
+<!-- ============================================================ -->
+<h2 id="servicios">5 · Servicios del backend que usa el frontend</h2>
+<p>Todo lo que el frontend solicita al backend pasa por la base <code>/api</code> (resuelta por <code>resolveApiBase()</code> en <code>src/utils/api.js</code>). Autenticación, módulos y panel admin comparten ese punto de entrada:</p>
+
+<h3>5.1 Autenticación</h3>
+<table>
+  <thead><tr><th>Llamada</th><th>Uso</th><th>Origen en el front</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /api/auth/login</code></td><td>Login → JWT; toda la sesión cuelga de este token</td><td><code>utils/auth.js</code></td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 Consultas SENIAT (verificación de RIF)</h3>
+<table>
+  <thead><tr><th>Llamada</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /api/lookup</code></td><td>Buscar RIF</td></tr>
+    <tr><td><code>POST /api/captcha</code></td><td>Obtener captcha</td></tr>
+    <tr><td><code>POST /api/verify</code></td><td>Verificar código del captcha</td></tr>
+  </tbody>
+</table>
+<div class="callout info">
+  <p><strong>El SENIAT va por tu API, no por el Worker de Cloudflare.</strong> <code>utils/seniat.js</code> usa la misma base que el resto (<code>resolveApiBase()</code> → <code>/api</code>) y añade el <code>Authorization: Bearer</code>. La API ejecuta la lógica SENIAT directamente con <code>shared/seniat.mjs</code>.</p>
+</div>
+
+<h3>5.3 Maestros contables</h3>
+<table>
+  <thead><tr><th>Rutas</th><th>Módulo</th></tr></thead>
+  <tbody>
+    <tr><td><code>/api/proveedores</code> (GET, <code>/sync</code>, <code>/delete</code>)</td><td>Proveedores</td></tr>
+    <tr><td><code>/api/accounts/sync</code></td><td>Cuentas contables</td></tr>
+    <tr><td><code>/api/conceptos_islr/sync</code></td><td>Conceptos ISLR</td></tr>
+    <tr><td><code>/api/parametros/sync</code></td><td>Parámetros (empresa)</td></tr>
+  </tbody>
+</table>
+
+<h3>5.4 Libro de Compras</h3>
+<table>
+  <thead><tr><th>Ruta</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>/api/compras/documentos</code> — GET</td><td>Listado con filtros</td></tr>
+    <tr><td><code>/api/compras/documentos/sync</code> — POST</td><td>Sincronización desde IndexedDB (offline-first)</td></tr>
+    <tr><td><code>/api/compras/documentos/{uid}</code> — PUT / DELETE</td><td>Editar / eliminar</td></tr>
+    <tr><td><code>/api/compras/documentos/resumen</code> — GET</td><td>Resumen del libro</td></tr>
+  </tbody>
+</table>
+
+<h3>5.5 Módulos (CRUD sync/delete)</h3>
+<table>
+  <thead><tr><th>Rutas</th><th>Módulo</th></tr></thead>
+  <tbody>
+    <tr><td><code>/api/activos-fijos</code> (GET, <code>/sync</code>, <code>/delete</code>)</td><td>Activos fijos</td></tr>
+    <tr><td><code>/api/articulos</code> (GET, <code>/sync</code>, <code>/delete</code>)</td><td>Artículos</td></tr>
+    <tr><td><code>/api/documentos-no-fiscales</code> (GET, <code>/sync</code>, <code>/delete</code>)</td><td>Documentos no fiscales</td></tr>
+  </tbody>
+</table>
+
+<h3>5.6 Panel de administración (<code>services/apiAdmin.js</code>)</h3>
+<table>
+  <thead><tr><th>Rutas</th><th>Uso</th></tr></thead>
+  <tbody>
+    <tr><td><code>/api/admin/status</code>, <code>/db/up</code>, <code>/db/down</code>, <code>/db/connect</code></td><td>Estado y conexión de la BD</td></tr>
+    <tr><td><code>/api/admin/tables</code>, <code>/tables/{name}</code>, <code>rows</code> (POST/PUT/DELETE)</td><td>Explorar y editar tablas</td></tr>
+    <tr><td><code>/api/admin/export/{name}</code>, <code>/export/all</code>, <code>/import/sql</code></td><td>Exportar / importar datos</td></tr>
+    <tr><td><code>GET /api/</code></td><td><code>SeniatSetup</code> comprueba que la API responda</td></tr>
+  </tbody>
+</table>
+<div class="callout warn">
+  <p><strong>Requieren el header <code>X-Admin-Token</code></strong> (valor de <code>VITE_ADMIN_TOKEN</code> en el front / <code>ADMIN_TOKEN</code> en la API). Sin él la ruta responde <strong>403</strong>. En producción no se rellena <code>VITE_ADMIN_TOKEN</code> (quedaría en el bundle): se usa Swagger o curl.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="externos">6 · Lo que NO va por tu backend</h2>
+<table>
+  <thead><tr><th>Servicio</th><th>Destino</th><th>Nota</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Gemini API</strong> (OCR / captcha)</td><td><code>generativelanguage.googleapis.com</code></td><td>API key guardada por el usuario</td></tr>
+    <tr><td><strong>Worker Cloudflare SENIAT</strong></td><td><code>dual-ledger-seniat.eder-bm2014.workers.dev</code></td><td>Solo si hay override en localStorage (<code>dualledger:apiUrl</code>) o <code>VITE_SENIAT_WORKER_URL</code> en el build. <strong>En tu setup actual no se usa</strong>; queda como respaldo/servicio alternativo.</td></tr>
+    <tr><td><strong>Sanear catálogo</strong></td><td>Google Sheets</td><td>Catálogo público de referencia</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="resumen-servicios">7 · Resumen del flujo</h2>
+<div class="grid2">
+  <div class="card">
+    <h4>En local</h4>
+    <pre style="font-size:11.5px"><code>Navegador
+  │  http://localhost:3000
+  ▼
+Vite (SPA Vue)  ──proxy /api──►  Express :8787
+                                    │
+                                    ├── PostgreSQL :5432 (dualledger)
+                                    └── SENIAT (consulta directa
+                                        vía shared/seniat.mjs)</code></pre>
+  </div>
+  <div class="card">
+    <h4>Capas de seguridad</h4>
+    <ul class="small">
+      <li><strong>JWT</strong> en todas las rutas de negocio (401 sin sesión).</li>
+      <li><strong><code>X-Admin-Token</code></strong> en <code>/api/admin/*</code> (403 sin token).</li>
+      <li><strong>Públicas:</strong> <code>GET /</code>, <code>GET /health</code>, <code>POST /auth/login</code>, <code>/api/docs</code> y <code>/api/openapi.json</code>.</li>
+      <li><strong>CORS cerrado</strong> por defecto; <strong>rate-limit</strong> 600 req/15 min (60 admin, 30 login) + <code>helmet</code>.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="docfooter">
+  <span>DualLedger — Guía local y mapa de servicios — 08/12/2026</span>
+  <span>Basado en el estado de <code>develop</code> (front <code>376a99e</code> · back <code>d1cecee</code>)</span>
+</div>
+
+</div>
+</body>
+</html>

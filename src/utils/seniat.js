@@ -1,12 +1,14 @@
-import Tesseract from 'tesseract.js'
+﻿import Tesseract from 'tesseract.js'
+import { getAiProvider } from './apiKey'
 import { transcribeCaptchaWithGemini } from './gemini'
+import { transcribeCaptchaWithNvidia } from './nvidia'
 import { resolveApiBase } from './api.js'
 import { leerToken } from './session.js'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
 const ATTEMPT_DELAY_MS = 3000
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 días
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 dÃ­as
 
 function workerUrl() {
   return resolveApiBase()
@@ -17,21 +19,14 @@ function workerAvailable() {
 }
 
 function normalizeRif(rif) {
-  // Misma regla que el back (DualLedger-API, shared/seniat.mjs): el front
-  // no puede importar del repo del API, así que se replica para que la
-  // cache local, /lookup y /verify usen la misma clave.
-  const crudo = String(rif || '').trim().toUpperCase()
-  // J-500821484-4 (forma oficial) -> J500821484 (sin dígito de verificación)
-  const oficial = crudo.match(/^([VEJPGC])-(\d{9})-(\d)$/)
-  if (oficial) return oficial[1] + oficial[2]
-  return crudo.replace(/[\s-]/g, '')
+  return String(rif || '').replace(/[\s-]/g, '').toUpperCase()
 }
 
 function sanitizeCaptcha(text) {
   return String(text || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 10)
 }
 
-const ERROR_NAME_PATTERN = /no\s+coincide|el\s+c[dó]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
+const ERROR_NAME_PATTERN = /no\s+coincide|el\s+c[dÃ³]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
 
 function isErrorMessageLike(value) {
   return ERROR_NAME_PATTERN.test(String(value || ''))
@@ -47,7 +42,7 @@ function readCache(rif) {
     if (!raw) return null
     const data = JSON.parse(raw)
     if (!data) return null
-    // TTL: expira a los 30 días
+    // TTL: expira a los 30 dÃ­as
     if (data.consultadoEn && Date.now() - data.consultadoEn > CACHE_TTL_MS) {
       return null
     }
@@ -66,10 +61,10 @@ function writeCache(rif, data) {
 
 async function postJson(path, body, signal, timeoutMs = 20000) {
   const base = workerUrl()
-  if (!base) throw new Error('El servicio SENIAT no está configurado. Usa el botón \u2699 Herramientas.')
+  if (!base) throw new Error('El servicio SENIAT no estÃ¡ configurado. Usa el botÃ³n \u2699 Herramientas.')
   // Timeout propio: sin esto una llamada colgada deja el spinner activo para siempre.
   const composed = composeSignals(signal, timeoutMs)
-  // JWT de la sesión: las rutas SENIAT de la API lo exigen (el
+  // JWT de la sesiÃ³n: las rutas SENIAT de la API lo exigen (el
   // Worker externo lo ignora, solo lo recibe de extra).
   const token = leerToken()
   const headers = { 'Content-Type': 'application/json' }
@@ -93,21 +88,21 @@ async function postJson(path, body, signal, timeoutMs = 20000) {
     composed.dispose()
   }
   if (!res.ok) {
-    // Leer el cuerpo del error para mostrar un mensaje útil (p. ej. SENIAT caído).
+    // Leer el cuerpo del error para mostrar un mensaje Ãºtil (p. ej. SENIAT caÃ­do).
     let detail = ''
     try {
       const errBody = await res.json()
       detail = errBody.detail || errBody.error || ''
     } catch { /* cuerpo no JSON */ }
-    const err = new Error(detail || `Worker respondió HTTP ${res.status}`)
+    const err = new Error(detail || `Worker respondiÃ³ HTTP ${res.status}`)
     err.status = res.status
     throw err
   }
   return res.json()
 }
 
-// Combina un AbortSignal externo con un timeout propio, devolviendo también
-// un flag `timedOut` para poder distinguir timeout de cancelación del usuario.
+// Combina un AbortSignal externo con un timeout propio, devolviendo tambiÃ©n
+// un flag `timedOut` para poder distinguir timeout de cancelaciÃ³n del usuario.
 function composeSignals(externalSignal, timeoutMs) {
   const controller = new AbortController()
   let timedOut = false
@@ -135,7 +130,7 @@ function composeSignals(externalSignal, timeoutMs) {
 }
 
 // Garantiza que una promesa (p. ej. el modal de captcha manual) SIEMPRE se
-// resuelva o rechace. Sin esto, un cierre inesperado deja la verificación
+// resuelva o rechace. Sin esto, un cierre inesperado deja la verificaciÃ³n
 // colgada para siempre y solo un Ctrl+F5 la recupera.
 function withTimeout(promise, ms, message) {
   let timer = null
@@ -152,24 +147,27 @@ function withTimeout(promise, ms, message) {
 const CAPTCHA_WAIT_TIMEOUT_MS = 120000 // 2 min para que el usuario escriba el código
 const TESSERACT_TIMEOUT_MS = 45000
 
-async function solveCaptchaWithGemini(base64Image, signal) {
-  const text = await transcribeCaptchaWithGemini(base64Image, { signal })
+async function solveCaptchaWithAi(base64Image, signal) {
+  const provider = getAiProvider()
+  const text = provider === 'nvidia'
+    ? await transcribeCaptchaWithNvidia(base64Image, { signal })
+    : await transcribeCaptchaWithGemini(base64Image, { signal })
   const clean = sanitizeCaptcha(text)
-  if (!clean) throw new Error('Gemini no pudo leer el captcha')
+  if (!clean) throw new Error((provider === 'nvidia' ? 'NVIDIA' : 'Gemini') + ' no pudo leer el captcha')
   return clean
 }
 
 async function solveCaptchaWithTesseract(base64Image) {
   const dataUrl = `data:image/jpeg;base64,${base64Image}`
   // Tesseract no acepta AbortSignal: lo protegemos con un timeout propio
-  // para que un worker colgado no deje la verificación pendiente para siempre.
+  // para que un worker colgado no deje la verificaciÃ³n pendiente para siempre.
   const result = await withTimeout(
     Tesseract.recognize(dataUrl, 'eng', {
       tessedit_pageseg_mode: '7',
       tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
     }),
     TESSERACT_TIMEOUT_MS,
-    'Tesseract tardó demasiado en leer el captcha'
+    'Tesseract tardÃ³ demasiado en leer el captcha'
   )
   const clean = sanitizeCaptcha(result.data.text)
   if (!clean) throw new Error('Tesseract no pudo leer el captcha')
@@ -178,7 +176,7 @@ async function solveCaptchaWithTesseract(base64Image) {
 
 function throwIfAborted(signal) {
   if (signal && signal.aborted) {
-    const err = new Error('Verificación cancelada')
+    const err = new Error('VerificaciÃ³n cancelada')
     err.name = 'AbortError'
     throw err
   }
@@ -187,7 +185,7 @@ function throwIfAborted(signal) {
 async function delay(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
-      const err = new Error('Verificación cancelada')
+      const err = new Error('VerificaciÃ³n cancelada')
       err.name = 'AbortError'
       return reject(err)
     }
@@ -197,7 +195,7 @@ async function delay(ms, signal) {
     }, ms)
     const onAbort = () => {
       clearTimeout(t)
-      const err = new Error('Verificación cancelada')
+      const err = new Error('VerificaciÃ³n cancelada')
       err.name = 'AbortError'
       reject(err)
     }
@@ -211,7 +209,7 @@ export async function lookupSharedCache(rif, signal) {
     if (lookup && lookup.hit && lookup.ok) return lookup
   } catch (e) {
     if (e && e.name === 'AbortError') throw e
-    console.warn('[SENIAT] lookup en cache compartida falló:', e)
+    console.warn('[SENIAT] lookup en cache compartida fallÃ³:', e)
   }
   return null
 }
@@ -219,7 +217,7 @@ export async function lookupSharedCache(rif, signal) {
 export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, onCaptchaNeeded } = {}) {
   const normalized = normalizeRif(rif)
   if (!normalized) throw new Error('No hay RIF para verificar')
-  if (!workerAvailable()) throw new Error('El servicio SENIAT no está configurado. Usa el botón \u2699 Herramientas.')
+  if (!workerAvailable()) throw new Error('El servicio SENIAT no estÃ¡ configurado. Usa el botÃ³n \u2699 Herramientas.')
 
   if (!forceRefresh) {
     const local = readCache(normalized)
@@ -256,7 +254,7 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
       if (detail.includes('Timeout') || detail.includes('timeout') || detail.includes('aborted')) {
         lastErr = new Error('El SENIAT no responde. Puede estar temporalmente fuera de servicio. Intenta de nuevo en unos minutos.')
       } else if (detail.includes('ECONNREFUSED') || detail.includes('fetch failed')) {
-        lastErr = new Error('No se pudo conectar con el SENIAT. Verifica tu conexión a internet.')
+        lastErr = new Error('No se pudo conectar con el SENIAT. Verifica tu conexiÃ³n a internet.')
       } else {
         lastErr = new Error(errMsg)
       }
@@ -267,11 +265,11 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
     let codigo = null
     if (typeof onCaptchaNeeded === 'function') {
       try {
-        // Watchdog: si el modal no se cierra (promesa huérfana), cortamos igual.
+        // Watchdog: si el modal no se cierra (promesa huÃ©rfana), cortamos igual.
         const manual = await withTimeout(
           onCaptchaNeeded(captcha),
           CAPTCHA_WAIT_TIMEOUT_MS,
-          'Se agotó el tiempo de espera del captcha. Intenta de nuevo.'
+          'Se agotÃ³ el tiempo de espera del captcha. Intenta de nuevo.'
         )
         codigo = sanitizeCaptcha(manual)
       } catch (e) {
@@ -280,10 +278,10 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
       }
     } else {
       try {
-        codigo = await solveCaptchaWithGemini(captcha.imageBase64, signal)
+        codigo = await solveCaptchaWithAi(captcha.imageBase64, signal)
       } catch (e) {
         if (e && e.name === 'AbortError') throw e
-        console.warn('[SENIAT] Gemini falló en captcha, usando Tesseract:', e)
+        console.warn('[SENIAT] Gemini fallÃ³ en captcha, usando Tesseract:', e)
         try {
           codigo = await solveCaptchaWithTesseract(captcha.imageBase64)
         } catch (e2) {
@@ -296,7 +294,7 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
 
     let verify
     try {
-      // `token` y `cookies` son la sesión del captcha: el SENIAT los
+      // `token` y `cookies` son la sesiÃ³n del captcha: el SENIAT los
       // exige en la consulta (sin ellos responde CAPTCHA_INVALID).
       verify = await postJson('/verify', {
         rif: normalized,
@@ -337,8 +335,12 @@ export async function verificarRifEnSeniat(rif, { forceRefresh = false, signal, 
       await delay(ATTEMPT_DELAY_MS, signal)
       continue
     }
-    throw new Error(verify.error || 'El SENIAT no devolvió datos')
+    throw new Error(verify.error || 'El SENIAT no devolviÃ³ datos')
   }
 
   throw lastErr || new Error('No se pudo verificar el RIF en el SENIAT')
 }
+
+
+
+

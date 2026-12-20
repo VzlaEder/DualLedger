@@ -24,7 +24,9 @@ export default [
       'coverage/**',
       '**/*.d.ts',
       // Scripts de depuración locales (no se commitean)
-      'debug_*.mjs'
+      'debug_*.mjs',
+      // Herramientas/docs locales (fuera del app)
+      'docs/**'
     ]
   },
 

@@ -1,7 +1,7 @@
-<template>
+﻿<template>
   <div class="preview">
     <div class="section-header">
-      <h2>&#128203; Datos Extraídos</h2>
+      <h2>&#128203; Datos ExtraÃ­dos</h2>
       <div class="header-actions">
         <span class="record-count">{{ records.length }} registro(s)</span>
         <span v-if="pendientesSync > 0" class="sync-tag pendiente" title="Documentos sin sincronizar">
@@ -37,7 +37,7 @@
     </div>
 
     <div class="source-summary" v-if="sourceGroups.length > 0">
-      <p class="source-label">Imágenes procesadas:</p>
+      <p class="source-label">ImÃ¡genes procesadas:</p>
       <div class="source-chips">
         <span v-for="src in sourceGroups" :key="src.name" class="source-chip">
           {{ src.name }} ({{ src.count }})
@@ -48,9 +48,9 @@
     <div v-if="records.length === 0" class="empty-state">
       <div class="empty-icon">&#128196;</div>
       <p>No se encontraron registros</p>
-      <p class="empty-hint">Sube imágenes para extraer datos automáticamente</p>
+      <p class="empty-hint">Sube imÃ¡genes para extraer datos automÃ¡ticamente</p>
       <button class="btn btn-outline" @click="$emit('go-upload')">
-        &#128228; Subir Imágenes
+        &#128228; Subir ImÃ¡genes
       </button>
       <button class="btn btn-outline" style="margin-top: 8px" @click="$emit('add-record')">
         &#10010; Agregar Registro Manual
@@ -64,7 +64,7 @@
             <span class="record-num">#{{ record.nro }}</span>
             <span v-if="record.source" class="record-source">{{ record.source }}</span>
             <span v-if="record.engine" class="engine-tag" :class="record.engine">
-              {{ record.engine === 'gemini' ? '&#9889; AI' : '&#128269; Tesseract' }}
+              {{ record.engine === 'gemini' ? '&#9889; Gemini' : (record.engine === 'nvidia' ? '&#9889; NVIDIA' : '&#128269; Tesseract') }}
             </span>
             <span v-if="record.tipoDocumento && record.tipoDocumento !== 'otro'" class="doc-type-tag">
               {{ docTypeLabel(record.tipoDocumento) }}
@@ -90,7 +90,7 @@
               v-if="seniatBusy[record.uid]"
               class="seniat-cancel"
               @click.stop="cancelarSENIAT(record.uid)"
-              title="Cancelar la verificación en curso"
+              title="Cancelar la verificaciÃ³n en curso"
             >
               &#10005; Cancelar
             </button>
@@ -106,7 +106,7 @@
               v-else-if="normalizeRif(record.rif)"
               class="seniat-btn"
               @click.stop="verificarSENIAT(record.uid)"
-              title="Consultar nombre real y % contribución en el SENIAT"
+              title="Consultar nombre real y % contribuciÃ³n en el SENIAT"
             >
               &#127963; Verificar SENIAT
             </button>
@@ -130,7 +130,7 @@
         </div>
 
         <div class="record-body" v-if="editingUid !== record.uid">
-          <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" title="Clic para ampliar" @click="verImagen(record.miniatura)" />
+          <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" />
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'fecha') }">
             <span class="field-label">Fecha:</span>
             <span class="field-value">{{ record.fecha || '-' }}</span>
@@ -140,24 +140,24 @@
             <span class="field-value">{{ record.rif || '-' }}</span>
           </div>
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'nombreRazon') }">
-            <span class="field-label">Nombre/Razón Social:</span>
+            <span class="field-label">Nombre/RazÃ³n Social:</span>
             <span class="field-value">{{ record.nombreRazon || '-' }}</span>
           </div>
           <div class="field-row" :class="{ doubtful: isDoubtful(record, 'porcentajeContribucion') }">
-            <span class="field-label">% Contribución:</span>
+            <span class="field-label">% ContribuciÃ³n:</span>
             <span class="field-value">{{ hasPorcentaje(record) ? record.porcentajeContribucion + '%' : '-' }}</span>
           </div>
           <div class="field-row" v-if="record.condicion">
-            <span class="field-label">Condición:</span>
+            <span class="field-label">CondiciÃ³n:</span>
             <span class="field-value">{{ record.condicion }}</span>
           </div>
           <div class="field-row" v-if="datosProveedor(record)">
             <span class="field-label">Proveedor (maestro):</span>
             <span class="field-value">
               {{ datosProveedor(record).nombre }}
-              <span class="field-note" v-if="record.diasCredito">· {{ record.diasCredito }} días de crédito</span>
-              <span class="field-note" v-if="record.codigoCuenta">· Cta. {{ record.codigoCuenta }}</span>
-              <span class="field-note" v-if="record.conceptoIslr">· ISLR {{ record.conceptoIslr }}</span>
+              <span class="field-note" v-if="record.diasCredito">Â· {{ record.diasCredito }} dÃ­as de crÃ©dito</span>
+              <span class="field-note" v-if="record.codigoCuenta">Â· Cta. {{ record.codigoCuenta }}</span>
+              <span class="field-note" v-if="record.conceptoIslr">Â· ISLR {{ record.conceptoIslr }}</span>
             </span>
           </div>
           <div class="field-row" v-if="puedeAutoCompletar(record)">
@@ -181,15 +181,15 @@
             <span class="field-value">{{ record.nroControl || '-' }}</span>
           </div>
           <div class="field-row" v-if="record.numeroMaquinaFiscal">
-            <span class="field-label">Nro. Máquina Fiscal:</span>
+            <span class="field-label">Nro. MÃ¡quina Fiscal:</span>
             <span class="field-value">{{ record.numeroMaquinaFiscal }}</span>
           </div>
           <div class="field-row" v-if="record.nroNotaCredito">
-            <span class="field-label">Nro. Nota de Crédito:</span>
+            <span class="field-label">Nro. Nota de CrÃ©dito:</span>
             <span class="field-value">{{ record.nroNotaCredito }}</span>
           </div>
           <div class="field-row" v-if="record.nroNotaDebito">
-            <span class="field-label">Nro. Nota de Débito:</span>
+            <span class="field-label">Nro. Nota de DÃ©bito:</span>
             <span class="field-value">{{ record.nroNotaDebito }}</span>
           </div>
           <div class="field-row" v-if="record.nroFacturaAfectada">
@@ -197,7 +197,7 @@
             <span class="field-value">{{ record.nroFacturaAfectada }}</span>
           </div>
           <div class="field-row" v-if="record.direccionFiscal">
-            <span class="field-label">Dirección fiscal:</span>
+            <span class="field-label">DirecciÃ³n fiscal:</span>
             <span class="field-value">{{ record.direccionFiscal }}</span>
           </div>
           <div class="field-row highlight" :class="{ doubtful: isDoubtful(record, 'totalComprasIVA') }">
@@ -209,7 +209,7 @@
             <span class="field-value">{{ montoConSigno(record, record.baseNacional) }}</span>
           </div>
           <div class="field-row">
-            <span class="field-label">Crédito Fiscal:</span>
+            <span class="field-label">CrÃ©dito Fiscal:</span>
             <span class="field-value">{{ montoConSigno(record, record.creditoFiscalNac) }}</span>
           </div>
           <div class="field-row" v-if="Number(record.baseImportacion) || Number(record.creditoFiscalImp)">
@@ -217,7 +217,7 @@
             <span class="field-value">{{ montoConSigno(record, record.baseImportacion) }}</span>
           </div>
           <div class="field-row" v-if="Number(record.baseImportacion) || Number(record.creditoFiscalImp)">
-            <span class="field-label">Crédito Fiscal Imp.:</span>
+            <span class="field-label">CrÃ©dito Fiscal Imp.:</span>
             <span class="field-value">{{ montoConSigno(record, record.creditoFiscalImp) }}</span>
           </div>
           <div class="field-row" v-if="Number(record.baseAdicional) || Number(record.creditoFiscalAdic)">
@@ -225,7 +225,7 @@
             <span class="field-value">{{ montoConSigno(record, record.baseAdicional) }}</span>
           </div>
           <div class="field-row" v-if="Number(record.baseAdicional) || Number(record.creditoFiscalAdic)">
-            <span class="field-label">Crédito Fiscal Adic.:</span>
+            <span class="field-label">CrÃ©dito Fiscal Adic.:</span>
             <span class="field-value">{{ montoConSigno(record, record.creditoFiscalAdic) }}</span>
           </div>
           <div class="field-row" v-if="Number(record.noGravadas)">
@@ -233,36 +233,36 @@
             <span class="field-value">{{ montoConSigno(record, record.noGravadas) }}</span>
           </div>
           <div class="field-row validacion" v-for="(a, i) in avisosDe(record)" :key="i" :class="a.nivel">
-            <span class="field-label">{{ a.nivel === 'error' ? '✖' : '⚠' }}</span>
+            <span class="field-label">{{ a.nivel === 'error' ? 'âœ–' : 'âš ' }}</span>
             <span class="field-value">{{ a.mensaje }}</span>
           </div>
           <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
             <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
             <span class="field-value">
-              {{ montoConSigno(record, retIvaSugerido(record)) }}
+              {{ formatAmount(retIvaSugerido(record)) }}
               <button
                 v-if="!Number(record.retIVA)"
                 class="mini-btn"
                 @click="aplicarRetIva(record.uid)"
-                title="Usar el importe calculado como retención de IVA"
+                title="Usar el importe calculado como retenciÃ³n de IVA"
               >
                 Aplicar
               </button>
-              <span v-else class="field-note">registrada: {{ montoConSigno(record, record.retIVA) }}</span>
+              <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
             </span>
           </div>
           <div class="field-row" v-if="Number(record.retIslr1) || Number(record.islr1)">
             <span class="field-label">Ret ISLR 1:</span>
             <span class="field-value">
               {{ formatAmount(record.retIslr1) }}
-              <span class="field-note" v-if="Number(record.islr1)">· I.S.L.R. (1): {{ formatAmount(record.islr1) }}</span>
+              <span class="field-note" v-if="Number(record.islr1)">Â· I.S.L.R. (1): {{ formatAmount(record.islr1) }}</span>
             </span>
           </div>
           <div class="field-row" v-if="Number(record.retIslr2) || Number(record.islr2)">
             <span class="field-label">Ret ISLR 2:</span>
             <span class="field-value">
               {{ formatAmount(record.retIslr2) }}
-              <span class="field-note" v-if="Number(record.islr2)">· I.S.L.R. (2): {{ formatAmount(record.islr2) }}</span>
+              <span class="field-note" v-if="Number(record.islr2)">Â· I.S.L.R. (2): {{ formatAmount(record.islr2) }}</span>
             </span>
           </div>
           <div class="field-row highlight" v-if="totalRetenidoDe(record) > 0">
@@ -273,23 +273,38 @@
             <span class="field-label">Total a pagar:</span>
             <span class="field-value amount">{{ formatAmount(totalAPagarDe(record)) }}</span>
           </div>
+          <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
+            <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
+            <span class="field-value">
+              {{ formatAmount(retIvaSugerido(record)) }}
+              <button
+                v-if="!Number(record.retIVA)"
+                class="mini-btn"
+                @click="aplicarRetIva(record.uid)"
+                title="Usar el importe calculado como retenciÃ³n de IVA"
+              >
+                Aplicar
+              </button>
+              <span v-else class="field-note">registrada: {{ formatAmount(record.retIVA) }}</span>
+            </span>
+          </div>
         </div>
 
         <div class="record-edit" v-else>
-          <img v-if="editForm.miniatura" :src="editForm.miniatura" class="record-thumb" alt="Factura procesada" title="Clic para ampliar" @click="verImagen(editForm.miniatura)" />
+          <img v-if="editForm.miniatura" :src="editForm.miniatura" class="record-thumb" alt="Factura procesada" />
           <div class="edit-grid">
             <div class="edit-field full">
               <label>Proveedor (maestro)</label>
               <select v-model="editForm.proveedorRif" @change="onProveedorChange">
-                <option value="">— Sin asignar —</option>
+                <option value="">â€” Sin asignar â€”</option>
                 <option v-for="p in proveedores" :key="p.rif" :value="p.rif">
                   {{ p.nombre }} ({{ p.rif }})
                 </option>
               </select>
               <small v-if="editForm.diasCredito || editForm.codigoCuenta" class="edit-hint">
-                <span v-if="editForm.diasCredito">{{ editForm.diasCredito }} días de crédito</span>
-                <span v-if="editForm.codigoCuenta">· Cuenta {{ editForm.codigoCuenta }}</span>
-                <span v-if="editForm.conceptoIslr">· ISLR {{ editForm.conceptoIslr }}</span>
+                <span v-if="editForm.diasCredito">{{ editForm.diasCredito }} dÃ­as de crÃ©dito</span>
+                <span v-if="editForm.codigoCuenta">Â· Cuenta {{ editForm.codigoCuenta }}</span>
+                <span v-if="editForm.conceptoIslr">Â· ISLR {{ editForm.conceptoIslr }}</span>
               </small>
             </div>
             <div class="edit-field">
@@ -301,7 +316,7 @@
               <input v-model="editForm.rif" type="text" placeholder="J-12345678" />
             </div>
             <div class="edit-field full">
-              <label>Nombre / Razón Social</label>
+              <label>Nombre / RazÃ³n Social</label>
               <input v-model="editForm.nombreRazon" type="text" />
             </div>
             <div class="edit-field">
@@ -311,11 +326,15 @@
               </select>
             </div>
             <div class="edit-field full">
-              <label>Dirección fiscal (cliente/proveedor)</label>
-              <input v-model="editForm.direccionFiscal" type="text" placeholder="Dirección fiscal del proveedor" />
+              <label>DirecciÃ³n fiscal (cliente/proveedor)</label>
+              <input v-model="editForm.direccionFiscal" type="text" placeholder="DirecciÃ³n fiscal del proveedor" />
             </div>
             <div class="edit-field">
-              <label>% Contribución</label>
+              <label>% ContribuciÃ³n</label>
+              <input v-model="editForm.porcentajeContribucion" type="number" step="1" min="0" max="100" />
+            </div>
+            <div class="edit-field">
+              <label>% ContribuciÃ³n</label>
               <input v-model="editForm.porcentajeContribucion" type="number" step="1" min="0" max="100" />
             </div>
             <div class="edit-field">
@@ -339,7 +358,7 @@
               <input v-model.number="editForm.alicuotaNac" type="number" @input="onCampoNumerico('alicuotaNac')" />
             </div>
             <div class="edit-field">
-              <label>Crédito Fiscal Nac.</label>
+              <label>CrÃ©dito Fiscal Nac.</label>
               <input v-model.number="editForm.creditoFiscalNac" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalNac')" />
             </div>
             <div class="edit-field">
@@ -347,15 +366,15 @@
               <input v-model.number="editForm.noGravadas" type="number" step="0.01" @input="onCampoNumerico('noGravadas')" />
             </div>
             <div class="edit-field">
-              <label>Nro. Nota de Débito</label>
+              <label>Nro. Nota de DÃ©bito</label>
               <input v-model="editForm.nroNotaDebito" type="text" />
             </div>
             <div class="edit-field">
-              <label>Nro. Nota de Crédito</label>
+              <label>Nro. Nota de CrÃ©dito</label>
               <input v-model="editForm.nroNotaCredito" type="text" />
             </div>
             <div class="edit-field">
-              <label>Tipo Transacción</label>
+              <label>Tipo TransacciÃ³n</label>
               <select v-model="editForm.tipoTransaccion">
                 <option value="01 -Reg">01 - Reg</option>
                 <option value="02 - Affect">02 - Affect</option>
@@ -366,19 +385,19 @@
               <input v-model.number="editForm.baseImportacion" type="number" step="0.01" @input="onCampoNumerico('baseImportacion')" />
             </div>
             <div class="edit-field">
-              <label>Crédito Fiscal Imp.</label>
+              <label>CrÃ©dito Fiscal Imp.</label>
               <input v-model.number="editForm.creditoFiscalImp" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalImp')" />
             </div>
             <div class="edit-field">
-              <label>Base Adicional (3.ª alícuota)</label>
+              <label>Base Adicional (3.Âª alÃ­cuota)</label>
               <input v-model.number="editForm.baseAdicional" type="number" step="0.01" @input="onCampoNumerico('baseAdicional')" />
             </div>
             <div class="edit-field">
-              <label>Alícuota Adicional (%)</label>
+              <label>AlÃ­cuota Adicional (%)</label>
               <input v-model.number="editForm.alicuotaAdic" type="number" @input="onCampoNumerico('alicuotaAdic')" />
             </div>
             <div class="edit-field">
-              <label>Crédito Fiscal Adic.</label>
+              <label>CrÃ©dito Fiscal Adic.</label>
               <input v-model.number="editForm.creditoFiscalAdic" type="number" step="0.01" @input="onCampoNumerico('creditoFiscalAdic')" />
             </div>
             <div class="edit-field">
@@ -422,7 +441,7 @@
               <input v-model="editForm.codigoCuenta" type="text" placeholder="5.1.1.01.001" />
             </div>
             <div class="edit-field">
-              <label>Días de Crédito</label>
+              <label>DÃ­as de CrÃ©dito</label>
               <input v-model.number="editForm.diasCredito" type="number" step="1" min="0" />
             </div>
             <div class="edit-field">
@@ -436,11 +455,11 @@
           </div>
           <div class="edit-avisos" v-if="avisosEditForm.length">
             <div v-for="(a, i) in avisosEditForm" :key="i" class="aviso" :class="a.nivel">
-              {{ a.nivel === 'error' ? '✖' : '⚠' }} {{ a.mensaje }}
+              {{ a.nivel === 'error' ? 'âœ–' : 'âš ' }} {{ a.mensaje }}
             </div>
           </div>
           <div class="edit-totales">
-            Total retenido: <b>{{ formatAmount(totalRetenidoEdit) }}</b> ·
+            Total retenido: <b>{{ formatAmount(totalRetenidoEdit) }}</b> Â·
             Total a pagar: <b>{{ formatAmount(totalAPagarEdit) }}</b>
           </div>
         </div>
@@ -449,11 +468,11 @@
       <button class="btn btn-add" @click="$emit('add-record')">
         &#10010; Agregar Registro
       </button>
-      <button class="btn btn-add" @click="$emit('add-record', 'factura_exportacion')" title="Registrar una factura de exportación">
-        &#128228; Factura de exportación
+      <button class="btn btn-add" @click="$emit('add-record', 'factura_exportacion')" title="Registrar una factura de exportaciÃ³n">
+        &#128228; Factura de exportaciÃ³n
       </button>
       <button class="btn btn-add" @click="$emit('go-upload')">
-        &#128247; Agregar Más Imágenes
+        &#128247; Agregar MÃ¡s ImÃ¡genes
       </button>
     </div>
 
@@ -464,12 +483,6 @@
       @cancel="onCaptchaCancel"
       @retry="onCaptchaRetry"
     />
-
-    <!-- Vista ampliada de la factura procesada (clic en la miniatura) -->
-    <div v-if="imagenAmpliada" class="lightbox" @click="cerrarImagen" title="Clic para cerrar">
-      <img :src="imagenAmpliada" alt="Factura ampliada" />
-      <span class="lightbox-cerrar">&#10005;</span>
-    </div>
   </div>
 </template>
 
@@ -488,6 +501,7 @@ import {
   recalcularDocumento,
   totalRetenido,
   totalAPagar,
+  esNotaCredito,
   etiquetaTipoDocumento,
   cambiosPorTipoDocumento,
   TIPOS_DOCUMENTO_LIBRO,
@@ -513,7 +527,6 @@ export default {
       seniatControllers: {},
       captchaModalVisible: false,
       captchaImage: '',
-      imagenAmpliada: null,
       captchaPromiseResolve: {},
       captchaPromiseReject: {},
       captchaPromiseCleanup: {},
@@ -633,7 +646,7 @@ export default {
       this.editForm = { ...this.editForm, ...cambios }
     },
 
-    // === Retención de IVA ===
+    // === RetenciÃ³n de IVA ===
 
     retIvaSugerido(record) {
       if (!record) return null
@@ -647,7 +660,7 @@ export default {
       const valor = calcularRetIva(record)
       if (valor === null) return
       this.$emit('update-record', uid, { ...record, retIVA: valor })
-      showToast('Retención de IVA aplicada')
+      showToast('RetenciÃ³n de IVA aplicada')
     },
 
     // === Persistencia en base de datos ===
@@ -678,7 +691,7 @@ export default {
         const res = await guardarDocumentos([record])
         if (res.offline) {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'pendiente' }
-          showToast('Sin conexión con la API: se guardó localmente y se sincronizará luego', { type: 'warning' })
+          showToast('Sin conexiÃ³n con la API: se guardÃ³ localmente y se sincronizarÃ¡ luego', { type: 'warning' })
         } else if (res.errores && res.errores.length) {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'error' }
           showToast('No se pudo guardar el registro', { type: 'error' })
@@ -783,7 +796,7 @@ export default {
       const rif = this.normalizeRif(record.rif)
       if (!rif) return
 
-      const ERROR_NAME = /no\s+coincide|el\s+c[dó]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
+      const ERROR_NAME = /no\s+coincide|el\s+c[dÃ³]digo|la\s+imagen|rechazad|no\s+es\s+correcto/i
       if (record.nombreRazon && ERROR_NAME.test(record.nombreRazon)) {
         const cleaned = { ...record, nombreRazon: '' }
         this.$emit('update-record', uid, cleaned)
@@ -814,11 +827,11 @@ export default {
         showToast('RIF verificado' + suffix)
       } catch (e) {
         const cancelled = e && (e.name === 'AbortError' ||
-          (e.message && e.message.startsWith('Verificación cancelada')))
+          (e.message && e.message.startsWith('VerificaciÃ³n cancelada')))
         if (cancelled) {
           this.seniatError = { ...this.seniatError, [uid]: '' }
           playErrorSound()
-          showToast('Verificación cancelada', { type: 'warning' })
+          showToast('VerificaciÃ³n cancelada', { type: 'warning' })
         } else {
           this.seniatError = {
             ...this.seniatError,
@@ -836,9 +849,9 @@ export default {
 
     requestManualCaptcha(signal, captcha) {
       return new Promise((resolve, reject) => {
-        // Si ya había una promesa pendiente (cierre inesperado), la cerramos
+        // Si ya habÃ­a una promesa pendiente (cierre inesperado), la cerramos
         // primero para no dejarla colgada: eso bloqueaba seniatBusy para siempre.
-        this.closeCaptchaModal('Reemplazada por una nueva verificación')
+        this.closeCaptchaModal('Reemplazada por una nueva verificaciÃ³n')
 
         const state = { settled: false }
         const cleanup = () => {
@@ -857,7 +870,7 @@ export default {
           reject(err)
         }
         const onAbort = () => {
-          const err = new Error('Verificación cancelada')
+          const err = new Error('VerificaciÃ³n cancelada')
           err.name = 'AbortError'
           this.closeCaptchaModal()
           doReject(err)
@@ -882,7 +895,7 @@ export default {
 
     onCaptchaSubmit(codigo) {
       // Primero se resuelve (marca la promesa como resuelta) y luego se cierra:
-      // si se hiciera al revés, closeCaptchaModal la rechazaría antes.
+      // si se hiciera al revÃ©s, closeCaptchaModal la rechazarÃ­a antes.
       const resolve = this.captchaPromiseResolve
       if (resolve) resolve(codigo)
       this.closeCaptchaModal()
@@ -891,26 +904,26 @@ export default {
     onCaptchaCancel() {
       const reject = this.captchaPromiseReject
       if (reject) {
-        const err = new Error('Verificación cancelada por el usuario')
+        const err = new Error('VerificaciÃ³n cancelada por el usuario')
         err.name = 'AbortError'
         reject(err)
       }
       this.closeCaptchaModal()
     },
 
-    // Imagen inválida (p. ej. SENIAT devolvió 502): se rechaza sin AbortError
+    // Imagen invÃ¡lida (p. ej. SENIAT devolviÃ³ 502): se rechaza sin AbortError
     // para que verificarRifEnSeniat vuelva a pedir un captcha nuevo.
     onCaptchaRetry() {
       const reject = this.captchaPromiseReject
       if (reject) {
-        reject(new Error('La imagen del captcha no era válida. Solicitando una nueva...'))
+        reject(new Error('La imagen del captcha no era vÃ¡lida. Solicitando una nueva...'))
       }
       this.closeCaptchaModal()
     },
 
     // Cierra el modal y garantiza que la promesa pendiente quede SIEMPRE
     // resuelta o rechazada (si no, verificarSENIAT queda colgado para siempre
-    // y solo un Ctrl+F5 lo recupera). No toca la promesa si ya se resolvió.
+    // y solo un Ctrl+F5 lo recupera). No toca la promesa si ya se resolviÃ³.
     closeCaptchaModal(reason) {
       const state = this.captchaPromiseState
       const reject = this.captchaPromiseReject
@@ -924,7 +937,7 @@ export default {
       this.captchaPromiseState = null
       if (cleanup) cleanup()
       if (!alreadySettled && reject) {
-        const err = new Error(reason || 'Verificación cancelada')
+        const err = new Error(reason || 'VerificaciÃ³n cancelada')
         err.name = 'AbortError'
         reject(err)
       }
@@ -935,17 +948,17 @@ export default {
       if (c) c.abort()
     },
 
-    // Edición por uid (nunca por posición: al borrar una fila los
-    // índices se desalinean y se editaba/borraba el registro equivocado).
+    // EdiciÃ³n por uid (nunca por posiciÃ³n: al borrar una fila los
+    // Ã­ndices se desalinean y se editaba/borraba el registro equivocado).
     toggleEdit(uid) {
       const original = this.records.find((r) => r.uid === uid)
       if (!original) return
       if (this.editingUid === uid) {
         const updated = { ...this.editForm, uid }
-        // Si el RIF ya existía y cambió, el nombre/% vienen del SENIAT
-        // anterior: se limpian para forzar la re-verificación. En un
-        // registro nuevo (RIF vacío -> escrito) no se borra nada, o se
-        // perdería lo que el usuario acaba de tipear.
+        // Si el RIF ya existÃ­a y cambiÃ³, el nombre/% vienen del SENIAT
+        // anterior: se limpian para forzar la re-verificaciÃ³n. En un
+        // registro nuevo (RIF vacÃ­o -> escrito) no se borra nada, o se
+        // perderÃ­a lo que el usuario acaba de tipear.
         const rifPrevia = this.normalizeRif(original.rif)
         const rifNueva = this.normalizeRif(updated.rif)
         if (rifPrevia && rifNueva && rifNueva !== rifPrevia) {
@@ -978,7 +991,7 @@ export default {
     },
 
     async handleDelete(uid) {
-      const confirmed = await showConfirm('¿Eliminar este registro?', {
+      const confirmed = await showConfirm('Â¿Eliminar este registro?', {
         confirmText: 'Eliminar',
         danger: true
       })
@@ -999,28 +1012,16 @@ export default {
       }).format(Math.abs(val))
     },
 
-    // Monto con su signo REAL del registro: las notas de crédito se
-    // guardan negativas al clasificarse y aquí no se disimula nada
-    // (si una NC trae montos positivos, la validación lo avisa).
+    // Monto con el signo del documento: las notas de crÃ©dito restan.
     montoConSigno(record, valor) {
-      const n = Number(valor) || 0
-      const texto = this.formatAmount(n)
+      const texto = this.formatAmount(valor)
       if (texto === '-') return texto
-      return (n < 0 ? '- ' : '') + texto
+      return (esNotaCredito(record) ? '- ' : '') + texto
     },
 
-    // Avisos fiscales de un registro guardado (validación en vivo).
+    // Avisos fiscales de un registro guardado (validaciÃ³n en vivo).
     avisosDe(record) {
       return validarDocumento(record)
-    },
-
-    // Vista ampliada de la miniatura de la factura (clic en la imagen).
-    verImagen(src) {
-      if (src) this.imagenAmpliada = src
-    },
-
-    cerrarImagen() {
-      this.imagenAmpliada = null
     },
 
     totalRetenidoDe(record) {
@@ -1032,7 +1033,7 @@ export default {
     },
 
     // Al editar un monto se recalculan los campos derivados
-    // (crédito fiscal del grupo y total) sin pisar ediciones propias.
+    // (crÃ©dito fiscal del grupo y total) sin pisar ediciones propias.
     onCampoNumerico(campo) {
       const cambios = recalcularDocumento(this.editForm, campo)
       for (const [k, v] of Object.entries(cambios)) {
@@ -1041,9 +1042,9 @@ export default {
     },
 
     // Clasificar el documento ajusta los valores por defecto del tipo
-    // (exportación: alícuota nacional 0; factura: 16 %).
+    // (exportaciÃ³n: alÃ­cuota nacional 0; factura: 16 %).
     onTipoDocumentoChange() {
-      Object.assign(this.editForm, cambiosPorTipoDocumento(this.editForm.tipoDocumento, this.editForm))
+      Object.assign(this.editForm, cambiosPorTipoDocumento(this.editForm.tipoDocumento))
     },
 
     docTypeLabel(type) {
@@ -1071,35 +1072,6 @@ export default {
   border-radius: 8px;
   margin: 4px 0 10px;
   background: #fff;
-  cursor: zoom-in;
-}
-
-/* Vista ampliada de la factura (clic en la miniatura). */
-.lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(10, 12, 20, 0.82);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  cursor: zoom-out;
-}
-.lightbox img {
-  max-width: 92vw;
-  max-height: 92vh;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-}
-.lightbox-cerrar {
-  position: fixed;
-  top: 16px;
-  right: 22px;
-  color: #fff;
-  font-size: 1.4rem;
-  opacity: 0.85;
 }
 
 .field-row.validacion .field-label { color: var(--warning, #b45309); }
@@ -1278,7 +1250,8 @@ export default {
   font-weight: 600;
 }
 
-.engine-tag.gemini {
+.engine-tag.gemini,
+.engine-tag.nvidia {
   background: rgba(var(--success-rgb), 0.12);
   color: var(--success);
 }
@@ -1548,3 +1521,4 @@ export default {
   .edit-field.full { grid-column: 1; }
 }
 </style>
+

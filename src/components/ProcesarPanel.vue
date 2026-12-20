@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="procesar-panel">
     <div class="records-badge" v-if="records.length > 0">
       {{ records.length }} registro(s) acumulados
@@ -19,13 +19,13 @@
 
     <main class="app-main">
       <div v-if="currentTab === 'upload'" class="lote-tipo">
-        <label for="lote-tipo">Tipo de documento de las imágenes:</label>
+        <label for="lote-tipo">Tipo de documento de las imÃ¡genes:</label>
         <select id="lote-tipo" v-model="tipoLote" class="input">
           <option value="factura">Factura</option>
-          <option value="factura_exportacion">Factura de exportación</option>
+          <option value="factura_exportacion">Factura de exportaciÃ³n</option>
         </select>
         <span v-if="tipoLote === 'factura_exportacion'" class="lote-nota">
-          Se procesan con alícuota nacional 0 % y tipo «Factura Exportación».
+          Se procesan con alÃ­cuota nacional 0 % y tipo Â«Factura ExportaciÃ³nÂ».
         </span>
       </div>
 
@@ -87,7 +87,7 @@ import History from './History.vue'
 import MaestrosTab from './MaestrosTab.vue'
 import ComprasDocumentos from './ComprasDocumentos.vue'
 import { processImage, expandFile } from '../utils/ocr.js'
-import { showConfirm, showChoice, showToast } from '../utils/dialog.js'
+import { showConfirm, showToast } from '../utils/dialog.js'
 import { unlockAudio, playCompletionSound, playErrorSound } from '../utils/sound.js'
 import { generarUid } from '../stores/comprasDb.js'
 import { cambiosPorTipoDocumento } from '../services/compras.js'
@@ -96,7 +96,6 @@ function emptyRecord(nro) {
   return {
     uid: generarUid('doc'),
     nro,
-    ambito: 'compras',
     tipoDocumento: 'factura',
     fecha: '',
     rif: '',
@@ -153,13 +152,9 @@ export default {
       records: [],
       rawTexts: [],
       miniaturaUrls: [],
-      // Tipo de documento que se asigna a las imágenes del lote
-      // ("factura" respeta lo que detecte el OCR; exportación lo fuerza).
+      // Tipo de documento que se asigna a las imÃ¡genes del lote
+      // ("factura" respeta lo que detecte el OCR; exportaciÃ³n lo fuerza).
       tipoLote: 'factura',
-      // Apartado de destino del lote: 'compras' | 'ventas'. Se pregunta
-      // antes de procesar (ver handleProcessStart) y viaja en cada
-      // registro para separar el Libro de Compras del de Ventas.
-      ambitoLote: 'compras',
       loading: false,
       loadingMessage: '',
       progress: 0,
@@ -171,42 +166,6 @@ export default {
   },
   methods: {
     async handleProcessStart(pendingItems) {
-      // Apartado de destino (requisito del cliente): antes de procesar
-      // se pregunta si el lote va a Compras o a Ventas. Cancelar aborta
-      // el lote completo; la respuesta se guarda en el registro
-      // (`ambito`) para que el asiento y el libro separen ambos casos.
-      const ambito = await showChoice(
-        '¿Al apartado de qué área va este lote de documentos?',
-        {
-          title: 'Destino del lote',
-          type: 'info',
-          confirmText: 'Continuar',
-          cancelText: 'Cancelar lote',
-          options: [
-            {
-              value: 'compras',
-              label: '📦 Compras',
-              hint: 'Se registra en el Libro de Compras y genera asiento de gasto.',
-              primary: true
-            },
-            {
-              value: 'ventas',
-              label: '💰 Ventas',
-              hint: 'Se registra en el Libro de Ventas y genera asiento de ingreso.'
-            }
-          ]
-        }
-      )
-      if (ambito === null || ambito === undefined) {
-        // Sin esta llamada el subidor queda trabado en «Procesando…»
-        // con el botón deshabilitado: processAll() pone processing=true
-        // antes de emitir y solo lo baja resetProcessing().
-        if (this.$refs.uploaderRef) this.$refs.uploaderRef.resetProcessing()
-        showToast('Procesamiento cancelado', { type: 'info' })
-        return
-      }
-      this.ambitoLote = ambito
-
       const controller = new AbortController()
       this.processingAbortController = controller
 
@@ -264,7 +223,7 @@ export default {
           showToast('Procesamiento completado')
         } else if (failCount >= pendingItems.length) {
           playErrorSound()
-          showToast('El procesamiento falló', { type: 'error' })
+          showToast('El procesamiento fallÃ³', { type: 'error' })
         } else {
           playErrorSound()
           showToast(`Procesamiento completado con ${failCount} error(es)`, { type: 'warning' })
@@ -298,14 +257,14 @@ export default {
 
       for (let p = 0; p < pages.length; p++) {
         if (signal && signal.aborted) {
-          const err = new Error('Operación cancelada')
+          const err = new Error('OperaciÃ³n cancelada')
           err.name = 'AbortError'
           throw err
         }
 
         const page = pages[p]
         const pageName = pages.length > 1
-          ? `${fileName} (pág. ${p + 1}/${pages.length})`
+          ? `${fileName} (pÃ¡g. ${p + 1}/${pages.length})`
           : fileName
         // Miniatura de la factura procesada (solo en memoria: no se
         // persiste ni se sincroniza, y se libera al limpiar).
@@ -322,22 +281,22 @@ export default {
             ? `Reconociendo texto en "${pageName}"... ${Math.round(pr.progress * 100)}%`
             : pr.status === 'loading language traineddata'
             ? 'Cargando modelo de idioma...'
-            : pr.status === 'enviando a Gemini'
-            ? 'Enviando a Gemini AI...'
+            : (pr.status === 'enviando a Gemini' || pr.status === 'enviando a NVIDIA')
+            ? 'Enviando a la IA...'
             : pr.status === 'convirtiendo imagen'
             ? 'Preparando imagen...'
             : pr.status === 'procesando respuesta'
-            ? 'Analizando documento con Gemini...'
+            ? 'Analizando documento con IA...'
             : pr.status === 'parseando datos'
             ? 'Estructurando datos...'
             : pr.status === 'gemini-fallback'
-            ? 'Gemini falló; usando Tesseract (OCR local)...'
+            ? 'La IA falló; usando Tesseract (OCR local)...'
             : `Procesando "${pageName}"...`
           this.progress = Math.round((pr.progress || 0) * 100)
         }, { handwritten, signal })
 
         if (signal && signal.aborted) {
-          const err = new Error('Operación cancelada')
+          const err = new Error('OperaciÃ³n cancelada')
           err.name = 'AbortError'
           throw err
         }
@@ -362,11 +321,9 @@ export default {
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
           if (miniatura) r.miniatura = miniatura
-          // Apartado de destino preguntado antes de procesar.
-          r.ambito = this.ambitoLote
-          // Lote de exportación: se clasifica como tal (alícuota 0).
+          // Lote de exportaciÃ³n: se clasifica como tal (alÃ­cuota 0).
           if (this.tipoLote && this.tipoLote !== 'factura') {
-            Object.assign(r, cambiosPorTipoDocumento(this.tipoLote, r))
+            Object.assign(r, cambiosPorTipoDocumento(this.tipoLote))
           }
           if (!r.uid) r.uid = generarUid('doc')
           if (handwritten) r.handwritten = true
@@ -378,8 +335,8 @@ export default {
       }
     },
 
-    // El hijo emite por uid (nunca por posición: al borrar una fila
-    // los índices se desalinean y se actualizaba el registro equivocado).
+    // El hijo emite por uid (nunca por posiciÃ³n: al borrar una fila
+    // los Ã­ndices se desalinean y se actualizaba el registro equivocado).
     handleUpdateRecord(uid, updatedRecord) {
       const index = this.records.findIndex((r) => r.uid === uid)
       if (index < 0) return
@@ -400,7 +357,7 @@ export default {
     },
 
     async handleClearRecords() {
-      const confirmed = await showConfirm('¿Limpiar todos los registros de la sesión actual?', {
+      const confirmed = await showConfirm('Â¿Limpiar todos los registros de la sesiÃ³n actual?', {
         confirmText: 'Limpiar',
         danger: true
       })
@@ -408,7 +365,7 @@ export default {
         this.liberarMiniaturas()
         this.records = []
         this.rawTexts = []
-        showToast('Registros de la sesión limpiados')
+        showToast('Registros de la sesiÃ³n limpiados')
       }
     },
 
@@ -422,7 +379,6 @@ export default {
 
     handleAddRecord(tipo) {
       const r = emptyRecord(this.records.length + 1)
-      r.ambito = this.ambitoLote
       if (tipo) Object.assign(r, cambiosPorTipoDocumento(tipo))
       this.records.push(r)
     },
