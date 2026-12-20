@@ -1,9 +1,9 @@
 <template>
   <div class="seniat-panel">
     <p class="modal-subtitle">
-      La API (proxy local Express con PostgreSQL) es un servicio independiente del frontend:
-      en desarrollo corre en <code>http://127.0.0.1:8787/api</code> y el front la alcanza por
-      proxy. Se usa para rellenar la razón social, % de contribución y condición de cada RIF.
+      La API es un servicio independiente del frontend (en producción, Cloudflare
+      Workers + PostgreSQL). Se usa para rellenar la razón social, % de contribución
+      y condición de cada RIF. API configurada: <code>{{ effectiveBase }}</code>
     </p>
 
     <div class="status-box" v-if="status">
@@ -22,10 +22,11 @@
 
     <div class="field">
       <label>URL de la API (opcional)</label>
-      <input v-model="urlOverride" type="text" placeholder="Vacío = /api (proxy o mismo origen)" />
+      <input v-model="urlOverride" type="text" placeholder="Vacío = API configurada de la app" />
       <small>
-        Déjalo vacío para usar la ruta <code>/api</code> (proxy de Vite en desarrollo). Rellénalo
-        solo si la API está desplegada en otro dominio, p. ej. <code>https://api.midominio.com</code>.
+        Déjalo vacío para usar la API configurada de la app
+        (<code>{{ effectiveBase }}</code>). Rellénalo solo si quieres apuntar a otra API,
+        p. ej. <code>https://api.midominio.com</code>.
       </small>
     </div>
 
@@ -81,7 +82,7 @@ import { cargarSeniatConfig, guardarSeniatConfig } from '../services/parametros.
 import * as parametrosSvc from '../services/parametros.js'
 import { showToast } from '../utils/dialog.js'
 import { agregarPendiente } from '../stores/maestrosDb.js'
-import { postJson } from '../utils/api.js'
+import { postJson, resolveApiBase } from '../utils/api.js'
 
 const LOCAL_PROXY = '/api'
 
@@ -99,7 +100,11 @@ export default {
   },
   computed: {
     effectiveBase() {
-      return this.urlOverride.trim().replace(/\/+$/, '') || LOCAL_PROXY
+      const escrita = this.urlOverride.trim().replace(/\/+$/, '')
+      // Sin override: la misma base que usa el resto de la app
+      // (VITE_API_URL del build > /api). Antes caía siempre a '/api' del
+      // propio front y en producción respondía el index.html.
+      return (escrita || resolveApiBase() || LOCAL_PROXY).replace(/\/+$/, '')
     },
     hasOverride() {
       return !!getApiUrl()
@@ -130,7 +135,8 @@ export default {
       this.status = null
       this.busy = true
       try {
-        const res = await fetch(`${this.effectiveBase}/`, {
+        const base = this.effectiveBase
+        const res = await fetch(`${base}/`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' }
         })
@@ -138,13 +144,15 @@ export default {
         const data = await res.json()
         this.status = {
           ok: true,
-          service: data.service || this.effectiveBase,
+          url: base,
+          service: data.service || base,
           postgres: !!data.postgres
         }
       } catch (e) {
         this.status = {
           ok: false,
-          error: (e && e.message) || 'No se pudo conectar con la API'
+          url: this.effectiveBase,
+          error: `${(e && e.message) || 'No se pudo conectar con la API'} (${this.effectiveBase})`
         }
       } finally {
         this.busy = false

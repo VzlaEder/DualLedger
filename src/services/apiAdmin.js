@@ -2,12 +2,28 @@
 // DualLedger - Cliente de administración de la base de datos
 // ============================================================
 
-const API = '/api/admin'
+import { resolveApiBase } from '../utils/api.js'
+import { leerToken } from '../utils/session.js'
+
+// Igual que el resto de la app: la API puede vivir en otro dominio
+// (VITE_API_URL / override), no solo en el mismo origen.
+function apiAdminBase() {
+  return resolveApiBase() + '/admin'
+}
+
+// Sesión del usuario: el backend acepta en /admin/* un JWT con rol
+// Administrador, así no hace falta incrustar ADMIN_TOKEN en el bundle.
+function adminHeaders(extra = {}) {
+  const headers = { ...extra }
+  const jwt = leerToken()
+  if (jwt) headers['Authorization'] = `Bearer ${jwt}`
+  return headers
+}
 
 async function req(path, options = {}) {
-  const res = await fetch(API + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options
+  const res = await fetch(apiAdminBase() + path, {
+    ...options,
+    headers: adminHeaders({ 'Content-Type': 'application/json', ...(options.headers || {}) })
   })
   const ct = res.headers.get('content-type') || ''
   const data = ct.includes('application/json') ? await res.json() : await res.text()
@@ -59,15 +75,15 @@ export function deleteRows(name, keys) {
 }
 
 export function exportTableUrl(name, fmt) {
-  return `${API}/export/${name}?fmt=${fmt}`
+  return `${apiAdminBase()}/export/${name}?fmt=${fmt}`
 }
 
 export function exportAllUrl(fmt) {
-  return `${API}/export/all?fmt=${fmt}`
+  return `${apiAdminBase()}/export/all?fmt=${fmt}`
 }
 
 export async function downloadUrl(url, filename) {
-  const res = await fetch(url)
+  const res = await fetch(url, { headers: adminHeaders() })
   if (!res.ok) {
     let msg = `HTTP ${res.status}`
     try {
