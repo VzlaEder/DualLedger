@@ -23,7 +23,7 @@ export async function testCredential(key) {
       cache: 'no-store'
     })
     if (res.ok) {
-      return { ok: true, message: 'Credencial vÃ¡lida' }
+      return { ok: true, message: 'Credencial válida' }
     }
     const errBody = await res.text()
     let motivo = `Error ${res.status}`
@@ -109,7 +109,7 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
       if (info && info.error && info.error.message) serverMsg = ` (${info.error.message})`
     } catch { /* noop */ }
     if (response.status === 400) {
-      throw new Error('Gemini rechazÃ³ la solicitud (posible imagen muy grande o formato invÃ¡lido)' + serverMsg)
+      throw new Error('Gemini rechazó la solicitud (posible imagen muy grande o formato inválido)' + serverMsg)
     }
     if (response.status === 401) {
       throw new Error('Credencial no autorizada o expirada. El token "AQ" caduca, genera uno nuevo en Google AI Studio.' + serverMsg)
@@ -118,7 +118,7 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
       throw new Error('Sin permisos para esta credencial. Verifica tu cuenta/API en Google AI Studio.' + serverMsg)
     }
     if (response.status === 429) {
-      throw new Error('LÃ­mite de requests alcanzado. Intenta de nuevo en unos minutos.' + serverMsg)
+      throw new Error('Límite de requests alcanzado. Intenta de nuevo en unos minutos.' + serverMsg)
     }
     if (response.status === 404) {
       throw new Error(`Modelo no disponible: ${errorBody}` + serverMsg)
@@ -131,7 +131,7 @@ export async function recognizeWithGemini(imageFile, onProgress, options = {}) {
   const data = await response.json()
 
   if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-    throw new Error('Respuesta vacÃ­a de la API de Gemini')
+    throw new Error('Respuesta vacía de la API de Gemini')
   }
 
   const textResponse = data.candidates[0].content.parts
@@ -163,7 +163,7 @@ export async function transcribeCaptchaWithGemini(base64Image, { signal } = {}) 
   const requestBody = {
     contents: [{
       parts: [
-        { text: 'Esto es una imagen CAPTCHA. Transcribe EXACTAMENTE los caracteres visibles (letras y/o nÃºmeros), sin espacios, sin signos, sin texto adicional. Responde SOLO con los caracteres, mÃ¡ximo 10.' },
+        { text: 'Esto es una imagen CAPTCHA. Transcribe EXACTAMENTE los caracteres visibles (letras y/o números), sin espacios, sin signos, sin texto adicional. Responde SOLO con los caracteres, máximo 10.' },
         {
           inline_data: {
             mime_type: 'image/jpeg',
@@ -182,7 +182,7 @@ export async function transcribeCaptchaWithGemini(base64Image, { signal } = {}) 
 
   let lastError = null
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    if (signal && signal.aborted) throw Object.assign(new Error('VerificaciÃ³n cancelada'), { name: 'AbortError' })
+    if (signal && signal.aborted) throw Object.assign(new Error('Verificación cancelada'), { name: 'AbortError' })
 
     if (attempt > 0) {
       await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt))
@@ -221,7 +221,7 @@ export async function transcribeCaptchaWithGemini(base64Image, { signal } = {}) 
 
     const data = await res.json()
     if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-      throw new Error('Respuesta vacÃ­a de Gemini para el captcha')
+      throw new Error('Respuesta vacía de Gemini para el captcha')
     }
 
     return data.candidates[0].content.parts.map(p => p.text).join('').trim()
@@ -432,7 +432,7 @@ async function prepareImageForGemini(imageFile) {
   }
 
   if (bytesFromBase64(base64) > MAX_IMAGE_BYTES) {
-    throw new Error('La imagen es demasiado grande para Gemini incluso comprimida (mÃ¡s de 19MB).')
+    throw new Error('La imagen es demasiado grande para Gemini incluso comprimida (más de 19MB).')
   }
 
   return { mimeType, data: base64 }

@@ -3,7 +3,7 @@
     <div class="section-header">
       <div>
         <h2>Maestros</h2>
-        <p class="section-sub">CatÃ¡logos base del mÃ³dulo de compras (offline en IndexedDB + sincronizados a PostgreSQL)</p>
+        <p class="section-sub">Catálogos base del módulo de compras (offline en IndexedDB + sincronizados a PostgreSQL)</p>
       </div>
     </div>
 
@@ -12,7 +12,7 @@
       <div class="card-head">
         <div class="card-title">
           <h3>Plan de Cuentas Contables</h3>
-          <p class="muted">Importa el archivo Â«Plan de Cuentas contables.xlsÂ» y siembra las cuentas jerÃ¡rquicas.</p>
+          <p class="muted">Importa el archivo «Plan de Cuentas contables.xls» y siembra las cuentas jerárquicas.</p>
         </div>
         <button class="btn btn-primary" :disabled="loading" @click="pickFile">
           {{ loading ? 'Procesandoâ€¦' : (cuentas.length ? 'Reimportar .xls / .xlsx' : 'Importar .xls / .xlsx') }}
@@ -32,7 +32,7 @@
       </div>
 
       <div v-if="cuentas.length" class="toolbar">
-        <input v-model="filtro" class="search-input" type="search" placeholder="Buscar por cÃ³digo o nombreâ€¦" />
+        <input v-model="filtro" class="search-input" type="search" placeholder="Buscar por código o nombreâ€¦" />
         <select v-model="grupoFiltro" class="select-input">
           <option value="">Todos los grupos</option>
           <option v-for="g in grupos" :key="g.codigo" :value="g.codigo">{{ g.codigo }} {{ g.nombre }}</option>
@@ -44,11 +44,11 @@
 
       <div v-if="sugerencias.length" class="sugerencias">
         <h4>Correcciones sugeridas por Gemini</h4>
-        <p class="muted">Revisa fila por fila y marca las que quieras aplicar. Nada se aplica sin tu confirmaciÃ³n.</p>
+        <p class="muted">Revisa fila por fila y marca las que quieras aplicar. Nada se aplica sin tu confirmación.</p>
         <div class="table-scroll">
           <table class="cuentas-table">
             <thead>
-              <tr><th>CÃ³digo</th><th>Original</th><th>Sugerido</th><th>Motivo</th><th>Aplicar</th></tr>
+              <tr><th>Código</th><th>Original</th><th>Sugerido</th><th>Motivo</th><th>Aplicar</th></tr>
             </thead>
             <tbody>
               <tr v-for="s in sugerencias" :key="s.codigo">
@@ -72,14 +72,14 @@
       <div v-if="cuentasFiltradas.length" class="table-scroll">
         <table class="cuentas-table">
           <thead>
-            <tr><th>CÃ³digo</th><th>Cuenta</th><th>Nivel</th><th>Mov.</th></tr>
+            <tr><th>Código</th><th>Cuenta</th><th>Nivel</th><th>Mov.</th></tr>
           </thead>
           <tbody>
             <tr v-for="c in cuentasFiltradas" :key="c.codigo" :class="{ 'is-parent': !c.esMovimiento }">
               <td class="mono">{{ c.codigo }}</td>
               <td :style="{ paddingLeft: ((c.nivel - 1) * 16) + 'px' }">{{ c.nombre }}</td>
               <td>{{ c.nivel }}</td>
-              <td>{{ c.esMovimiento ? 'SÃ­' : 'â€”' }}</td>
+              <td>{{ c.esMovimiento ? 'Sí' : 'â€”' }}</td>
             </tr>
           </tbody>
         </table>
@@ -89,18 +89,18 @@
       </div>
 
       <div v-else-if="!loading && !error" class="empty-state">
-        <p>No hay plan de cuentas importado todavÃ­a.</p>
-        <p class="muted">Usa el botÃ³n para cargar el archivo .xls del plan de cuentas.</p>
+        <p>No hay plan de cuentas importado todavía.</p>
+        <p class="muted">Usa el botón para cargar el archivo .xls del plan de cuentas.</p>
       </div>
     </section>
 
-    <!-- ===== Conceptos de RetenciÃ³n ISLR ===== -->
+    <!-- ===== Conceptos de Retención ISLR ===== -->
     <section class="card">
       <div class="card-head">
         <div class="card-title">
-          <h3>Conceptos de RetenciÃ³n ISLR</h3>
+          <h3>Conceptos de Retención ISLR</h3>
           <p class="muted">
-            Maestro editable para proveedores. RetenciÃ³n = (base Ã— % / 100) âˆ’ (sustraendo Ã— UT).
+            Maestro editable para proveedores. Retención = (base × % / 100) âˆ’ (sustraendo × UT).
             Los valores son de partida; confirma la tabla oficial SENIAT vigente.
           </p>
         </div>
@@ -114,7 +114,7 @@
       </div>
 
       <div v-if="hallazgos.length" class="hallazgos">
-        <h4>AuditorÃ­a de consistencia (Gemini)</h4>
+        <h4>Auditoría de consistencia (Gemini)</h4>
         <p v-for="(h, i) in hallazgos" :key="i" class="hallazgo" :class="h.nivel">
           {{ h.nivel === 'alerta' ? '&#9888;' : '&#9432;' }} {{ h.mensaje }}
         </p>
@@ -124,7 +124,7 @@
       <div v-if="conceptos.length" class="table-scroll">
         <table class="conceptos-table">
           <thead>
-            <tr><th>CÃ³digo</th><th>Concepto</th><th class="num">%</th><th class="num">Sustraendo (UT)</th><th class="num">Base mÃ­nima (UT)</th><th>Activo</th></tr>
+            <tr><th>Código</th><th>Concepto</th><th class="num">%</th><th class="num">Sustraendo (UT)</th><th class="num">Base mínima (UT)</th><th>Activo</th></tr>
           </thead>
           <tbody>
             <tr v-for="c in conceptos" :key="c.codigo">
@@ -139,15 +139,15 @@
         </table>
       </div>
       <div v-else class="empty-state">
-        <p>Sin conceptos cargados. Usa Â«Restaurar valoresÂ» para sembrar la lista por defecto.</p>
+        <p>Sin conceptos cargados. Usa «Restaurar valores» para sembrar la lista por defecto.</p>
       </div>
     </section>
 
-    <!-- ===== ParÃ¡metros del mÃ³dulo ===== -->
+    <!-- ===== Parámetros del módulo ===== -->
     <section class="card">
       <div class="card-head">
         <div class="card-title">
-          <h3>ParÃ¡metros del mÃ³dulo</h3>
+          <h3>Parámetros del módulo</h3>
           <p class="muted">Empresa emisora, unidad tributaria y tasas. Se usan en comprobantes, retenciones y exportaciones.</p>
         </div>
         <button class="btn btn-primary" @click="guardarCfgParametros">Guardar y sincronizar</button>
@@ -155,7 +155,7 @@
 
       <div class="param-grid">
         <div class="field">
-          <label>RazÃ³n social</label>
+          <label>Razón social</label>
           <input v-model="parametros.empresa.razonSocial" class="field-input" />
         </div>
         <div class="field">
@@ -163,15 +163,15 @@
           <input v-model="parametros.empresa.rif" class="field-input mono" placeholder="JXXXXXXXXX" />
         </div>
         <div class="field">
-          <label>DirecciÃ³n</label>
+          <label>Dirección</label>
           <input v-model="parametros.empresa.direccion" class="field-input" />
         </div>
         <div class="field">
-          <label>TelÃ©fono</label>
+          <label>Teléfono</label>
           <input v-model="parametros.empresa.telefono" class="field-input" />
         </div>
         <div class="field">
-          <label>Actividad econÃ³mica</label>
+          <label>Actividad económica</label>
           <input v-model="parametros.empresa.actividadEconomica" class="field-input" />
         </div>
         <div class="field">
@@ -194,7 +194,7 @@
       <div class="card-head">
         <div class="card-title">
           <h3>Proveedores</h3>
-          <p class="muted">RIF validado (MÃ³dulo 11) y verificable en lÃ­nea contra el SENIAT; % de retenciÃ³n IVA, concepto ISLR y cuenta contable asignada.</p>
+          <p class="muted">RIF validado (Módulo 11) y verificable en línea contra el SENIAT; % de retención IVA, concepto ISLR y cuenta contable asignada.</p>
         </div>
         <button class="btn btn-primary" @click="nuevoProveedor">+ Nuevo proveedor</button>
       </div>
@@ -216,19 +216,19 @@
             </div>
           </div>
           <div class="field">
-            <label>RazÃ³n social / nombre</label>
+            <label>Razón social / nombre</label>
             <input v-model="editando.nombre" class="field-input" />
           </div>
           <div class="field field-wide">
-            <label>DirecciÃ³n</label>
+            <label>Dirección</label>
             <input v-model="editando.direccion" class="field-input" />
           </div>
           <div class="field">
-            <label>TelÃ©fono</label>
+            <label>Teléfono</label>
             <input v-model="editando.telefono" class="field-input" />
           </div>
           <div class="field">
-            <label>RetenciÃ³n IVA (%)</label>
+            <label>Retención IVA (%)</label>
             <select v-model.number="editando.porcentajeRetIva" class="select-input block">
               <option :value="75">75%</option>
               <option :value="100">100%</option>
@@ -237,7 +237,7 @@
           <div class="field">
             <label>Concepto ISLR</label>
             <select v-model="editando.conceptoIslr" class="select-input block">
-              <option value="">â€” Sin retenciÃ³n â€”</option>
+              <option value="">â€” Sin retención â€”</option>
               <option v-for="c in conceptosActivos" :key="c.codigo" :value="c.codigo">{{ c.nombre }}</option>
             </select>
           </div>
@@ -250,13 +250,13 @@
             />
           </div>
           <div class="field">
-            <label>CondiciÃ³n</label>
+            <label>Condición</label>
             <input v-model="editando.condicion" class="field-input" />
           </div>
         </div>
         <label class="check-line">
           <input v-model="editando.creditoFiscalNoDeducible" type="checkbox" />
-          CrÃ©dito fiscal no deducible (el IVA de este proveedor no es deducible para la empresa)
+          Crédito fiscal no deducible (el IVA de este proveedor no es deducible para la empresa)
         </label>
         <div class="sug-actions">
           <button class="btn" @click="cancelarEdicion">Cancelar</button>
@@ -287,7 +287,7 @@
         </table>
       </div>
       <div v-else-if="!editando && !proveedores.length" class="empty-state">
-        <p>No hay proveedores todavÃ­a. Pulsa Â«+ Nuevo proveedorÂ» para registrar uno con validaciÃ³n de RIF y cuenta contable.</p>
+        <p>No hay proveedores todavía. Pulsa «+ Nuevo proveedor» para registrar uno con validación de RIF y cuenta contable.</p>
       </div>
     </section>
   </div>
@@ -319,7 +319,7 @@ import * as parametrosSvc from '../services/parametros'
 import AccountSelector from './AccountSelector.vue'
 
 // La cola de reintentos es global: ver src/services/sync.js
-// (vacÃ­a todos los tipos, maestros incluidos).
+// (vacía todos los tipos, maestros incluidos).
 
 function ordenarCuentas(list) {
   return [...list].sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
@@ -440,7 +440,7 @@ export default {
       } catch {
         this.estadoSync = {
           kind: 'warn',
-          text: `Servidor no disponible: el catÃ¡logo quedÃ³ solo local y se reintentarÃ¡ mÃ¡s tarde.`
+          text: `Servidor no disponible: el catálogo quedó solo local y se reintentará más tarde.`
         }
         await agregarPendiente('accounts', { cuentas }, { motivo: 'sync_cuentas' })
       }
@@ -457,10 +457,10 @@ export default {
       const meta = await getParametro('cuentasMeta')
       if (meta) {
         const cuando = new Date(meta.fecha).toLocaleString()
-        this.notice = `Ãšltima importaciÃ³n: ${meta.fuente} â€” ${meta.total} cuentas (${cuando}).`
+        this.notice = `Última importación: ${meta.fuente} â€” ${meta.total} cuentas (${cuando}).`
       }
     },
-    // ==== Gemini: saneamiento del catÃ¡logo (siempre con revisiÃ³n humana) ====
+    // ==== Gemini: saneamiento del catálogo (siempre con revisión humana) ====
     async auditarCuentas() {
       this.error = ''
       this.sugerencias = []
@@ -476,7 +476,7 @@ export default {
         for (const s of sugeridas) this.aceptar[s.codigo] = s.certeza !== 'baja'
         this.notice = sugeridas.length
           ? `Gemini sugiere ${sugeridas.length} correcciones de nombres. Revisa antes de aplicar.`
-          : 'Gemini no encontrÃ³ nombres de cuentas que corregir. CatÃ¡logo consistente.'
+          : 'Gemini no encontró nombres de cuentas que corregir. Catálogo consistente.'
       } catch (err) {
         this.error = (err && err.message) || 'Fallo al consultar Gemini'
       } finally {
@@ -491,7 +491,7 @@ export default {
         if (porCodigo.has(c.codigo)) c.nombre = porCodigo.get(c.codigo)
       }
       await saveCuentas(this.cuentas)
-      this.notice = `Se aplicaron ${elegidas.length} correcciones de nombres al catÃ¡logo.`
+      this.notice = `Se aplicaron ${elegidas.length} correcciones de nombres al catálogo.`
       this.sugerencias = []
       this.aceptar = {}
       await this.sincronizar(this.cuentas)
@@ -514,7 +514,7 @@ export default {
             text: `Conceptos sincronizados (${res.inserted || 0} nuevas, ${res.updated || 0} actualizados).`
           }
         } catch {
-          this.estadoSync = { kind: 'warn', text: 'Conceptos guardados localmente; la sincronizaciÃ³n se reintentarÃ¡ mÃ¡s tarde.' }
+          this.estadoSync = { kind: 'warn', text: 'Conceptos guardados localmente; la sincronización se reintentará más tarde.' }
           await agregarPendiente('conceptos_islr', { conceptos: this.conceptos }, { motivo: 'sync_conceptos_islr' })
         }
       } catch (err) {
@@ -522,7 +522,7 @@ export default {
       }
     },
     async restaurarConceptos() {
-      if (!window.confirm('Â¿Restaurar la lista por defecto de conceptos ISLR? Se reemplazarÃ¡n los valores actuales.')) return
+      if (!window.confirm('¿Restaurar la lista por defecto de conceptos ISLR? Se reemplazarán los valores actuales.')) return
       this.conceptos = CONCEPTOS_ISLR_SEED.map(c => ({ ...c }))
       this.hallazgos = []
       await this.guardarConceptos()
@@ -537,7 +537,7 @@ export default {
       try {
         this.hallazgos = await auditarConceptosConGemini(this.conceptos)
         if (!this.hallazgos.length) {
-          this.notice = 'La auditorÃ­a de Gemini no encontrÃ³ inconsistencias en los conceptos.'
+          this.notice = 'La auditoría de Gemini no encontró inconsistencias en los conceptos.'
         }
       } catch (err) {
         this.error = (err && err.message) || 'Fallo al auditar con Gemini'
@@ -589,7 +589,7 @@ export default {
         const data = await verificarRifEnSeniat(rif)
         this.editando.nombre = data.nombreRazon || this.editando.nombre
         this.editando.condicion = data.condicion || this.editando.condicion
-        this.notice = `RIF verificado en el SENIAT: ${data.nombreRazon || formatearRif(rif)} (${data.condicion || 'sin condiciÃ³n'}).`
+        this.notice = `RIF verificado en el SENIAT: ${data.nombreRazon || formatearRif(rif)} (${data.condicion || 'sin condición'}).`
       } catch (err) {
         this.error = (err && err.message) || 'No se pudo verificar el RIF'
       } finally {
@@ -604,7 +604,7 @@ export default {
       }
       const nombre = String(this.editando.nombre || '').trim()
       if (!nombre) {
-        this.error = 'Escribe el nombre o razÃ³n social del proveedor.'
+        this.error = 'Escribe el nombre o razón social del proveedor.'
         return
       }
       const record = {
@@ -649,13 +649,13 @@ export default {
       } catch {
         this.estadoSync = {
           kind: 'warn',
-          text: 'Proveedores guardados localmente; la sincronizaciÃ³n se reintentarÃ¡ mÃ¡s tarde.'
+          text: 'Proveedores guardados localmente; la sincronización se reintentará más tarde.'
         }
         await agregarPendiente('proveedores', { proveedores: this.proveedores }, { motivo: 'sync_proveedores' })
       }
     },
     async eliminarProveedor(p) {
-      if (!window.confirm(`Â¿Eliminar al proveedor ${p.nombre} (${formatearRif(p.rif)})?`)) return
+      if (!window.confirm(`¿Eliminar al proveedor ${p.nombre} (${formatearRif(p.rif)})?`)) return
       this.proveedores = this.proveedores.filter(x => x.rif !== p.rif)
       await saveProveedores(this.proveedores)
       await borrarProveedor(p.rif)
@@ -663,9 +663,9 @@ export default {
       if (this.editando && this.editando.rif === p.rif) this.cancelarEdicion()
       try {
         const res = await postJson('/proveedores/delete', { rif: [p.rif] })
-        this.estadoSync = { kind: 'ok', text: `EliminaciÃ³n sincronizada (${res.eliminados} eliminados).` }
+        this.estadoSync = { kind: 'ok', text: `Eliminación sincronizada (${res.eliminados} eliminados).` }
       } catch {
-        this.estadoSync = { kind: 'warn', text: 'EliminaciÃ³n pendiente de sincronizar con el servidor.' }
+        this.estadoSync = { kind: 'warn', text: 'Eliminación pendiente de sincronizar con el servidor.' }
         await agregarPendiente('proveedores_delete', { rif: [p.rif] }, { motivo: 'delete_proveedor' })
       }
     },
@@ -674,26 +674,26 @@ export default {
       const c = this.conceptos.find(x => x.codigo === codigo)
       return c ? c.nombre : codigo
     },
-    // ==== ParÃ¡metros ====
+    // ==== Parámetros ====
     async cargarConfigParametros() {
       this.parametros = await parametrosSvc.cargarParametros()
     },
     async guardarCfgParametros() {
       try {
         await parametrosSvc.guardarParametros(this.parametros)
-        this.notice = 'ParÃ¡metros guardados en el dispositivo.'
+        this.notice = 'Parámetros guardados en el dispositivo.'
         try {
           const res = await postJson('/parametros/sync', { parametros: parametrosSvc.parametrosAArray(this.parametros) })
           this.estadoSync = {
             kind: 'ok',
-            text: `ParÃ¡metros sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
+            text: `Parámetros sincronizados (${res.inserted || 0} nuevos, ${res.updated || 0} actualizados).`
           }
         } catch {
-          this.estadoSync = { kind: 'warn', text: 'ParÃ¡metros guardados localmente; la sincronizaciÃ³n se reintentarÃ¡ mÃ¡s tarde.' }
+          this.estadoSync = { kind: 'warn', text: 'Parámetros guardados localmente; la sincronización se reintentará más tarde.' }
           await agregarPendiente('parametros', { parametros: parametrosSvc.parametrosAArray(this.parametros) }, { motivo: 'sync_parametros' })
         }
       } catch (err) {
-        this.error = (err && err.message) || 'Error al guardar parÃ¡metros'
+        this.error = (err && err.message) || 'Error al guardar parámetros'
       }
     }
   }

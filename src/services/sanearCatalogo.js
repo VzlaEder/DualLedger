@@ -1,14 +1,14 @@
 ﻿import { getApiKey } from '../utils/apiKey.js'
 
-// IntegraciÃ³n de Gemini para "veracidad" de los maestros:
+// Integración de Gemini para "veracidad" de los maestros:
 //  - sanearCuentasConGemini(): propone correcciones de nombres de cuentas
-//    (typos, encoding perdido, mayÃºsculas de siglas) para que el usuario las
-//    revise y acepte. Nunca aplica cambios por sÃ­ solo.
+//    (typos, encoding perdido, mayúsculas de siglas) para que el usuario las
+//    revise y acepte. Nunca aplica cambios por sí solo.
 //  - auditarConceptosConGemini(): revisa consistencia interna del maestro de
 //    conceptos ISLR (duplicados, % fuera de rango, sustraendos negativos,
 //    nombres con typos/encoding). No genera cifras oficiales.
 //
-// Regla de oro: Gemini propone, el humano decide. No se edita el catÃ¡logo
+// Regla de oro: Gemini propone, el humano decide. No se edita el catálogo
 // hasta que el usuario confirma fila por fila.
 
 const MODEL = 'gemini-3.5-flash-lite'
@@ -57,29 +57,29 @@ async function llamarGemini(prompt, temperature = 0.2) {
       const texto = data && data.candidates && data.candidates[0] && data.candidates[0].content
         ? data.candidates[0].content.parts.map(p => p.text || '').join('').trim()
         : ''
-      if (!texto) throw new Error('Gemini devolviÃ³ una respuesta vacÃ­a')
+      if (!texto) throw new Error('Gemini devolvió una respuesta vacía')
       return texto
     } catch (e) {
       lastErr = e
     }
   }
-  throw lastErr || new Error('Gemini no respondiÃ³')
+  throw lastErr || new Error('Gemini no respondió')
 }
 
 const REGLAS_SANEAMIENTO = `
 Eres un auditor contable venezolano experto en el Plan de Cuentas PCGA-PUCV.
-RecibirÃ¡s un arreglo de cuentas con "codigo" y "nombre".
+Recibirás un arreglo de cuentas con "codigo" y "nombre".
 Devuelve SOLO JSON sin texto adicional:
 {"correcciones":[{"codigo":"...","nombre":"...","motivo":"...","certeza":"alta|media|baja"}]}
 
 Reglas:
 - Corrige SOLO nombres evidentemente defectuosos: caracteres corruptos de encoding
-  (p. ej. "Â¢" donde va "Ã³"), typos ("Utencilios" -> "Utensilios", "GRESOS" -> "EGRESOS"),
-  mayÃºsculas mal puestas en siglas ("I.s.l.r" -> "ISLR"), abreviaturas rotas y
+  (p. ej. "¢" donde va "ó"), typos ("Utencilios" -> "Utensilios", "GRESOS" -> "EGRESOS"),
+  mayúsculas mal puestas en siglas ("I.s.l.r" -> "ISLR"), abreviaturas rotas y
   espacios/acentos perdidos.
-- NO toques codigos, ni nÃºmeros, ni la estructura del catÃ¡logo.
+- NO toques codigos, ni números, ni la estructura del catálogo.
 - No agregues ni quites cuentas.
-- Si un nombre estÃ¡ bien, NO lo incluyas.
+- Si un nombre está bien, NO lo incluyas.
 - cerceza "baja" = cambio dudoso por valor oficial desconocido (no obligatorio).
 - Si no hay nada que corregir devuelve {"correcciones":[]}.`
 
@@ -114,18 +114,18 @@ export async function sanearCuentasConGemini(cuentas) {
 const REGLAS_AUDITORIA = `
 Eres un auditor fiscal venezolano experto en retenciones de ISLR (Impuesto sobre
 la Renta) a proveedores.
-RecibirÃ¡s un arreglo de conceptos de retenciÃ³n: cada uno tiene "codigo", "nombre",
+Recibirás un arreglo de conceptos de retención: cada uno tiene "codigo", "nombre",
 "porcentaje" (%), "sustraendoUt" y "baseMinimaUt" (en unidades tributarias).
 Devuelve SOLO JSON sin texto adicional:
 {"hallazgos":[{"nivel":"info|alerta","mensaje":"..."}]}
 
 Revisa SOLO consistencia interna (no inventes cifras oficiales):
-- cÃ³digos duplicados, nombres vacÃ­os o duplicados
-- porcentajes fuera del rango 0-100 o negativos que lucen errÃ³neos (p. ej. >100)
+- códigos duplicados, nombres vacíos o duplicados
+- porcentajes fuera del rango 0-100 o negativos que lucen erróneos (p. ej. >100)
 - sustraendos/baseMinima negativos
-- nombres con typos, encoding corrupto ("Â¢"), o palabras incompletas
+- nombres con typos, encoding corrupto ("¢"), o palabras incompletas
 - incoherencias obvias entre nombre y porcentaje (p. ej. "Honorarios" al 0%)
-Si todo estÃ¡ bien devuelve {"hallazgos":[]}.`
+Si todo está bien devuelve {"hallazgos":[]}.`
 
 export async function auditarConceptosConGemini(conceptos) {
   if (!conceptos || !conceptos.length) return []

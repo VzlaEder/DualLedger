@@ -4,8 +4,8 @@
 // Documentos del Libro de Compras (capa local / offline-first)
 // ============================================================
 // Cada documento se guarda primero en IndexedDB (con `sincronizado: false`)
-// y luego se envÃ­a a la API. Si la API no responde, el documento queda
-// marcado como pendiente y la cola `syncQueue` lo reintenta despuÃ©s.
+// y luego se envía a la API. Si la API no responde, el documento queda
+// marcado como pendiente y la cola `syncQueue` lo reintenta después.
 // ============================================================
 
 export const TIPO_SYNC_COMPRAS = 'compras_documento'

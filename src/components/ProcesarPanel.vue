@@ -19,13 +19,13 @@
 
     <main class="app-main">
       <div v-if="currentTab === 'upload'" class="lote-tipo">
-        <label for="lote-tipo">Tipo de documento de las imÃ¡genes:</label>
+        <label for="lote-tipo">Tipo de documento de las imágenes:</label>
         <select id="lote-tipo" v-model="tipoLote" class="input">
           <option value="factura">Factura</option>
-          <option value="factura_exportacion">Factura de exportaciÃ³n</option>
+          <option value="factura_exportacion">Factura de exportación</option>
         </select>
         <span v-if="tipoLote === 'factura_exportacion'" class="lote-nota">
-          Se procesan con alÃ­cuota nacional 0 % y tipo Â«Factura ExportaciÃ³nÂ».
+          Se procesan con alícuota nacional 0 % y tipo «Factura Exportación».
         </span>
       </div>
 
@@ -152,8 +152,8 @@ export default {
       records: [],
       rawTexts: [],
       miniaturaUrls: [],
-      // Tipo de documento que se asigna a las imÃ¡genes del lote
-      // ("factura" respeta lo que detecte el OCR; exportaciÃ³n lo fuerza).
+      // Tipo de documento que se asigna a las imágenes del lote
+      // ("factura" respeta lo que detecte el OCR; exportación lo fuerza).
       tipoLote: 'factura',
       loading: false,
       loadingMessage: '',
@@ -223,7 +223,7 @@ export default {
           showToast('Procesamiento completado')
         } else if (failCount >= pendingItems.length) {
           playErrorSound()
-          showToast('El procesamiento fallÃ³', { type: 'error' })
+          showToast('El procesamiento falló', { type: 'error' })
         } else {
           playErrorSound()
           showToast(`Procesamiento completado con ${failCount} error(es)`, { type: 'warning' })
@@ -257,14 +257,14 @@ export default {
 
       for (let p = 0; p < pages.length; p++) {
         if (signal && signal.aborted) {
-          const err = new Error('OperaciÃ³n cancelada')
+          const err = new Error('Operación cancelada')
           err.name = 'AbortError'
           throw err
         }
 
         const page = pages[p]
         const pageName = pages.length > 1
-          ? `${fileName} (pÃ¡g. ${p + 1}/${pages.length})`
+          ? `${fileName} (pág. ${p + 1}/${pages.length})`
           : fileName
         // Miniatura de la factura procesada (solo en memoria: no se
         // persiste ni se sincroniza, y se libera al limpiar).
@@ -296,7 +296,7 @@ export default {
         }, { handwritten, signal })
 
         if (signal && signal.aborted) {
-          const err = new Error('OperaciÃ³n cancelada')
+          const err = new Error('Operación cancelada')
           err.name = 'AbortError'
           throw err
         }
@@ -321,7 +321,7 @@ export default {
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
           if (miniatura) r.miniatura = miniatura
-          // Lote de exportaciÃ³n: se clasifica como tal (alÃ­cuota 0).
+          // Lote de exportación: se clasifica como tal (alícuota 0).
           if (this.tipoLote && this.tipoLote !== 'factura') {
             Object.assign(r, cambiosPorTipoDocumento(this.tipoLote))
           }
@@ -335,8 +335,8 @@ export default {
       }
     },
 
-    // El hijo emite por uid (nunca por posiciÃ³n: al borrar una fila
-    // los Ã­ndices se desalinean y se actualizaba el registro equivocado).
+    // El hijo emite por uid (nunca por posición: al borrar una fila
+    // los índices se desalinean y se actualizaba el registro equivocado).
     handleUpdateRecord(uid, updatedRecord) {
       const index = this.records.findIndex((r) => r.uid === uid)
       if (index < 0) return
@@ -357,7 +357,7 @@ export default {
     },
 
     async handleClearRecords() {
-      const confirmed = await showConfirm('Â¿Limpiar todos los registros de la sesiÃ³n actual?', {
+      const confirmed = await showConfirm('¿Limpiar todos los registros de la sesión actual?', {
         confirmText: 'Limpiar',
         danger: true
       })
@@ -365,7 +365,7 @@ export default {
         this.liberarMiniaturas()
         this.records = []
         this.rawTexts = []
-        showToast('Registros de la sesiÃ³n limpiados')
+        showToast('Registros de la sesión limpiados')
       }
     },
 
