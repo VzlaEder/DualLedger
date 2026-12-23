@@ -19,16 +19,24 @@
     </nav>
 
     <main class="app-main">
-      <div v-if="currentTab === 'upload'" class="que-procesar">
+      <div v-if="currentTab === 'upload'" class="qp-tabs" role="tablist" aria-label="¿Qué vas a procesar?">
         <span class="qp-titulo">¿Qué vas a procesar?</span>
-        <div class="qp-opciones">
-          <button type="button" :class="['qp-btn', { activo: modoProceso === 'compra' }]" @click="modoProceso = 'compra'">
-            &#129534; Compra
-          </button>
-          <button type="button" :class="['qp-btn', { activo: modoProceso === 'venta' }]" @click="modoProceso = 'venta'">
-            &#128176; Venta
-          </button>
-        </div>
+        <button
+          type="button" role="tab"
+          :aria-selected="modoProceso === 'compra'"
+          :class="['qp-tab', { activo: modoProceso === 'compra' }]"
+          @click="modoProceso = 'compra'"
+        >
+          &#129534; Compra
+        </button>
+        <button
+          type="button" role="tab"
+          :aria-selected="modoProceso === 'venta'"
+          :class="['qp-tab', { activo: modoProceso === 'venta' }]"
+          @click="modoProceso = 'venta'"
+        >
+          &#128176; Venta
+        </button>
       </div>
 
       <div v-if="currentTab === 'upload'" class="lote-tipo">
@@ -489,33 +497,44 @@ export default {
   display: table;
 }
 
-/* ¿Qué vas a procesar? */
-.que-procesar {
+/* ¿Qué vas a procesar? como pestañas */
+.qp-tabs {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 10px auto 4px;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 800px;
+  margin: 8px auto 0;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
 }
-.qp-titulo { font-weight: 600; color: var(--text); font-size: 0.95rem; }
-.qp-opciones { display: flex; gap: 8px; }
-.qp-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
+.qp-titulo {
+  margin-right: 12px;
+  padding-bottom: 8px;
+  font-weight: 600;
   color: var(--text);
-  padding: 8px 18px;
-  border-radius: 10px;
+  font-size: 0.92rem;
+  align-self: center;
+}
+.qp-tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  color: var(--text-secondary);
+  padding: 8px 22px;
+  border-radius: 10px 10px 0 0;
   cursor: pointer;
   font-size: 0.9rem;
-  transition: all .15s ease;
+  position: relative;
+  top: 1px;
+  transition: background .15s ease, color .15s ease;
 }
-.qp-btn:hover { border-color: var(--primary); }
-.qp-btn.activo {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(26, 86, 219, 0.35);
+.qp-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.qp-tab.activo {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.18);
 }
 .qp-venta {
   max-width: 560px;
