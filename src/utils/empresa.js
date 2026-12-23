@@ -246,6 +246,20 @@ export function actualizarEmpresa(id, datos, rol) {
     const error = validarImagen(d[campo], etiqueta)
     if (error) return { ok: false, error }
   }
+  // Vínculo con la matriz: se puede marcar o desmarcar al editar.
+  // Desmarcar NO borra datos: la empresa deja de heredar.
+  if (d.matrizId !== undefined) {
+    if (d.matrizId) {
+      if (empresa.esMatriz) {
+        return { ok: false, error: 'La matriz no puede heredar de otra empresa' }
+      }
+      const matriz = empresas.find((e) => e.id === d.matrizId && e.esMatriz)
+      if (!matriz) return { ok: false, error: 'La empresa matriz no existe' }
+      empresa.matrizId = matriz.id
+    } else {
+      delete empresa.matrizId
+    }
+  }
   empresa.nombre = nombre
   empresa.rif = rif
   if (d.ejercicioDesde) empresa.ejercicioDesde = d.ejercicioDesde

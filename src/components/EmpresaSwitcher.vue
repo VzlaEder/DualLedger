@@ -129,6 +129,10 @@
           </div>
         </div>
         <p class="empresa-img-nota">PNG o JPG · máximo 400KB cada imagen. Firma y sello son obligatorios; el logo es opcional.</p>
+        <label v-if="matriz" class="empresa-opcion-matriz">
+          <input v-model="borrador.usarMatriz" type="checkbox" />
+          Generar datos predeterminados desde la matriz: <strong>{{ matriz.nombre }}</strong>
+        </label>
         <p v-if="errorForm" class="empresa-form-error" role="alert">{{ errorForm }}</p>
         <div class="empresa-form-acciones">
           <button type="button" class="btn btn-ghost" @click="formAbierto = false">Cancelar</button>
@@ -151,6 +155,7 @@ import {
 import { state, can } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
 import { subirEmpresa } from '../services/empresasApi.js'
+import { copiarConfiguracionDeMatriz } from '../services/matrizEmpresa.js'
 
 export default {
   name: 'EmpresaSwitcher',
@@ -167,7 +172,8 @@ export default {
         ejercicioHasta: '12-31',
         logo: '',
         firma: '',
-        sello: ''
+        sello: '',
+        usarMatriz: false
       },
       empresas: listarEmpresas(),
       activaId: (empresaActiva() || {}).id,
@@ -181,6 +187,10 @@ export default {
   computed: {
     activa() {
       return this.empresas.find((e) => e.id === this.activaId) || this.empresas[0] || { nombre: '—', rif: '' }
+    },
+    // Empresa matriz actual (para ofrecer heredar sus datos al crear).
+    matriz() {
+      return this.empresas.find((e) => e.esMatriz) || null
     },
     filtradas() {
       const q = this.filtro.trim().toLowerCase()
@@ -307,9 +317,13 @@ export default {
         img.src = dataUrl
       })
     },
-    guardar() {
+    async guardar() {
       const rol = state.currentUser ? state.currentUser.rol : null
-      const r = crearEmpresa(this.borrador, rol)
+      const usarMatriz = !!(this.borrador.usarMatriz && this.matriz)
+      const r = crearEmpresa({
+        ...this.borrador,
+        matrizId: usarMatriz ? this.matriz.id : null
+      }, rol)
       if (!r.ok) {
         this.errorForm = r.error
         return
@@ -319,6 +333,15 @@ export default {
       // La lista vive en el servidor: se empuja el alta (si falla por
       // red, se reintenta en la próxima sincronización).
       subirEmpresa(r.empresa)
+      // Datos de la matriz (plan de cuentas, parámetros, conceptos...).
+      if (usarMatriz) {
+        try {
+          const copia = await copiarConfiguracionDeMatriz(this.matriz.id, r.empresa.id)
+          if (!copia.ok) showToast(copia.error, { type: 'warning' })
+        } catch (err) {
+          showToast('No se pudo copiar la matriz: ' + (err.message || err), { type: 'warning' })
+        }
+      }
       showToast(`Empresa ${r.empresa.nombre} creada y seleccionada`, { type: 'success' })
     }
   }

@@ -360,3 +360,29 @@ test('rifEmpresaValido acepta las formas oficiales del RIF', () => {
   assert.equal(rifEmpresaValido('X123456789'), false)
   assert.equal(rifEmpresaValido(''), false)
 })
+
+test('actualizarEmpresa: marca y desmarca la herencia de la matriz', () => {
+  const m = crearEmpresa({ nombre: 'MATRIZ X', rif: 'J-121212121', ...FIRMAS }, 'Administrador')
+  assert.equal(marcarEmpresaMatriz(m.empresa.id, true, 'Administrador').ok, true)
+  const h = crearEmpresa({ nombre: 'NORMAL Y', rif: 'J-131313131', ...FIRMAS }, 'Administrador')
+  assert.equal(h.ok, true, h.error)
+
+  // Marcar la herencia al editar
+  let r = actualizarEmpresa(h.empresa.id, { matrizId: m.empresa.id }, 'Administrador')
+  assert.equal(r.ok, true, r.error)
+  assert.equal(matrizDeEmpresa(h.empresa.id).id, m.empresa.id)
+
+  // Desmarcarla (no borra datos, solo deja de heredar)
+  r = actualizarEmpresa(h.empresa.id, { matrizId: null }, 'Administrador')
+  assert.equal(r.ok, true)
+  assert.equal(matrizDeEmpresa(h.empresa.id), null)
+
+  // Matriz inexistente -> error
+  r = actualizarEmpresa(h.empresa.id, { matrizId: 'no-existe' }, 'Administrador')
+  assert.equal(r.ok, false)
+
+  // Una matriz no puede heredar de otra
+  const m2 = crearEmpresa({ nombre: 'MATRIZ Z', rif: 'J-141414141', ...FIRMAS }, 'Administrador')
+  r = actualizarEmpresa(m.empresa.id, { matrizId: m2.empresa.id }, 'Administrador')
+  assert.equal(r.ok, false)
+})

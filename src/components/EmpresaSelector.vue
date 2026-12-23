@@ -115,6 +115,12 @@
                 Generar datos predeterminados desde la matriz: {{ matriz.nombre }}
               </label>
             </div>
+            <div v-if="editandoEmpresa && matriz && empresaEditando && !empresaEditando.esMatriz" class="field field-wide">
+              <label class="check-line">
+                <input v-model="form.usarMatriz" type="checkbox" />
+                Heredar de la matriz: {{ matriz.nombre }} (plan de cuentas, parámetros, conceptos)
+              </label>
+            </div>
           </div>
           <div class="modal-actions">
             <button class="btn" @click="cerrarModal">Cancelar</button>
@@ -256,6 +262,10 @@ export default {
     activa() {
       return empresaActiva()
     },
+    // Empresa que se está editando (para saber si es la matriz).
+    empresaEditando() {
+      return this.empresas.find((e) => e.id === this.editandoEmpresa) || null
+    },
     // Empresas creadas desde la matriz (solo a ellas se les aplica).
     hijas() {
       const m = this.matriz
@@ -325,7 +335,8 @@ export default {
         firma: e.firma || '',
         sello: e.sello || '',
         esMatriz: false,
-        usarMatriz: false
+        // Si ya hereda de la matriz actual, el check sale marcado.
+        usarMatriz: !!(this.matriz && e.matrizId === this.matriz.id)
       }
       this.editandoEmpresa = e.id
       this.modalCrear = true
@@ -355,10 +366,16 @@ export default {
       this.guardando = true
       try {
         const rol = this.rolActual
+        // ¿Ya heredaba de la matriz actual antes de guardar?
+        const yaHeredaba = !!(this.editandoEmpresa && this.matriz &&
+          this.empresaEditando && this.empresaEditando.matrizId === this.matriz.id)
         let res
         if (this.editandoEmpresa) {
           // Edición en sitio: mismo id -> conserva todos sus datos.
-          res = actualizarEmpresa(this.editandoEmpresa, this.form, rol)
+          // El vínculo con la matriz se puede marcar o desmarcar.
+          const datos = { ...this.form }
+          if (this.matriz) datos.matrizId = this.form.usarMatriz ? this.matriz.id : null
+          res = actualizarEmpresa(this.editandoEmpresa, datos, rol)
         } else {
           res = await crearEmpresa({
             ...this.form,
@@ -370,9 +387,9 @@ export default {
           // se reintenta en la próxima sincronización al iniciar sesión).
           if (this.editandoEmpresa) actualizarEnServidor(res.empresa)
           else subirEmpresa(res.empresa)
-          // Datos predeterminados desde la matriz (solo configuración:
-          // plan de cuentas, parámetros, conceptos...).
-          if (!this.editandoEmpresa && this.form.usarMatriz && this.matriz) {
+          // Datos desde la matriz (solo configuración: plan de cuentas,
+          // parámetros, conceptos...) al crear o al marcar la herencia.
+          if (this.form.usarMatriz && this.matriz && !yaHeredaba) {
             try {
               const copia = await copiarConfiguracionDeMatriz(this.matriz.id, res.empresa.id)
               if (copia.ok) showToast('Datos de la matriz aplicados a la nueva empresa', { type: 'success' })
