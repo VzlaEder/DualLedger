@@ -213,6 +213,9 @@ export function articulosDesdeCuentas(cuentas, existentes = []) {
     if (!codigo || codigos.has(codigo) || vistos.has(codigo)) continue
     vistos.add(codigo)
     const articulo = normalizarArticulo({
+      // uid único por cuenta: sin él todos se guardan con la misma
+      // clave en IndexedDB y queda solo el último.
+      uid: 'art-' + codigo.replace(/[^a-zA-Z0-9]+/g, '-'),
       codigo,
       descripcion: texto(c.nombre),
       nombre: texto(c.nombre),

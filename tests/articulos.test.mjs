@@ -217,3 +217,18 @@ test('articulosDesdeCuentas hereda la config de la rama', () => {
   // Su propio centro de compra sigue siendo la cuenta importada.
   assert.equal(articulo.centroCostoCompra, '5.1.1.01.002')
 })
+
+test('articulosDesdeCuentas: uid único por cuenta (no se pisan en IndexedDB)', () => {
+  const cuentas = [
+    { codigo: '1.1.1.01.001', nombre: 'Caja' },
+    { codigo: '1.1.1.01.002', nombre: 'Banco' },
+    { codigo: '5.1.1.01.001', nombre: 'Gastos' }
+  ]
+  const arts = articulosDesdeCuentas(cuentas, [])
+  assert.equal(arts.length, 3)
+  assert.ok(arts.every((a) => a.uid), 'todos tienen uid')
+  assert.equal(new Set(arts.map((a) => a.uid)).size, 3, 'uids distintos: no se sobrescriben')
+  // Estable: re-importar la misma cuenta da el mismo uid.
+  assert.equal(articulosDesdeCuentas([cuentas[0]], []).arts, undefined)
+  assert.equal(articulosDesdeCuentas([cuentas[0]], [])[0].uid, arts[0].uid)
+})

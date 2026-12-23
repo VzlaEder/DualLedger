@@ -11,15 +11,15 @@ import {
 // La matriz hereda SOLO configuración: nunca datos operativos.
 
 test('solo los stores configurables se heredan de la matriz', () => {
-  for (const s of ['cuentas', 'conceptosIslr', 'conceptosNomina', 'reglasCuentas', 'parametros']) {
+  for (const s of ['cuentas', 'articulos', 'conceptosIslr', 'conceptosNomina', 'reglasCuentas', 'parametros']) {
     assert.equal(esStoreConfigurable(s), true, s)
   }
-  for (const s of ['comprasDocumentos', 'documentosNoFiscales', 'proveedores', 'articulos',
+  for (const s of ['comprasDocumentos', 'documentosNoFiscales', 'proveedores',
     'activosFijos', 'empleados', 'nominas', 'nominaLineas', 'estadosContables',
     'retencionesTrabajadores', 'syncQueue']) {
     assert.equal(esStoreConfigurable(s), false, s)
   }
-  assert.equal(STORES_CONFIGURABLES.length, 5)
+  assert.equal(STORES_CONFIGURABLES.length, 6)
 })
 
 test('fusionarParametros: hereda lo fiscal pero conserva la identidad de la empresa', () => {

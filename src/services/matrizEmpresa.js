@@ -20,8 +20,12 @@ import { abrirDbEmpresa } from '../stores/maestrosDb.js'
 import { matrizDeEmpresa } from '../utils/empresa.js'
 
 // Stores que hereda una hija de su matriz.
+// Incluye el catálogo contable completo (plan de cuentas y los
+// artículos derivados de él) y la configuración fiscal: una hija
+// debe quedar lista para facturar sin recapturar nada.
 export const STORES_CONFIGURABLES = [
   'cuentas',
+  'articulos',
   'conceptosIslr',
   'conceptosNomina',
   'reglasCuentas',
