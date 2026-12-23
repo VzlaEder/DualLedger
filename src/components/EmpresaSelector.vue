@@ -50,7 +50,7 @@
               <span v-if="e.matrizId" class="badge-hija">HIJA</span>
               <span v-if="e.id === empresaActivaId" class="badge-activa">ACTIVA</span>
               <span v-if="sinSubir(e)" class="badge-pendiente" title="Solo existe en este equipo: se subirá al servidor al sincronizar">&#8987; sin subir</span>
-              <button v-else class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
+              <button v-if="e.id !== empresaActivaId" class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
               <button v-if="puedeCrear && e.esMatriz" class="btn btn-small" @click.stop="abrirMatriz(e)">✎ Abrir matriz</button>
               <button v-if="puedeCrear && e.esMatriz && hijas.length" class="btn btn-small" @click.stop="aplicarATodas">↻ Aplicar a todas ({{ hijas.length }})</button>
               <button v-if="puedeCrear && matriz && e.matrizId === matriz.id" class="btn btn-small" @click.stop="actualizarDesdeMatriz(e)">↻ Desde matriz</button>
@@ -198,9 +198,10 @@ import {
   marcarEmpresaMatriz
 } from '../utils/empresa.js'
 import { copiarConfiguracionDeMatriz } from '../services/matrizEmpresa.js'
-import { subirEmpresa, actualizarEnServidor, eliminarDelServidor, marcarMatrizEnServidor, empresasEnServidor } from '../services/empresasApi.js'
+import { subirEmpresa, actualizarEnServidor, eliminarDelServidor, marcarMatrizEnServidor, empresasEnServidor, sincronizarEmpresas } from '../services/empresasApi.js'
 import { borrarBaseDeEmpresa } from '../stores/maestrosDb.js'
 import { can, state } from '../utils/auth.js'
+import { leerToken } from '../utils/session.js'
 
 const RE_IMG = /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i
 
@@ -255,11 +256,6 @@ export default {
     activa() {
       return empresaActiva()
     },
-    // ¿Existe solo en este equipo? (pendiente de subir al servidor)
-    sinSubir(e) {
-      const ids = empresasEnServidor()
-      return ids.length > 0 && !ids.includes(e.id)
-    },
     // Empresas creadas desde la matriz (solo a ellas se les aplica).
     hijas() {
       const m = this.matriz
@@ -268,10 +264,13 @@ export default {
   },
   async mounted() {
     await this.cargar()
-    // Sin auto-redirect: /empresa debe ser accesible en cualquier
-    // momento (cambiar o gestionar empresas). El redirect anterior
-    // la hacía inalcanzable porque SIEMPRE hay empresa activa
-    // (si no hay guardadas, se usa la empresa por defecto).
+    // La lista es del servidor: al entrar al selector también se
+    // sincroniza (no solo desde AppShell). Sin sesión no se consulta
+    // (la ruta /empresa es pública).
+    if (leerToken()) {
+      await sincronizarEmpresas()
+      await this.cargar()
+    }
   },
   methods: {
     async cargar() {
@@ -392,6 +391,13 @@ export default {
       } finally {
         this.guardando = false
       }
+    },
+
+    // ¿La empresa existe solo en este equipo? (pendiente de subir).
+    // Es método y no computed: recibe la empresa como argumento.
+    sinSubir(e) {
+      const ids = empresasEnServidor()
+      return !!(e && ids.length > 0 && !ids.includes(e.id))
     },
 
     // Marca/desmarca la empresa como matriz (solo Administrador).

@@ -1,13 +1,14 @@
-# Cloudflare Pages: reglas de cacheo
-# El service worker nunca debe quedar cacheado en el borde, para que las
-# actualizaciones de la PWA se apliquen en la siguiente visita.
-/sw.js
-  Cache-Control: public, max-age=0, must-revalidate
+# Cloudflare Workers (assets estáticos)
+# index.html SIEMPRE se revalida: si no, el navegador puede quedarse
+# con una versión vieja de la app y "desaparecer" datos que ya no
+# entiende (el código viejo reemplazaba la lista de empresas).
+# Los archivos con hash (/assets/...) son inmutables: se cachean para siempre.
 
-/manifest.webmanifest
-  Content-Type: application/manifest+json
-  Cache-Control: public, max-age=0, must-revalidate
+/
+  Cache-Control: no-cache, must-revalidate
 
-# Los assets de Vite llevan hash en el nombre: se pueden cachear para siempre.
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

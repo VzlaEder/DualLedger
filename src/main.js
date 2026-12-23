@@ -44,8 +44,14 @@ if (import.meta.env.PROD) {
         onRegisteredSW(_url, registration) {
           // Comprobacion periodica: en movil los despliegues nuevos llegan
           // por push del SW, no por el evento beforeinstallprompt.
+          // Cada 15 min y al volver a la pestaña: si hay version nueva,
+          // se activa y la proxima navegacion ya la usa.
           if (!registration) return
-          setInterval(() => registration.update(), 60 * 60 * 1000)
+          const revisar = () => registration.update().catch(() => {})
+          setInterval(revisar, 15 * 60 * 1000)
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) revisar()
+          })
         }
       })
     })
