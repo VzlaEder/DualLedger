@@ -16,6 +16,10 @@
       <div v-if="modo === 'selector'" class="selector-body">
         <h2>Seleccione la empresa</h2>
         <p class="ayuda">Cada empresa tiene su base de datos aislada. Cambie de empresa en cualquier momento desde la barra superior.</p>
+        <p class="resumen-empresas">
+          {{ empresas.length }} empresa(s) ·
+          matriz: <strong>{{ matriz ? matriz.nombre : 'sin definir' }}</strong>
+        </p>
 
         <div v-if="empresas.length === 0" class="sin-empresas">
           <p>No hay empresas registradas.</p>
@@ -43,6 +47,7 @@
             </div>
             <div class="empresa-acciones">
               <span v-if="e.esMatriz" class="badge-matriz">MATRIZ</span>
+              <span v-if="e.matrizId" class="badge-hija">HIJA</span>
               <span v-if="e.id === empresaActivaId" class="badge-activa">ACTIVA</span>
               <button v-else class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
               <button v-if="puedeCrear && e.esMatriz" class="btn btn-small" @click.stop="abrirMatriz(e)">✎ Abrir matriz</button>
@@ -192,6 +197,7 @@ import {
   marcarEmpresaMatriz
 } from '../utils/empresa.js'
 import { copiarConfiguracionDeMatriz } from '../services/matrizEmpresa.js'
+import { subirEmpresa, actualizarEnServidor, eliminarDelServidor, marcarMatrizEnServidor } from '../services/empresasApi.js'
 import { borrarBaseDeEmpresa } from '../stores/maestrosDb.js'
 import { can, state } from '../utils/auth.js'
 
@@ -355,6 +361,10 @@ export default {
           }, rol)
         }
         if (res.ok) {
+          // La lista vive en el servidor: se empuja el cambio (si falla,
+          // se reintenta en la próxima sincronización al iniciar sesión).
+          if (this.editandoEmpresa) actualizarEnServidor(res.empresa)
+          else subirEmpresa(res.empresa)
           // Datos predeterminados desde la matriz (solo configuración:
           // plan de cuentas, parámetros, conceptos...).
           if (!this.editandoEmpresa && this.form.usarMatriz && this.matriz) {
@@ -389,6 +399,7 @@ export default {
       showToast(res.empresa.esMatriz
         ? `${res.empresa.nombre} es ahora la empresa matriz`
         : `Matriz desmarcada: ${res.empresa.nombre}`)
+      marcarMatrizEnServidor(res.empresa.id, res.empresa.esMatriz)
       await this.cargar()
     },
 
@@ -505,6 +516,7 @@ export default {
           }
         })
         showToast(activa ? `Empresa eliminada. Activa ahora: ${otras[0].nombre}` : 'Empresa eliminada')
+        eliminarDelServidor(id)
         this.cerrarModalEliminar()
         this.cargar()
       } else {
@@ -541,6 +553,20 @@ export default {
   letter-spacing: 0.04em;
   padding: 3px 8px;
   border-radius: 10px;
+}
+.badge-hija {
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+.resumen-empresas {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin: 2px 0 10px;
 }
 .check-line {
   display: flex;

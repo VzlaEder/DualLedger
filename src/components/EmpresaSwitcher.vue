@@ -150,6 +150,7 @@ import {
 } from '../utils/empresa.js'
 import { state, can } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
+import { subirEmpresa } from '../services/empresasApi.js'
 
 export default {
   name: 'EmpresaSwitcher',
@@ -315,6 +316,9 @@ export default {
       }
       this.formAbierto = false
       setEmpresaActiva(r.empresa.id)
+      // La lista vive en el servidor: se empuja el alta (si falla por
+      // red, se reintenta en la próxima sincronización).
+      subirEmpresa(r.empresa)
       showToast(`Empresa ${r.empresa.nombre} creada y seleccionada`, { type: 'success' })
     }
   }

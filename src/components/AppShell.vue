@@ -159,6 +159,7 @@ import DataExplorer from './DataExplorer.vue'
 import brandLogo from '../assets/logo/DualLedger.svg'
 import { state, logout } from '../utils/auth.js'
 import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
+import { sincronizarEmpresas } from '../services/empresasApi.js'
 import { showToast } from '../utils/dialog.js'
 import { hasApiKey } from '../utils/apiKey.js'
 import { isSoundEnabled, setSoundEnabled, unlockAudio, playCompletionSound } from '../utils/sound.js'
@@ -285,6 +286,9 @@ export default {
     this.cancelarEmpresa = subscribeEmpresas(() => {
       this.empresaId = (empresaActiva() || {}).id || ''
     })
+    // La lista de empresas es del servidor: se sincroniza al entrar
+    // (sin bloquear la pantalla; si no hay conexión queda la copia local).
+    sincronizarEmpresas()
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault()
       this.deferredPrompt = e

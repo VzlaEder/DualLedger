@@ -10,7 +10,8 @@ import {
   empresaMatriz,
   matrizDeEmpresa,
   marcarEmpresaMatriz,
-  actualizarEmpresa
+  actualizarEmpresa,
+  aplicarEmpresasDesdeServidor
 } from '../src/utils/empresa.js'
 
 // Nota: empresa.js mantiene estado en el módulo (sin localStorage en
@@ -307,4 +308,34 @@ test('actualizarEmpresa: conserva la imagen existente y la borra con cadena vac�
   // Con '' -> se borra
   assert.equal(actualizarEmpresa(e.id, { logo: '' }, 'Administrador').ok, true)
   assert.equal(listarEmpresas().find((x) => x.id === e.id).logo, undefined)
+})
+
+// === La lista de empresas viene del servidor ===
+
+test('aplicarEmpresasDesdeServidor reemplaza la lista y elige activa válida', () => {
+  const r = aplicarEmpresasDesdeServidor([
+    { id: 'emp-s1', nombre: 'SERVIDOR 1', rif: 'J-900000001' },
+    { id: 'emp-s2', nombre: 'SERVIDOR 2', rif: 'J-900000002' }
+  ])
+  assert.equal(r.ok, true)
+  assert.equal(r.total, 2)
+  assert.deepEqual(listarEmpresas().map((e) => e.nombre), ['SERVIDOR 1', 'SERVIDOR 2'])
+  // La activa anterior ya no existe -> toma la primera.
+  assert.equal(empresaActiva().id, 'emp-s1')
+})
+
+test('aplicarEmpresasDesdeServidor conserva la activa si sigue existiendo', () => {
+  setEmpresaActiva('emp-s2')
+  aplicarEmpresasDesdeServidor([
+    { id: 'emp-s1', nombre: 'SERVIDOR 1', rif: 'J-900000001' },
+    { id: 'emp-s2', nombre: 'SERVIDOR 2', rif: 'J-900000002' }
+  ])
+  assert.equal(empresaActiva().id, 'emp-s2')
+})
+
+test('aplicarEmpresasDesdeServidor ignora filas inválidas y listas vacías', () => {
+  assert.equal(aplicarEmpresasDesdeServidor([]).ok, false)
+  assert.equal(aplicarEmpresasDesdeServidor(null).ok, false)
+  aplicarEmpresasDesdeServidor([{ id: 'emp-s3', nombre: 'SERVIDOR 3', rif: 'J-900000003' }, null, { id: 'X' }])
+  assert.deepEqual(listarEmpresas().map((e) => e.id), ['emp-s3'])
 })

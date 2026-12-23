@@ -236,6 +236,24 @@ export function actualizarEmpresa(id, datos, rol) {
   return { ok: true, empresa: { ...empresa } }
 }
 
+// La lista de empresas llega del servidor (fuente de verdad): se
+// reemplaza la copia local conservando la empresa activa si sigue
+// existiendo. La usa services/empresasApi.js al iniciar sesión.
+export function aplicarEmpresasDesdeServidor(lista) {
+  const limpias = (Array.isArray(lista) ? lista : []).filter(
+    (e) => e && e.id && e.nombre && e.rif
+  )
+  if (!limpias.length) return { ok: false, error: 'El servidor no devolvió empresas' }
+  empresas = limpias
+  const s = storage()
+  // Conserva la activa actual (en memoria o persistida) si sigue existiendo.
+  const guardada = s ? s.getItem(CLAVE_ACTIVA) : activaId
+  activaId = empresas.some((e) => e.id === guardada) ? guardada : empresas[0].id
+  persistir()
+  notificar()
+  return { ok: true, total: empresas.length }
+}
+
 // La empresa matriz (o null). Solo hay una.
 export function empresaMatriz() {
   cargar()
