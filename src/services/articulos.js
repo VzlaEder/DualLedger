@@ -113,10 +113,18 @@ export function filtrarArticulos(articulos, filtros = {}) {
   const f = filtros || {}
   const textoLibre = texto(f.busqueda).toLowerCase()
   const campos = ['codigo', 'nombre', 'descripcion', 'marca', 'tipo']
+  // Rama seleccionada (clic en un código): muestra la cuenta y sus
+  // descendientes (1 -> 1, 1.1, 1.1.1, ..., 1.2).
+  const prefijo = texto(f.prefijo)
+  const enRama = (a) => {
+    const c = texto(a.codigo)
+    return !prefijo || c === prefijo || c.startsWith(prefijo + '.')
+  }
 
   const porTexto = (a) => !textoLibre || campos.some((k) => texto(a[k]).toLowerCase().includes(textoLibre))
 
   return (articulos || []).filter((a) => {
+    if (!enRama(a)) return false
     if (!porTexto(a)) return false
     if (texto(f.articulo) && !texto(a.nombre).toLowerCase().includes(texto(f.articulo).toLowerCase())) return false
     if (texto(f.grupoArticulos) && a.grupoArticulos !== f.grupoArticulos) return false

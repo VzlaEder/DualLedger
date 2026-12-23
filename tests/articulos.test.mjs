@@ -232,3 +232,24 @@ test('articulosDesdeCuentas: uid único por cuenta (no se pisan en IndexedDB)', (
   assert.equal(articulosDesdeCuentas([cuentas[0]], []).arts, undefined)
   assert.equal(articulosDesdeCuentas([cuentas[0]], [])[0].uid, arts[0].uid)
 })
+
+test('filtrarArticulos: clic en un código muestra su rama completa', () => {
+  const lista = [
+    { codigo: '1', nombre: 'ACTIVO' },
+    { codigo: '1.1', nombre: 'ACTIVO CORRIENTE' },
+    { codigo: '1.1.1', nombre: 'EFECTIVO' },
+    { codigo: '1.1.1.01', nombre: 'EFECTIVO Y EQUIVALENTE' },
+    { codigo: '1.2', nombre: 'ACTIVO NO CORRIENTE' },
+    { codigo: '11', nombre: 'OTRO GRUPO PARECIDO' },
+    { codigo: '2', nombre: 'PASIVO' }
+  ]
+  const rama1 = filtrarArticulos(lista, { prefijo: '1' })
+  assert.deepEqual(rama1.map((a) => a.codigo), ['1', '1.1', '1.1.1', '1.1.1.01', '1.2'],
+    'incluye la cuenta y sus descendientes, no "11" ni "2"')
+  // Sub-rama
+  assert.deepEqual(filtrarArticulos(lista, { prefijo: '1.1.1' }).map((a) => a.codigo), ['1.1.1', '1.1.1.01'])
+  // Sin filtro devuelve todo
+  assert.equal(filtrarArticulos(lista, {}).length, lista.length)
+  // Se combina con la búsqueda de texto
+  assert.deepEqual(filtrarArticulos(lista, { prefijo: '1', busqueda: 'no corriente' }).map((a) => a.codigo), ['1.2'])
+})

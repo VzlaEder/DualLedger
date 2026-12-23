@@ -58,6 +58,10 @@
 
       <div class="toolbar">
         <span class="count">{{ filtrados.length }} de {{ articulos.length }}</span>
+        <span v-if="filtros.prefijo" class="rama-chip">
+          Rama: <strong>{{ filtros.prefijo }}</strong>
+          <button type="button" title="Quitar el filtro de rama" @click="filtros.prefijo = ''">&#10005;</button>
+        </span>
       </div>
 
       <div v-if="filtrados.length" class="table-scroll">
@@ -76,7 +80,9 @@
           </thead>
           <tbody>
             <tr v-for="a in filtrados" :key="a.uid">
-              <td class="mono">{{ a.codigo }}</td>
+              <td class="mono">
+                <button class="codigo-btn" :title="'Ver la rama de ' + a.codigo" @click="filtrarPorCodigo(a.codigo)">{{ a.codigo }}</button>
+              </td>
               <td class="fuerte">{{ a.nombre }}</td>
               <td>{{ a.tipo }}</td>
               <td>{{ a.marca || '—' }}</td>
@@ -340,7 +346,7 @@ export default {
       cargando: false,
       guardando: false,
       importando: false,
-      filtros: { articulo: '', grupoArticulos: '', presentacionModelo: '', almacenInicial: '', medida: '', busqueda: '' },
+      filtros: { articulo: '', grupoArticulos: '', presentacionModelo: '', almacenInicial: '', medida: '', busqueda: '', prefijo: '' },
       editando: null,
       esNuevo: false,
       herencia: null,
@@ -477,6 +483,14 @@ export default {
       this.herencia = null
       this.tab = 'producto'
       this.mostrarConversion = false
+    },
+
+    // Clic en un código del listado: filtra esa rama del plan (la cuenta
+    // y todas sus descendientes: 1 -> 1.1, 1.1.1, ..., 1.2). Volver a
+    // pulsar el mismo código quita el filtro.
+    filtrarPorCodigo(codigo) {
+      const c = String(codigo || '')
+      this.filtros.prefijo = this.filtros.prefijo === c ? '' : c
     },
     editar(a) {
       this.editando = { ...articuloVacio(), ...a }
@@ -668,6 +682,36 @@ export default {
 }
 .toolbar { display: flex; justify-content: flex-end; margin: 12px 0 8px; }
 .count { color: var(--text-secondary); font-size: 0.8rem; }
+
+/* Código clicable: filtra la rama del plan (1 -> 1.1 ... 1.2). */
+.codigo-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--primary);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.codigo-btn:hover { text-decoration: underline solid; }
+.rama-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  background: rgba(26, 86, 219, 0.12);
+  color: var(--text);
+}
+.rama-chip button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
 .table-scroll { overflow-x: auto; }
 .art-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
 .art-table th, .art-table td {
