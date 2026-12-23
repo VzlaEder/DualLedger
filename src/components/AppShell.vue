@@ -159,6 +159,8 @@ import DataExplorer from './DataExplorer.vue'
 import brandLogo from '../assets/logo/DualLedger.svg'
 import { state, logout } from '../utils/auth.js'
 import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
+import { setSeniatConfigCache } from '../utils/settings.js'
+import { cargarSeniatConfig } from '../services/parametros.js'
 import { sincronizarEmpresas } from '../services/empresasApi.js'
 import { iniciarSondeo } from '../services/tiempoReal.js'
 import { showToast } from '../utils/dialog.js'
@@ -290,6 +292,10 @@ export default {
     // La lista de empresas es del servidor: se sincroniza al entrar
     // (sin bloquear la pantalla; si no hay conexión queda la copia local).
     sincronizarEmpresas()
+    // La configuración del SENIAT guardada por empresa se aplica al
+    // arrancar: sin esto, hasta abrir Herramientas se usaba la de
+    // fábrica y la verificación de RIF fallaba (502).
+    cargarSeniatConfig().then((cfg) => setSeniatConfigCache(cfg)).catch(() => {})
     // Actualización viva: cambios en otras pestañas (al instante) o en
     // otros dispositivos (sondeo cada 20 s y al volver a la pestaña).
     this.pararTiempoReal = iniciarSondeo((tipo) => {

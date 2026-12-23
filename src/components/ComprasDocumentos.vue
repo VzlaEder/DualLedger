@@ -23,19 +23,19 @@
     <div class="resumen" v-if="resumen">
       <div class="resumen-item">
         <span class="resumen-label">Documentos</span>
-        <span class="resumen-valor">{{ resumen.totalDocumentos || 0 }}</span>
+        <span class="resumen-valor">{{ resumen.documentos ?? resumen.totalDocumentos ?? 0 }}</span>
       </div>
       <div class="resumen-item">
         <span class="resumen-label">Total compras</span>
-        <span class="resumen-valor">{{ formatAmount(resumen.totalCompras || 0) }}</span>
+        <span class="resumen-valor">{{ formatAmount(resumen.totalComprasIVA ?? resumen.totalCompras ?? 0) }}</span>
       </div>
       <div class="resumen-item">
         <span class="resumen-label">Ret IVA</span>
-        <span class="resumen-valor">{{ formatAmount(resumen.totalRetIva || 0) }}</span>
+        <span class="resumen-valor">{{ formatAmount(resumen.retIVA ?? resumen.totalRetIva ?? 0) }}</span>
       </div>
       <div class="resumen-item">
         <span class="resumen-label">Crédito fiscal</span>
-        <span class="resumen-valor">{{ formatAmount(resumen.totalCreditoFiscal || 0) }}</span>
+        <span class="resumen-valor">{{ formatAmount(resumen.creditoFiscalNac ?? resumen.totalCreditoFiscal ?? 0) }}</span>
       </div>
     </div>
 

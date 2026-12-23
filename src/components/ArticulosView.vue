@@ -58,10 +58,22 @@
 
       <div class="toolbar">
         <span class="count">{{ filtrados.length }} de {{ articulos.length }}</span>
-        <span v-if="filtros.prefijo" class="rama-chip">
-          Rama: <strong>{{ filtros.prefijo }}</strong>
-          <button type="button" title="Quitar el filtro de rama" @click="filtros.prefijo = ''">&#10005;</button>
-        </span>
+      </div>
+
+      <div v-if="filtros.prefijo" class="rama-barra">
+        <button type="button" class="rama-seg" @click="filtros.prefijo = ''">Plan completo</button>
+        <template v-for="(seg, i) in segmentosRama" :key="seg.codigo">
+          <span class="rama-sep">›</span>
+          <button
+            type="button"
+            class="rama-seg"
+            :class="{ actual: i === segmentosRama.length - 1 }"
+            @click="filtros.prefijo = seg.codigo"
+          >
+            {{ seg.codigo }}<span v-if="seg.nombre" class="rama-nombre"> {{ seg.nombre }}</span>
+          </button>
+        </template>
+        <button type="button" class="rama-ver-todo" @click="filtros.prefijo = ''">Ver todo</button>
       </div>
 
       <div v-if="filtrados.length" class="table-scroll">
@@ -379,6 +391,18 @@ export default {
     filtrados() {
       return filtrarArticulos(this.articulos, this.filtros)
     },
+    // Migas de pan de la rama abierta: 1.1.1 -> [1, 1.1, 1.1.1] con su nombre.
+    segmentosRama() {
+      const partes = String(this.filtros.prefijo || '').split('.').filter(Boolean)
+      const segmentos = []
+      let acumulado = ''
+      for (const parte of partes) {
+        acumulado = acumulado ? `${acumulado}.${parte}` : parte
+        const cuenta = this.articulos.find((a) => a.codigo === acumulado)
+        segmentos.push({ codigo: acumulado, nombre: cuenta ? cuenta.nombre : '' })
+      }
+      return segmentos
+    },
     opciones() {
       return {
         grupoArticulos: valoresUnicos(this.articulos, 'grupoArticulos'),
@@ -486,11 +510,11 @@ export default {
     },
 
     // Clic en un código del listado: filtra esa rama del plan (la cuenta
-    // y todas sus descendientes: 1 -> 1.1, 1.1.1, ..., 1.2). Volver a
-    // pulsar el mismo código quita el filtro.
+    // y todas sus descendientes: 1 -> 1.1, 1.1.1, ..., 1.2). Para volver
+    // se usa la barra de ruta (Plan completo / nivel superior / Ver todo).
     filtrarPorCodigo(codigo) {
       const c = String(codigo || '')
-      this.filtros.prefijo = this.filtros.prefijo === c ? '' : c
+      if (c) this.filtros.prefijo = c
     },
     editar(a) {
       this.editando = { ...articuloVacio(), ...a }
@@ -712,6 +736,43 @@ export default {
   color: var(--text-secondary);
   font-weight: 700;
 }
+
+/* Ruta de la rama abierta (migas de pan) */
+.rama-barra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 12px 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(26, 86, 219, 0.08);
+  font-size: 0.8rem;
+}
+.rama-seg {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--primary);
+  font: inherit;
+}
+.rama-seg:hover { background: rgba(26, 86, 219, 0.12); }
+.rama-seg.actual { color: var(--text); font-weight: 700; }
+.rama-nombre { font-weight: 400; opacity: 0.8; }
+.rama-sep { color: var(--text-secondary); }
+.rama-ver-todo {
+  margin-left: auto;
+  border: 1px solid var(--primary);
+  background: none;
+  color: var(--primary);
+  border-radius: 8px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.rama-ver-todo:hover { background: var(--primary); color: #fff; }
 .table-scroll { overflow-x: auto; }
 .art-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
 .art-table th, .art-table td {

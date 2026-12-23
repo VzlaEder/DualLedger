@@ -4,6 +4,7 @@ import { transcribeCaptchaWithGemini } from './gemini'
 import { transcribeCaptchaWithNvidia } from './nvidia'
 import { resolveApiBase } from './api.js'
 import { leerToken } from './session.js'
+import { getSeniatConfig } from './settings.js'
 
 const CACHE_PREFIX = 'dualledger-seniat:'
 const MAX_ATTEMPTS = 3
@@ -69,6 +70,12 @@ async function postJson(path, body, signal, timeoutMs = 20000) {
   const token = leerToken()
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers['Authorization'] = `Bearer ${token}`
+  // Configuración del SENIAT de la empresa (URL base del servicio):
+  // sin estas cabeceras el back usa los valores por defecto y la
+  // verificación falla cuando el cliente configuró otro dominio/puente.
+  const seniat = getSeniatConfig()
+  headers['X-Seniat-Base-Url'] = seniat.baseUrl
+  headers['X-Seniat-User-Agent'] = seniat.userAgent
   let res
   try {
     res = await fetch(`${base}${path}`, {

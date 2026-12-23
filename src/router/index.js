@@ -22,6 +22,7 @@ import NominaView from '../components/NominaView.vue'
 import ContabilizarView from '../components/ContabilizarView.vue'
 import LibroDiarioView from '../components/LibroDiarioView.vue'
 import ExportacionView from '../components/ExportacionView.vue'
+import NoEncontradaView from '../components/NoEncontradaView.vue'
 import EmpresaSelector from '../components/EmpresaSelector.vue'
 
 const comprasSubs = [
@@ -195,7 +196,7 @@ const router = createRouter({
           component: ExportacionView,
           meta: { roles: ['Administrador', 'Consultor'] }
         },
-        { path: ':pathMatch(.*)*', redirect: { name: 'dashboard' } }
+        { path: ':pathMatch(.*)*', name: 'no-encontrada', component: NoEncontradaView }
       ]
     }
   ]

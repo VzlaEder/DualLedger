@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="preview">
     <div class="section-header">
       <h2>&#128203; Datos Extraídos</h2>
@@ -527,10 +527,10 @@ export default {
       seniatControllers: {},
       captchaModalVisible: false,
       captchaImage: '',
-      captchaPromiseResolve: {},
-      captchaPromiseReject: {},
-      captchaPromiseCleanup: {},
-      captchaPromiseState: {},
+      captchaPromiseResolve: null,
+      captchaPromiseReject: null,
+      captchaPromiseCleanup: null,
+      captchaPromiseState: null,
       autoLookupPending: new Set(),
       proveedores: [],
       guardando: false,
@@ -710,15 +710,30 @@ export default {
 
     async guardarTodos() {
       if (!this.records.length) return
+      // Nunca guardar registros con errores de validación (sin fecha, sin
+      // RIF, sin importes...): contaminarían el Libro, el Dashboard, CxP y
+      // la contabilidad. Se quedan en pantalla para que el usuario los
+      // corrija; el resto sí se guarda.
+      const conError = this.records.filter((r) =>
+        validarDocumento(r).some((a) => a.nivel === 'error'))
+      const listos = this.records.filter((r) =>
+        !validarDocumento(r).some((a) => a.nivel === 'error'))
+      if (!listos.length) {
+        showToast(`No se guardó nada: ${conError.length} registro(s) tienen errores (fecha, RIF o importes). Corrígelos primero.`, { type: 'error' })
+        return
+      }
+      if (conError.length) {
+        showToast(`${conError.length} registro(s) con errores no se guardaron; se quedan para corregir.`, { type: 'warning' })
+      }
       this.guardando = true
       try {
-        const res = await guardarDocumentos(this.records)
+        const res = await guardarDocumentos(listos)
         const estado = { ...this.syncEstado }
         if (res.offline) {
-          for (const r of this.records) estado[r.uid] = 'pendiente'
-          showToast(`API no disponible: ${this.records.length} registro(s) en cola local`, { type: 'warning' })
+          for (const r of listos) estado[r.uid] = 'pendiente'
+          showToast(`API no disponible: ${listos.length} registro(s) en cola local`, { type: 'warning' })
         } else {
-          for (const r of this.records) estado[r.uid] = 'guardado'
+          for (const r of listos) estado[r.uid] = 'guardado'
           const err = res.errores ? res.errores.length : 0
           if (err) {
             showToast(`${res.guardados} guardados, ${err} con error`, { type: 'warning' })
@@ -935,8 +950,8 @@ export default {
       this.captchaPromiseReject = null
       this.captchaPromiseCleanup = null
       this.captchaPromiseState = null
-      if (cleanup) cleanup()
-      if (!alreadySettled && reject) {
+      if (typeof cleanup === 'function') cleanup()
+      if (!alreadySettled && typeof reject === 'function') {
         const err = new Error(reason || 'Verificación cancelada')
         err.name = 'AbortError'
         reject(err)

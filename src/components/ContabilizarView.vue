@@ -64,7 +64,10 @@
         <span class="count">{{ filtrados.length }} de {{ asientos.length }} asientos</span>
         <span v-if="errores.length" class="sync-tag error">{{ errores.length }} errores</span>
         <span v-if="!valido" class="sync-tag warn">Cuentas faltantes</span>
-        <span v-if="valido && !errores.length" class="sync-tag ok">Todo cuadrado</span>
+        <span v-if="descuadrados.length" class="sync-tag error">
+          &#9888; {{ descuadrados.length }} asiento(s) descuadrados
+        </span>
+        <span v-else-if="valido && !errores.length" class="sync-tag ok">Todo cuadrado</span>
       </div>
 
       <!-- Validación de cuentas requeridas -->
@@ -206,13 +209,6 @@ import {
   exportarAsientosCSV,
   exportarAsientosXLSX
 } from '../services/contabilizar.js'
-
-function hoyIso() {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  return `${d.getFullYear()}-${m}`
-}
-
 export default {
   name: 'ContabilizarView',
   components: { ReportHeader },
@@ -249,6 +245,14 @@ export default {
     valido() {
       return this.validacionCuentas?.valido ?? true
     },
+    // El banner se deriva de los asientos REALES: nunca decir
+    // "Todo cuadrado" si alguno descuadra (debe = haber).
+    descuadrados() {
+      return (this.asientos || []).filter((a) => !a.cuadrado)
+    },
+    todosCuadrados() {
+      return this.descuadrados.length === 0
+    },
     cuentasFaltantes() {
       return this.validacionCuentas?.faltantes ?? []
     },
@@ -257,7 +261,8 @@ export default {
     }
   },
   mounted() {
-    this.filtros.periodo = hoyIso()
+    // Sin filtro de período al entrar: el mes actual ocultaba todos los
+    // asientos de meses anteriores ("0 de 18 asientos" con un toast de 18).
     this.cargar()
   },
   methods: {
