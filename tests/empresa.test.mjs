@@ -11,6 +11,7 @@ import {
   matrizDeEmpresa,
   marcarEmpresaMatriz,
   actualizarEmpresa,
+  rifEmpresaValido,
   aplicarEmpresasDesdeServidor
 } from '../src/utils/empresa.js'
 
@@ -312,16 +313,19 @@ test('actualizarEmpresa: conserva la imagen existente y la borra con cadena vac�
 
 // === La lista de empresas viene del servidor ===
 
-test('aplicarEmpresasDesdeServidor reemplaza la lista y elige activa válida', () => {
+test('aplicarEmpresasDesdeServidor trae las del servidor y conserva las locales', () => {
+  const locales = listarEmpresas().map((e) => e.id)
   const r = aplicarEmpresasDesdeServidor([
     { id: 'emp-s1', nombre: 'SERVIDOR 1', rif: 'J-900000001' },
     { id: 'emp-s2', nombre: 'SERVIDOR 2', rif: 'J-900000002' }
   ])
   assert.equal(r.ok, true)
-  assert.equal(r.total, 2)
-  assert.deepEqual(listarEmpresas().map((e) => e.nombre), ['SERVIDOR 1', 'SERVIDOR 2'])
-  // La activa anterior ya no existe -> toma la primera.
-  assert.equal(empresaActiva().id, 'emp-s1')
+  const ids = listarEmpresas().map((e) => e.id)
+  // Las del servidor están…
+  assert.ok(ids.includes('emp-s1') && ids.includes('emp-s2'))
+  // …y NINGUNA local se perdió (se re-subirán en la próxima sincronización).
+  for (const id of locales) assert.ok(ids.includes(id), `se conserva ${id}`)
+  assert.equal(r.soloLocales, locales.length)
 })
 
 test('aplicarEmpresasDesdeServidor conserva la activa si sigue existiendo', () => {
@@ -337,5 +341,22 @@ test('aplicarEmpresasDesdeServidor ignora filas inválidas y listas vacías', ()
   assert.equal(aplicarEmpresasDesdeServidor([]).ok, false)
   assert.equal(aplicarEmpresasDesdeServidor(null).ok, false)
   aplicarEmpresasDesdeServidor([{ id: 'emp-s3', nombre: 'SERVIDOR 3', rif: 'J-900000003' }, null, { id: 'X' }])
-  assert.deepEqual(listarEmpresas().map((e) => e.id), ['emp-s3'])
+  const ids = listarEmpresas().map((e) => e.id)
+  assert.ok(ids.includes('emp-s3'))
+  assert.ok(!ids.includes('X'), 'la fila sin nombre/RIF se ignora')
+})
+
+test('crearEmpresa rechaza un RIF con formato inv�lido (igual que el servidor)', () => {
+  const r = crearEmpresa({ nombre: 'RIF MALO', rif: '123123213123123', ...FIRMAS }, 'Administrador')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /formato/i)
+})
+
+test('rifEmpresaValido acepta las formas oficiales del RIF', () => {
+  assert.equal(rifEmpresaValido('J-500821484'), true)
+  assert.equal(rifEmpresaValido('j-500821484-4'), true)
+  assert.equal(rifEmpresaValido('V123456789'), true)
+  assert.equal(rifEmpresaValido('123123213123123'), false)
+  assert.equal(rifEmpresaValido('X123456789'), false)
+  assert.equal(rifEmpresaValido(''), false)
 })

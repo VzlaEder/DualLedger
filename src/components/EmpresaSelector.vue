@@ -49,6 +49,7 @@
               <span v-if="e.esMatriz" class="badge-matriz">MATRIZ</span>
               <span v-if="e.matrizId" class="badge-hija">HIJA</span>
               <span v-if="e.id === empresaActivaId" class="badge-activa">ACTIVA</span>
+              <span v-if="sinSubir(e)" class="badge-pendiente" title="Solo existe en este equipo: se subirá al servidor al sincronizar">&#8987; sin subir</span>
               <button v-else class="btn btn-small" @click.stop="seleccionarEmpresa(e.id)">Seleccionar</button>
               <button v-if="puedeCrear && e.esMatriz" class="btn btn-small" @click.stop="abrirMatriz(e)">✎ Abrir matriz</button>
               <button v-if="puedeCrear && e.esMatriz && hijas.length" class="btn btn-small" @click.stop="aplicarATodas">↻ Aplicar a todas ({{ hijas.length }})</button>
@@ -197,7 +198,7 @@ import {
   marcarEmpresaMatriz
 } from '../utils/empresa.js'
 import { copiarConfiguracionDeMatriz } from '../services/matrizEmpresa.js'
-import { subirEmpresa, actualizarEnServidor, eliminarDelServidor, marcarMatrizEnServidor } from '../services/empresasApi.js'
+import { subirEmpresa, actualizarEnServidor, eliminarDelServidor, marcarMatrizEnServidor, empresasEnServidor } from '../services/empresasApi.js'
 import { borrarBaseDeEmpresa } from '../stores/maestrosDb.js'
 import { can, state } from '../utils/auth.js'
 
@@ -253,6 +254,11 @@ export default {
     },
     activa() {
       return empresaActiva()
+    },
+    // ¿Existe solo en este equipo? (pendiente de subir al servidor)
+    sinSubir(e) {
+      const ids = empresasEnServidor()
+      return ids.length > 0 && !ids.includes(e.id)
     },
     // Empresas creadas desde la matriz (solo a ellas se les aplica).
     hijas() {
@@ -560,6 +566,14 @@ export default {
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+.badge-pendiente {
+  background: #f59e0b;
+  color: #1f2937;
+  font-size: 0.68rem;
+  font-weight: 700;
   padding: 3px 8px;
   border-radius: 10px;
 }

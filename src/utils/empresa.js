@@ -60,12 +60,16 @@ function cargar() {
 
 function persistir() {
   const s = storage()
-  if (!s) return
+  if (!s) return true
   try {
     s.setItem(CLAVE_LISTA, JSON.stringify(empresas))
     s.setItem(CLAVE_ACTIVA, activaId)
-  } catch {
-    // Almacenamiento lleno o bloqueado: la app sigue en memoria.
+    return true
+  } catch (e) {
+    // Almacenamiento lleno o bloqueado (p. ej. muchas imágenes de empresa):
+    // NO se finge que se guardó, el llamador decide qué hacer.
+    console.error('[empresa] no se pudo guardar la lista de empresas:', e)
+    return false
   }
 }
 
@@ -105,6 +109,14 @@ function nuevoId() {
     return `emp-${crypto.randomUUID().slice(0, 8)}`
   }
   return `emp-${Date.now().toString(36)}`
+}
+
+// Mismo formato que exige el SENIAT y la API: letra V, E, J, P, G o C
+// seguida de 9 dígitos (se acepta con guiones y dígito de verificación).
+export function rifEmpresaValido(rif) {
+  const r = String(rif || '').trim().toUpperCase().replace(/[\s-]/g, '')
+  if (/^[VEJPGC]\d{9}\d$/.test(r)) return true // J5008214844 (con dígito de verificación)
+  return /^[VEJPGC]\d{9}$/.test(r)
 }
 
 // Suscripción para que la UI se actualice al cambiar de empresa.
@@ -151,6 +163,9 @@ export function crearEmpresa(datos, rol) {
   const ejercicioHasta = (datos && datos.ejercicioHasta) || '12-31'
   if (!nombre) return { ok: false, error: 'Falta el nombre de la empresa' }
   if (!rif) return { ok: false, error: 'Falta el RIF' }
+  if (!rifEmpresaValido(rif)) {
+    return { ok: false, error: 'El RIF no tiene un formato válido (letra V, E, J, P, G o C + 9 dígitos)' }
+  }
   if (empresas.some((e) => e.rif.toUpperCase() === rif)) {
     return { ok: false, error: 'Ya existe una empresa con ese RIF' }
   }
@@ -197,7 +212,12 @@ export function crearEmpresa(datos, rol) {
   }
   if (matrizId && !esMatriz) empresa.matrizId = matrizId
   empresas.push(empresa)
-  persistir()
+  // Si no se pudo guardar (almacenamiento lleno), se deshace el alta:
+  // mejor un error claro que una empresa que "desaparece" al recargar.
+  if (!persistir()) {
+    empresas = empresas.filter((e) => e.id !== empresa.id)
+    return { ok: false, error: 'No hay espacio para guardar la empresa. Elimina datos o imágenes y reintenta.' }
+  }
   notificar()
   return { ok: true, empresa: { ...empresa } }
 }
@@ -216,6 +236,9 @@ export function actualizarEmpresa(id, datos, rol) {
   const rif = String(d.rif !== undefined ? d.rif : empresa.rif).trim().toUpperCase()
   if (!nombre) return { ok: false, error: 'Falta el nombre de la empresa' }
   if (!rif) return { ok: false, error: 'Falta el RIF' }
+  if (!rifEmpresaValido(rif)) {
+    return { ok: false, error: 'El RIF no tiene un formato válido (letra V, E, J, P, G o C + 9 dígitos)' }
+  }
   if (empresas.some((e) => e.id !== id && e.rif.toUpperCase() === rif)) {
     return { ok: false, error: 'Ya existe una empresa con ese RIF' }
   }
@@ -237,21 +260,26 @@ export function actualizarEmpresa(id, datos, rol) {
 }
 
 // La lista de empresas llega del servidor (fuente de verdad): se
-// reemplaza la copia local conservando la empresa activa si sigue
-// existiendo. La usa services/empresasApi.js al iniciar sesión.
+// reemplazan las que el servidor conoce y se CONSERVAN las que solo
+// existen en este equipo (creadas sin conexión o cuyo envío falló): se
+// re-subirán en la próxima sincronización. Nunca se borra nada en
+// local por un fallo de red.
 export function aplicarEmpresasDesdeServidor(lista) {
-  const limpias = (Array.isArray(lista) ? lista : []).filter(
+  const delServidor = (Array.isArray(lista) ? lista : []).filter(
     (e) => e && e.id && e.nombre && e.rif
   )
-  if (!limpias.length) return { ok: false, error: 'El servidor no devolvió empresas' }
-  empresas = limpias
+  if (!delServidor.length) return { ok: false, error: 'El servidor no devolvió empresas' }
+  cargar()
+  const ids = new Set(delServidor.map((e) => e.id))
+  const soloLocales = empresas.filter((e) => !ids.has(e.id))
+  empresas = [...delServidor, ...soloLocales]
   const s = storage()
   // Conserva la activa actual (en memoria o persistida) si sigue existiendo.
   const guardada = s ? s.getItem(CLAVE_ACTIVA) : activaId
   activaId = empresas.some((e) => e.id === guardada) ? guardada : empresas[0].id
   persistir()
   notificar()
-  return { ok: true, total: empresas.length }
+  return { ok: true, total: empresas.length, soloLocales: soloLocales.length }
 }
 
 // La empresa matriz (o null). Solo hay una.

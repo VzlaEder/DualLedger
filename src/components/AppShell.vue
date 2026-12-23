@@ -160,6 +160,7 @@ import brandLogo from '../assets/logo/DualLedger.svg'
 import { state, logout } from '../utils/auth.js'
 import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
 import { sincronizarEmpresas } from '../services/empresasApi.js'
+import { iniciarSondeo } from '../services/tiempoReal.js'
 import { showToast } from '../utils/dialog.js'
 import { hasApiKey } from '../utils/apiKey.js'
 import { isSoundEnabled, setSoundEnabled, unlockAudio, playCompletionSound } from '../utils/sound.js'
@@ -289,6 +290,11 @@ export default {
     // La lista de empresas es del servidor: se sincroniza al entrar
     // (sin bloquear la pantalla; si no hay conexión queda la copia local).
     sincronizarEmpresas()
+    // Actualización viva: cambios en otras pestañas (al instante) o en
+    // otros dispositivos (sondeo cada 20 s y al volver a la pestaña).
+    this.pararTiempoReal = iniciarSondeo((tipo) => {
+      if (!tipo || tipo === 'empresas') sincronizarEmpresas()
+    })
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault()
       this.deferredPrompt = e
@@ -310,6 +316,7 @@ export default {
   },
   beforeUnmount() {
     if (this.cancelarEmpresa) this.cancelarEmpresa()
+    if (this.pararTiempoReal) this.pararTiempoReal()
   },
   methods: {
     markInstalled() {
