@@ -303,11 +303,12 @@
 <script>
 import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
-import { postJson } from '../utils/api.js'
+import { postJson, getJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { can } from '../utils/auth.js'
-import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
-import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
+import { cargarListaDesdeApi, filtrarPorEmpresa } from '../services/aislamientoServidor.js'
+import { agregarPendiente, getCuentas, saveCuentas } from '../stores/maestrosDb.js'
+import { empresaActiva } from '../utils/empresa.js'
 import { borrarArticulo, getArticulos, saveArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
 import {
@@ -425,12 +426,17 @@ export default {
     async cargar() {
       this.cargando = true
       try {
-        const [locales, cuentas, alicuotas] = await Promise.all([
+        const [locales, cuentasLocales, alicuotas] = await Promise.all([
           getArticulos().catch(() => []),
           getCuentas().catch(() => []),
           cargarAlicuotas().catch(() => [])
         ])
-        this.cuentas = cuentas || []
+        // Plan de cuentas: si no está en local (navegador nuevo) se baja
+        // de la API de la empresa y se guarda; sin él no se pueden crear
+        // artículos ni importar cuentas.
+        this.cuentas = (cuentasLocales && cuentasLocales.length)
+          ? cuentasLocales
+          : await this.descargarCuentasDelServidor()
         this.alicuotasMaestro = alicuotas || []
         if (locales && locales.length) {
           this.articulos = locales
@@ -449,6 +455,22 @@ export default {
         this.cargando = false
       }
     },
+    // Baja el plan de cuentas de la empresa activa desde la API y lo
+    // deja en IndexedDB. Sin conexión devuelve [] (se avisa al importar).
+    async descargarCuentasDelServidor() {
+      try {
+        const empresaId = (empresaActiva() || {}).id || null
+        const res = await getJson('/accounts')
+        const crudos = (res && res.cuentas) || []
+        const { filas } = filtrarPorEmpresa(crudos, empresaId)
+        if (!filas.length) return []
+        await saveCuentas(filas)
+        return filas
+      } catch {
+        return []
+      }
+    },
+
     nuevo() {
       this.editando = { ...articuloVacio(), uid: generarUid('art') }
       this.esNuevo = true

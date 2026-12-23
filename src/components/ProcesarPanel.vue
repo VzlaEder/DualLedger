@@ -1,5 +1,19 @@
 ﻿<template>
   <div class="procesar-panel">
+    <!-- ¿Qué se va a procesar? Compras (flujo completo) o Ventas (en construcción) -->
+    <div class="que-procesar">
+      <span class="qp-titulo">¿Qué vas a procesar?</span>
+      <div class="qp-opciones">
+        <button type="button" :class="['qp-btn', { activo: modoProceso === 'compra' }]" @click="modoProceso = 'compra'">
+          &#129534; Compra
+        </button>
+        <button type="button" :class="['qp-btn', { activo: modoProceso === 'venta' }]" @click="modoProceso = 'venta'">
+          &#128176; Venta
+        </button>
+      </div>
+    </div>
+
+    <template v-if="modoProceso === 'compra'">
     <div class="records-badge" v-if="records.length > 0">
       {{ records.length }} registro(s) acumulados
     </div>
@@ -76,6 +90,16 @@
       </div>
       <button class="loading-cancel" @click="cancelProcessing">&#10005; Cancelar</button>
     </div>
+    </template>
+
+    <!-- Ventas: el flujo de procesamiento aún no existe -->
+    <div v-else class="qp-venta">
+      <div class="qp-venta-icono">&#128176;</div>
+      <h3>El procesamiento de ventas está en construcción</h3>
+      <p>El libro de ventas y la lectura de sus documentos todavía no están disponibles.
+        Puedes procesar compras o revisar el módulo de Ventas.</p>
+      <button class="btn btn-primary" @click="irAVentas">Ir al módulo Ventas</button>
+    </div>
   </div>
 </template>
 
@@ -91,6 +115,7 @@ import { showConfirm, showToast } from '../utils/dialog.js'
 import { unlockAudio, playCompletionSound, playErrorSound } from '../utils/sound.js'
 import { generarUid } from '../stores/comprasDb.js'
 import { cambiosPorTipoDocumento } from '../services/compras.js'
+import { CLAVE_SESION_PROCESAR, serializarSesion, deserializarSesion } from '../utils/sesionProcesar.js'
 
 function emptyRecord(nro) {
   return {
@@ -140,6 +165,8 @@ export default {
   data() {
     return {
       currentTab: 'upload',
+      // Compra (flujo completo) o Venta (módulo en construcción).
+      modoProceso: 'compra',
       tabs: [
         { id: 'upload', label: 'Subir', icon: '&#128228;' },
         { id: 'preview', label: 'Datos', icon: '&#128203;' },
@@ -163,6 +190,19 @@ export default {
   },
   beforeUnmount() {
     this.liberarMiniaturas()
+  },
+  // Al volver a la pantalla (botón "atrás", recarga…) se recupera lo
+  // escaneado en esta pestaña; cada cambio se guarda en sessionStorage.
+  mounted() {
+    this.restaurarSesion()
+  },
+  watch: {
+    records: {
+      deep: true,
+      handler() {
+        this.guardarSesion()
+      }
+    }
   },
   methods: {
     async handleProcessStart(pendingItems) {
@@ -369,6 +409,28 @@ export default {
       }
     },
 
+    // === Sesión de procesamiento (no se pierde al navegar) ===
+    guardarSesion() {
+      try {
+        if (!this.records.length) sessionStorage.removeItem(CLAVE_SESION_PROCESAR)
+        else sessionStorage.setItem(CLAVE_SESION_PROCESAR, serializarSesion(this.records))
+      } catch {
+        // Sin espacio o sin sessionStorage: se sigue en memoria.
+      }
+    },
+
+    restaurarSesion() {
+      try {
+        const lista = deserializarSesion(sessionStorage.getItem(CLAVE_SESION_PROCESAR) || '')
+        if (!lista.length) return
+        this.records = lista
+        this.currentTab = 'preview'
+        showToast(`${lista.length} registro(s) recuperados de la sesión`)
+      } catch {
+        // Dato corrupto: se empieza de cero.
+      }
+    },
+
     // Las miniaturas son object URLs en memoria: hay que liberarlas.
     liberarMiniaturas() {
       for (const url of this.miniaturaUrls) {
@@ -404,6 +466,10 @@ export default {
           this.$refs.historyRef.loadRecords()
         }
       }, 100)
+    },
+
+    irAVentas() {
+      this.$router.push({ name: 'ventas' })
     }
   }
 }
@@ -420,6 +486,44 @@ export default {
   margin: 6px auto 8px;
   display: table;
 }
+
+/* ¿Qué vas a procesar? */
+.que-procesar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px auto 4px;
+}
+.qp-titulo { font-weight: 600; color: var(--text); font-size: 0.95rem; }
+.qp-opciones { display: flex; gap: 8px; }
+.qp-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all .15s ease;
+}
+.qp-btn:hover { border-color: var(--primary); }
+.qp-btn.activo {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(26, 86, 219, 0.35);
+}
+.qp-venta {
+  max-width: 560px;
+  margin: 60px auto;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.qp-venta-icono { font-size: 3rem; margin-bottom: 8px; }
+.qp-venta h3 { color: var(--text); margin-bottom: 8px; }
+.qp-venta p { margin-bottom: 18px; }
 
 .lote-tipo {
   display: flex;
