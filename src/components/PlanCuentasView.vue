@@ -323,8 +323,10 @@ import {
 import { getArticulos, saveArticulos } from '../stores/articulosDb.js'
 import { getActivosFijos, saveActivosFijos } from '../stores/activosFijosDb.js'
 import { getDocumentosNoFiscales, saveDocumentosNoFiscales } from '../stores/documentosNoFiscalesDb.js'
-import { postJson } from '../utils/api.js'
+import { postJson, getJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { filtrarPorEmpresa } from '../services/aislamientoServidor.js'
+import { empresaActiva } from '../utils/empresa.js'
 
 // Etiquetas legibles de las tablas que referencian una cuenta (§4).
 const TABLA_LABEL = {
@@ -428,9 +430,31 @@ export default {
     async cargar() {
       this.cargando = true
       try {
-        this.cuentas = (await getCuentas().catch(() => [])) || []
+        let cuentas = (await getCuentas().catch(() => [])) || []
+        // Base local vacía (navegador nuevo u otra empresa): bajar el
+        // plan de la API de ESTA empresa, guardarlo y mostrarlo. Es la
+        // misma configuración que la matriz escribe en cada empresa.
+        if (!cuentas.length) cuentas = await this.descargarDelServidor()
+        this.cuentas = cuentas
       } finally {
         this.cargando = false
+      }
+    },
+
+    // Trae el plan de cuentas de la empresa activa desde la API y lo
+    // deja en local (IndexedDB). Sin conexión devuelve [] y se ofrece
+    // sembrar el catálogo.
+    async descargarDelServidor() {
+      try {
+        const empresaId = (empresaActiva() || {}).id || null
+        const res = await getJson('/accounts')
+        const crudos = (res && res.cuentas) || []
+        const { filas } = filtrarPorEmpresa(crudos, empresaId)
+        if (!filas.length) return []
+        await saveCuentas(filas)
+        return filas
+      } catch {
+        return []
       }
     },
 

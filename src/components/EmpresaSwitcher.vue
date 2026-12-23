@@ -128,7 +128,7 @@
             </button>
           </div>
         </div>
-        <p class="empresa-img-nota">PNG o JPG · máximo 400KB cada imagen (las tres opcionales).</p>
+        <p class="empresa-img-nota">PNG o JPG · máximo 400KB cada imagen. Firma y sello son obligatorios; el logo es opcional.</p>
         <p v-if="errorForm" class="empresa-form-error" role="alert">{{ errorForm }}</p>
         <div class="empresa-form-acciones">
           <button type="button" class="btn btn-ghost" @click="formAbierto = false">Cancelar</button>
@@ -242,8 +242,11 @@ export default {
       this.$router.push({ name: 'empresa-selector' })
     },
     elegirImagen(campo) {
+      // Los inputs viven dentro de un v-for: Vue devuelve un ARRAY de
+      // refs, no el elemento. Por eso el clic no abría el selector.
       const ref = this.$refs['input-' + campo]
-      if (ref && ref.click) ref.click()
+      const el = Array.isArray(ref) ? ref[0] : ref
+      if (el && el.click) el.click()
     },
     async cargarImagen(campo, ev) {
       const file = ev.target.files && ev.target.files[0]
