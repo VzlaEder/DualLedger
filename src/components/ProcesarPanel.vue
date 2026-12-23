@@ -1,18 +1,5 @@
 ﻿<template>
   <div class="procesar-panel">
-    <!-- ¿Qué se va a procesar? Compras (flujo completo) o Ventas (en construcción) -->
-    <div class="que-procesar">
-      <span class="qp-titulo">¿Qué vas a procesar?</span>
-      <div class="qp-opciones">
-        <button type="button" :class="['qp-btn', { activo: modoProceso === 'compra' }]" @click="modoProceso = 'compra'">
-          &#129534; Compra
-        </button>
-        <button type="button" :class="['qp-btn', { activo: modoProceso === 'venta' }]" @click="modoProceso = 'venta'">
-          &#128176; Venta
-        </button>
-      </div>
-    </div>
-
     <template v-if="modoProceso === 'compra'">
     <div class="records-badge" v-if="records.length > 0">
       {{ records.length }} registro(s) acumulados
@@ -32,6 +19,18 @@
     </nav>
 
     <main class="app-main">
+      <div v-if="currentTab === 'upload'" class="que-procesar">
+        <span class="qp-titulo">¿Qué vas a procesar?</span>
+        <div class="qp-opciones">
+          <button type="button" :class="['qp-btn', { activo: modoProceso === 'compra' }]" @click="modoProceso = 'compra'">
+            &#129534; Compra
+          </button>
+          <button type="button" :class="['qp-btn', { activo: modoProceso === 'venta' }]" @click="modoProceso = 'venta'">
+            &#128176; Venta
+          </button>
+        </div>
+      </div>
+
       <div v-if="currentTab === 'upload'" class="lote-tipo">
         <label for="lote-tipo">Tipo de documento de las imágenes:</label>
         <select id="lote-tipo" v-model="tipoLote" class="input">
@@ -98,7 +97,10 @@
       <h3>El procesamiento de ventas está en construcción</h3>
       <p>El libro de ventas y la lectura de sus documentos todavía no están disponibles.
         Puedes procesar compras o revisar el módulo de Ventas.</p>
-      <button class="btn btn-primary" @click="irAVentas">Ir al módulo Ventas</button>
+      <div class="qp-venta-acciones">
+        <button class="btn" @click="modoProceso = 'compra'">← Volver a Compra</button>
+        <button class="btn btn-primary" @click="irAVentas">Ir al módulo Ventas</button>
+      </div>
     </div>
   </div>
 </template>
@@ -524,6 +526,7 @@ export default {
 .qp-venta-icono { font-size: 3rem; margin-bottom: 8px; }
 .qp-venta h3 { color: var(--text); margin-bottom: 8px; }
 .qp-venta p { margin-bottom: 18px; }
+.qp-venta-acciones { display: flex; gap: 10px; justify-content: center; }
 
 .lote-tipo {
   display: flex;
