@@ -1,0 +1,53 @@
+# ============================================================
+# DualLedger front - Despliegue automatico a produccion
+# ============================================================
+# Se ejecuta solo al subir a la rama main:
+#     git push origin develop main
+# Si el lint, los tests o el build fallan, NO se despliega.
+# Cualquier persona con acceso al repo puede lanzarlo desde la
+# pestaña Actions (workflow_dispatch).
+name: Deploy produccion (front)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Si llegan varios pushes seguidos, solo corre el mas reciente.
+concurrency:
+  group: deploy-front
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: Lint, tests, build y deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: ESLint (calidad de codigo)
+        run: npm run lint
+
+      - name: Tests (node --test)
+        run: npm test
+
+      - name: Build (Vite)
+        run: npm run build
+        env:
+          VITE_API_URL: https://dualledger-api.munii.workers.dev/api
+
+      - name: Desplegar a Cloudflare
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

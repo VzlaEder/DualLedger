@@ -1,7 +1,7 @@
 # ============================================================
 # DualLedger - CI: lint + tests + build en cada push/PR
 # ============================================================
-# Corre automáticamente al subir a develop (o en pull request).
+# Corre automaticamente al subir a develop (o en pull request).
 # Si algo falla, el check queda en rojo en el commit.
 name: CI
 
@@ -12,7 +12,7 @@ on:
     branches: [develop]
   workflow_dispatch:
 
-# Si llegan varios pushes seguidos, solo corre el más reciente.
+# Si llegan varios pushes seguidos, solo corre el mas reciente.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +35,7 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      - name: ESLint (calidad de código)
+      - name: ESLint (calidad de codigo)
         run: npm run lint
 
       - name: Tests (node --test)
