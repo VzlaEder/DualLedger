@@ -9,7 +9,7 @@
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargarTodo">Recargar datos (F5)</button>
-        <button class="btn btn-primary" @click="exportarTodo">⬇ Exportar TODO (10 archivos)</button>
+        <button v-if="puedeExportar" class="btn btn-primary" @click="exportarTodo">⬇ Exportar TODO (10 archivos)</button>
       </template>
     </ReportHeader>
 
@@ -96,7 +96,7 @@
       <div class="export-section export-todo">
         <h3>📦 Exportación Masiva</h3>
         <p class="muted">Descarga todos los archivos de una vez (se abren múltiples descargas):</p>
-        <button class="btn btn-primary btn-large" @click="exportarTodo">⬇ Exportar TODO (10 archivos)</button>
+        <button v-if="puedeExportar" class="btn btn-primary btn-large" @click="exportarTodo">⬇ Exportar TODO (10 archivos)</button>
       </div>
     </div>
 
@@ -114,6 +114,7 @@
 
 <script>
 import ReportHeader from './ReportHeader.vue'
+import { canModulo } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
 import { listarDocumentos } from '../services/compras.js'
 import { getCuentas } from '../stores/maestrosDb.js'
@@ -159,6 +160,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('contabilidad', 'exportar')
+    },
     stats() {
       return {
         totalDocumentos: this.documentos.length,

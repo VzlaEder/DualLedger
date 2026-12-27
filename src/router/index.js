@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { isAuthenticated, state } from '../utils/auth.js'
+import { isAuthenticated, canModulo } from '../utils/auth.js'
 import { empresaActiva } from '../utils/empresa.js'
+import { cargarPermisos } from '../services/rolesApi.js'
 import AppShell from '../components/AppShell.vue'
 import LoginView from '../components/LoginView.vue'
 import DashboardView from '../components/DashboardView.vue'
@@ -153,48 +154,41 @@ const router = createRouter({
         {
           path: 'config/usuarios',
           name: 'config-usuarios',
-          component: ConfigUsuariosView,
-          meta: { roles: ['Administrador'] }
+          component: ConfigUsuariosView
         },
         {
           path: 'config/roles',
           name: 'config-roles',
-          component: ConfigRolesView,
-          meta: { roles: ['Administrador'] }
+          component: ConfigRolesView
         },
         { path: 'contabilidad', redirect: { name: 'contabilidad-plan-cuentas' } },
         {
           path: 'contabilidad/plan-cuentas',
           name: 'contabilidad-plan-cuentas',
-          component: PlanCuentasView,
-          meta: { roles: ['Administrador', 'Consultor'] }
+          component: PlanCuentasView
         },
         { path: 'nomina', redirect: { name: 'nomina-gestion' } },
         {
           path: 'nomina/gestion',
           name: 'nomina-gestion',
-          component: NominaView,
-          meta: { roles: ['Administrador', 'Consultor'] }
+          component: NominaView
         },
         { path: 'contabilizar', redirect: { name: 'contabilizar-generar' } },
         {
           path: 'contabilizar/generar',
           name: 'contabilizar-generar',
-          component: ContabilizarView,
-          meta: { roles: ['Administrador', 'Consultor'] }
+          component: ContabilizarView
         },
         {
           path: 'contabilidad/libro-diario',
           name: 'contabilidad-libro-diario',
-          component: LibroDiarioView,
-          meta: { roles: ['Administrador', 'Consultor'] }
+          component: LibroDiarioView
         },
         { path: 'exportacion', redirect: { name: 'exportacion-general' } },
         {
           path: 'exportacion/general',
           name: 'exportacion-general',
-          component: ExportacionView,
-          meta: { roles: ['Administrador', 'Consultor'] }
+          component: ExportacionView
         },
         { path: ':pathMatch(.*)*', name: 'no-encontrada', component: NoEncontradaView }
       ]
@@ -202,7 +196,27 @@ const router = createRouter({
   ]
 })
 
-router.beforeEach((to) => {
+// Módulo (matriz de permisos) que gobierna cada tramo de URL.
+// Se deriva de la ruta para que cualquier pantalla nueva quede
+// protegida sin acordarse de etiquetarla. Los prefijos coinciden
+// con los ids de MODULOS de utils/permisos.js.
+function moduloDeRuta(path) {
+  if (path === '/' || path.startsWith('/dashboard')) return 'dashboard'
+  if (path.startsWith('/compras')) return 'compras'
+  if (path.startsWith('/ventas')) return 'ventas'
+  if (
+    path.startsWith('/contabilidad') ||
+    path.startsWith('/contabilizar') ||
+    path.startsWith('/exportacion')
+  ) {
+    return 'contabilidad'
+  }
+  if (path.startsWith('/nomina')) return 'nomina'
+  if (path.startsWith('/config')) return 'config'
+  return '' // /empresa, login y comodín: sin módulo
+}
+
+router.beforeEach(async (to) => {
   const logged = isAuthenticated()
 
   // Rutas públicas: /login no tiene sentido con sesión abierta,
@@ -224,14 +238,16 @@ router.beforeEach((to) => {
     return { path: '/empresa' }
   }
 
-  const allowedRoles = to.matched.flatMap((r) =>
-    Array.isArray(r.meta.roles) ? r.meta.roles : []
-  )
-  if (
-    allowedRoles.length &&
-    (!state.currentUser || !allowedRoles.includes(state.currentUser.rol))
-  ) {
-    return { name: 'dashboard' }
+  // Permisos del rol (matriz módulo × acción descargada de la
+  // API). Si la API no responde queda el respaldo fijo de roles.js.
+  const modulo = moduloDeRuta(to.path)
+  if (modulo) {
+    await cargarPermisos()
+    // El Dashboard es el aterrizaje: aunque un rol no lo tenga
+    // permitido se deja entrar para evitar un bucle de redirección.
+    if (modulo !== 'dashboard' && !canModulo(modulo, 'ver')) {
+      return { name: 'dashboard' }
+    }
   }
 
   return true

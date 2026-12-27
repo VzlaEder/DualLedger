@@ -9,8 +9,8 @@
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar</button>
-        <button class="btn" :disabled="!filtradas.length" @click="exportarTxt">Exportar TXT</button>
-        <button class="btn" :disabled="!filtradas.length" @click="exportarCsv">Exportar CSV</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!filtradas.length" @click="exportarTxt">Exportar TXT</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!filtradas.length" @click="exportarCsv">Exportar CSV</button>
         <button class="btn btn-primary" @click="abrirNuevo">+ Nueva retención</button>
       </template>
     </ReportHeader>
@@ -222,6 +222,7 @@ import {
 import { cargarConceptos } from '../services/conceptosIslr.js'
 import { cargarParametros } from '../services/parametros.js'
 import { empresaActiva } from '../utils/empresa.js'
+import { canModulo } from '../utils/auth.js'
 import { showToast, showConfirm } from '../utils/dialog.js'
 import { dinero, fechaMostrar, descargarCsv } from '../utils/reporte.js'
 import { descargarTxt } from '../utils/seniatTxt.js'
@@ -267,6 +268,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('compras', 'exportar')
+    },
     empresa() {
       return (this.parametros && this.parametros.empresa) || {}
     },

@@ -10,9 +10,9 @@
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar (F5)</button>
         <button class="btn btn-primary" @click="generarTodo">Generar Todos</button>
-        <button class="btn" :disabled="!asientos.length" @click="exportarTXT">Exportar TXT</button>
-        <button class="btn" :disabled="!asientos.length" @click="exportarCSV">Exportar CSV</button>
-        <button class="btn" :disabled="!asientos.length" @click="exportarExcel">Exportar Excel</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!asientos.length" @click="exportarTXT">Exportar TXT</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!asientos.length" @click="exportarCSV">Exportar CSV</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!asientos.length" @click="exportarExcel">Exportar Excel</button>
       </template>
     </ReportHeader>
 
@@ -194,7 +194,7 @@
 <script>
 import ReportHeader from './ReportHeader.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
-import { can } from '../utils/auth.js'
+import { canModulo } from '../utils/auth.js'
 import { getCuentas } from '../stores/maestrosDb.js'
 import { listarDocumentos } from '../services/compras.js'
 import { getNominas, getNominaLineas } from '../stores/maestrosDb.js'
@@ -227,7 +227,10 @@ export default {
     }
   },
   computed: {
-    canDelete() { return can('delete') },
+    canDelete() { return canModulo('contabilidad', 'eliminar') },
+    puedeExportar() {
+      return canModulo('contabilidad', 'exportar')
+    },
     filtrados() {
       const f = this.filtros
       const q = String(f.busqueda || '').trim().toLowerCase()

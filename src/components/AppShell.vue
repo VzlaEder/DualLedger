@@ -157,7 +157,8 @@ import EmpresaSwitcher from './EmpresaSwitcher.vue'
 import HerramientasModal from './HerramientasModal.vue'
 import DataExplorer from './DataExplorer.vue'
 import brandLogo from '../assets/logo/DualLedger.svg'
-import { state, logout } from '../utils/auth.js'
+import { state, logout, canModulo } from '../utils/auth.js'
+import { cargarPermisos } from '../services/rolesApi.js'
 import { empresaActiva, subscribeEmpresas } from '../utils/empresa.js'
 import { setSeniatConfigCache } from '../utils/settings.js'
 import { cargarSeniatConfig } from '../services/parametros.js'
@@ -262,8 +263,10 @@ export default {
   },
   computed: {
     visibleModules() {
-      const isAdmin = this.state.currentUser && this.state.currentUser.rol === 'Administrador'
-      return this.modules.filter((m) => (m.id === 'config' ? isAdmin : true))
+      // Solo los módulos que el rol de la sesión tiene permitidos
+      // (matriz módulo × acción descargada de la API; si la API no
+      // responde, roles.js aplica las reglas fijas por rol).
+      return this.modules.filter((m) => canModulo(m.id, 'ver'))
     },
     showInstall() {
       if (this.standalone || this.installed) return false
@@ -292,6 +295,9 @@ export default {
     // La lista de empresas es del servidor: se sincroniza al entrar
     // (sin bloquear la pantalla; si no hay conexión queda la copia local).
     sincronizarEmpresas()
+    // Matriz de permisos del rol (menú, rutas y botones la usan).
+    // Si la API no responde, roles.js queda con las reglas fijas.
+    cargarPermisos().catch(() => {})
     // La configuración del SENIAT guardada por empresa se aplica al
     // arrancar: sin esto, hasta abrir Herramientas se usaba la de
     // fábrica y la verificación de RIF fallaba (502).

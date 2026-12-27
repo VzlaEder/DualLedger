@@ -394,7 +394,7 @@
 <script>
 import ReportHeader from './ReportHeader.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
-import { can } from '../utils/auth.js'
+import { canModulo } from '../utils/auth.js'
 import { getEmpleados, saveEmpleados, borrarEmpleado, getEmpleadoPorCedula } from '../stores/maestrosDb.js'
 import { getConceptosNomina, saveConceptosNomina, getConceptoNomina, borrarConceptoNomina } from '../stores/maestrosDb.js'
 import { getNominas, saveNominas, borrarNomina, getNominaLineas, saveNominaLineas, borrarNominaLineas } from '../stores/maestrosDb.js'
@@ -454,7 +454,7 @@ export default {
     }
   },
   computed: {
-    canDelete() { return can('delete') },
+    canDelete() { return canModulo('nomina', 'eliminar') },
     pestañas() {
       return [
         { id: 'empleados', label: 'Empleados' },

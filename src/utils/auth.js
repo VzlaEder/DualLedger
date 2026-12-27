@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { postJson } from './api.js'
 import { guardarSesion, leerSesion, limpiarSesion } from './session.js'
-import { puede } from './roles.js'
+import { puede, puedeModulo } from './roles.js'
 
 // ============================================================
 // DualLedger - Sesión de usuario
@@ -90,6 +90,15 @@ export function can(accion) {
   //  - empresa_crear/editar/eliminar -> solo Administrador
   //  - empresa_ver/seleccionar -> ambos roles
   return puede(u.rol, accion)
+}
+
+// Comprobación por módulo y acción (matriz módulo × acción que
+// descarga el front desde GET /roles). Es la que usan el menú,
+// el router y los botones de cada pantalla:
+//   canModulo('compras', 'eliminar')
+export function canModulo(modulo, accion) {
+  if (!state.currentUser) return false
+  return puedeModulo(modulo, accion, state.currentUser.rol)
 }
 
 export { state }

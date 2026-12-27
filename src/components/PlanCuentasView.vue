@@ -9,8 +9,8 @@
     >
       <template #actions>
         <button class="btn" @click="pickFile">Importar .xls</button>
-        <button class="btn" :disabled="!cuentas.length" @click="exportar('csv')">Exportar CSV</button>
-        <button class="btn" :disabled="!cuentas.length" @click="exportar('xlsx')">Exportar XLSX</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!cuentas.length" @click="exportar('csv')">Exportar CSV</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!cuentas.length" @click="exportar('xlsx')">Exportar XLSX</button>
         <button class="btn btn-primary" @click="nuevaCuenta(null)">+ Nueva cuenta</button>
         <input ref="fileInput" type="file" accept=".xls,.xlsx" class="hidden-file" @change="onFileChange" />
       </template>
@@ -103,7 +103,7 @@
                   <button @click="abrirMover(c)">Mover a…</button>
                   <button @click="nuevaCuenta(c)">Nueva subcuenta</button>
                   <button @click="duplicar(c)">Duplicar</button>
-                  <button @click="exportar('csv', c)">Exportar rama</button>
+                  <button v-if="puedeExportar" @click="exportar('csv', c)">Exportar rama</button>
                   <button @click="alternarEstado(c)">{{ c.activa === false ? 'Activar' : 'Desactivar' }}</button>
                   <button class="danger" @click="eliminarCuenta(c)">Eliminar</button>
                 </div>
@@ -327,6 +327,7 @@ import { postJson, getJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { filtrarPorEmpresa } from '../services/aislamientoServidor.js'
 import { empresaActiva } from '../utils/empresa.js'
+import { canModulo } from '../utils/auth.js'
 
 // Etiquetas legibles de las tablas que referencian una cuenta (§4).
 const TABLA_LABEL = {
@@ -375,6 +376,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('contabilidad', 'exportar')
+    },
     NATURALEZAS() {
       return NATURALEZAS
     },

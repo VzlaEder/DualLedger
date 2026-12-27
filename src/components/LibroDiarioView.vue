@@ -32,7 +32,7 @@
         />
       </label>
       <div class="spacer"></div>
-      <button class="btn btn-outline" :disabled="!filas.length" @click="exportarCSV">
+      <button v-if="puedeExportar" class="btn btn-outline" :disabled="!filas.length" @click="exportarCSV">
         Exportar CSV
       </button>
     </div>
@@ -116,6 +116,7 @@
 
 <script>
 import ReportHeader from './ReportHeader.vue'
+import { canModulo } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
 import { ambitoDeAsiento } from '../services/contabilizar.js'
 import { sincronizarAsientos } from '../services/asientos.js'
@@ -146,6 +147,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('contabilidad', 'exportar')
+    },
     // El diario es una proyección pura: se calcula desde los asientos
     // (services/contabilizar.js → libroDiario) sin estado propio.
     filas() {

@@ -12,7 +12,7 @@
         <template #actions>
           <button class="btn" :disabled="cargando" @click="cargar">Ver (F5)</button>
           <button class="btn" :disabled="!seleccionado" @click="imprimir('iva')">Imprimir IVA (F6)</button>
-          <button class="btn" :disabled="cargando" @click="exportarExcel">Exportar Excel (F7)</button>
+          <button v-if="puedeExportar" class="btn" :disabled="cargando" @click="exportarExcel">Exportar Excel (F7)</button>
           <button class="btn btn-primary" @click="nuevo">+ Nuevo</button>
         </template>
       </ReportHeader>
@@ -706,7 +706,7 @@
 import ReportHeader from './ReportHeader.vue'
 import SugerenciaCuenta from './SugerenciaCuenta.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
-import { can } from '../utils/auth.js'
+import { canModulo } from '../utils/auth.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
 import { getArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
@@ -834,7 +834,10 @@ export default {
     }
   },
   computed: {
-    canDelete() { return can('delete') },
+    canDelete() { return canModulo('compras', 'eliminar') },
+    puedeExportar() {
+      return canModulo('compras', 'exportar')
+    },
     pestañas() {
       return [
         { id: 'validacion', label: '✓ Validación' },

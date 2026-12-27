@@ -9,7 +9,7 @@
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar</button>
-        <button class="btn" :disabled="!filtrados.length" @click="exportar">Exportar Excel (CSV)</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!filtrados.length" @click="exportar">Exportar Excel (CSV)</button>
         <button class="btn" :disabled="!filtrados.length" @click="imprimir">Imprimir</button>
         <button v-if="!editando" class="btn btn-primary" @click="nuevo">+ Nuevo</button>
       </template>
@@ -335,6 +335,7 @@ import ReportHeader from './ReportHeader.vue'
 import SummaryCards from './SummaryCards.vue'
 import { postJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
+import { canModulo } from '../utils/auth.js'
 import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { descargarCsv, dinero, fechaMostrar, imprimirReporte } from '../utils/reporte.js'
 import { agregarPendiente, getCuentas } from '../stores/maestrosDb.js'
@@ -379,6 +380,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('compras', 'exportar')
+    },
     pestañas() {
       return [
         { id: 'datos', label: 'Datos del activo' },

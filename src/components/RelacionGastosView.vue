@@ -9,7 +9,7 @@
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar</button>
-        <button class="btn" :disabled="!filtradas.length" @click="exportar">Exportar Excel (CSV)</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!filtradas.length" @click="exportar">Exportar Excel (CSV)</button>
         <button class="btn btn-primary" :disabled="!filtradas.length" @click="imprimir">Imprimir</button>
       </template>
     </ReportHeader>
@@ -213,6 +213,7 @@ import SummaryCards from './SummaryCards.vue'
 import { listarDocumentos } from '../services/compras.js'
 import { getDocumentosNoFiscales, saveDocumentosNoFiscales } from '../stores/documentosNoFiscalesDb.js'
 import { getCuentas } from '../stores/maestrosDb.js'
+import { canModulo } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
 import { cargarListaDesdeApi } from '../services/aislamientoServidor.js'
 import { descargarCsv, dinero, fechaMostrar, imprimirReporte } from '../utils/reporte.js'
@@ -243,6 +244,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('compras', 'exportar')
+    },
     origenes() {
       return ORIGENES_GASTO
     },

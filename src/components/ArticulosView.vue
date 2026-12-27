@@ -323,7 +323,7 @@ import AccountSelector from './AccountSelector.vue'
 import ReportHeader from './ReportHeader.vue'
 import { postJson, getJson } from '../utils/api.js'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
-import { can } from '../utils/auth.js'
+import { canModulo } from '../utils/auth.js'
 import { cargarListaDesdeApi, filtrarPorEmpresa } from '../services/aislamientoServidor.js'
 import { agregarPendiente, getCuentas, saveCuentas } from '../stores/maestrosDb.js'
 import { empresaActiva } from '../utils/empresa.js'
@@ -370,7 +370,7 @@ export default {
   },
   computed: {
     canDelete() {
-      return can('delete')
+      return canModulo('compras', 'eliminar')
     },
     pestañas() {
       return PESTANAS_ARTICULO

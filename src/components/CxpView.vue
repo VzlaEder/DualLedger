@@ -9,7 +9,7 @@
     >
       <template #actions>
         <button class="btn" :disabled="cargando" @click="cargar">Recargar</button>
-        <button class="btn" :disabled="!filtradas.length" @click="exportar">Exportar Excel (CSV)</button>
+        <button v-if="puedeExportar" class="btn" :disabled="!filtradas.length" @click="exportar">Exportar Excel (CSV)</button>
         <button class="btn btn-primary" :disabled="!filtradas.length" @click="imprimir">Imprimir</button>
       </template>
     </ReportHeader>
@@ -241,6 +241,7 @@ import {
 import { rangoMes } from '../services/relacionGastos.js'
 import { showToast } from '../utils/dialog.js'
 import { descargarCsv, dinero, fechaMostrar, imprimirReporte } from '../utils/reporte.js'
+import { canModulo } from '../utils/auth.js'
 
 export default {
   name: 'CxpView',
@@ -256,6 +257,9 @@ export default {
     }
   },
   computed: {
+    puedeExportar() {
+      return canModulo('compras', 'exportar')
+    },
     estados() {
       return ESTADOS_CXP
     },
