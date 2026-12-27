@@ -604,7 +604,12 @@ html, body {
 }
 
 .app-container {
-  min-height: 100vh;
+  /* Altura fija: el scroll vive dentro del shell (sidebar y
+     .content-area), nunca en el documento. dvh = barra dinámica
+     del navegador móvil (100vh la taparía). */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   color: var(--text);
@@ -748,6 +753,9 @@ html, body {
   display: flex;
   flex: 1;
   align-items: stretch;
+  /* Para que los hijos puedan encogerse y scrollear dentro del
+     shell en vez de estirar el documento. */
+  min-height: 0;
 }
 
 .sidebar {
@@ -758,12 +766,19 @@ html, body {
   padding: 12px 10px;
   display: flex;
   flex-direction: column;
+  /* En pantallas angostas el menú es más alto que la ventana:
+     aquí también scrollea por dentro. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Que no se encoge: el scroll lo hace el sidebar. */
+  flex: 0 0 auto;
 }
 
 .sidebar-expand-all {
@@ -881,6 +896,7 @@ html, body {
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .sidebar-nav + .sidebar-footer {
@@ -959,6 +975,12 @@ html, body {
 .content-area {
   flex: 1;
   min-width: 0;
+  /* El scroll de las demás pantallas vive aquí, no en el documento:
+     header y sidebar quedan fijos. min-height:0 es imprescindible
+     para que un hijo flex pueda encogerse y scrollear. */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   max-width: 1200px;
   width: 100%;

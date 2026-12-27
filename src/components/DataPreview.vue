@@ -1,5 +1,8 @@
 <template>
-  <div class="preview">
+  <!-- maxHeight lo calcula el script: es el alto que le queda a la
+       pantalla por debajo de esta cabecera, para que solo la lista
+       scrollee y el resto (pestañas, cabecera, chips) se quede fijo. -->
+  <div class="preview" :style="altoDisponible ? { maxHeight: altoDisponible } : null">
     <div class="section-header">
       <h2>&#128203; Datos Extraídos</h2>
       <div class="header-actions">
@@ -58,9 +61,25 @@
     </div>
 
     <div v-else class="records-list">
-      <div v-for="record in records" :key="record.uid" class="record-card">
-        <div class="record-header">
+      <div
+        v-for="record in records"
+        :key="record.uid"
+        class="record-card"
+        :class="{ abierto: expandido === record.uid }"
+      >
+        <!-- Cabecera = disparador del acordeón: solo una factura
+             abierta a la vez para que el listado no se estire. -->
+        <div
+          class="record-header"
+          role="button"
+          tabindex="0"
+          :aria-expanded="expandido === record.uid ? 'true' : 'false'"
+          @click="alternarFicha($event, record.uid)"
+          @keydown.enter.prevent="alternarFicha(null, record.uid)"
+          @keydown.space.prevent="alternarFicha(null, record.uid)"
+        >
           <div class="record-header-left">
+            <span class="flecha" aria-hidden="true">{{ expandido === record.uid ? '▾' : '▸' }}</span>
             <span class="record-num">#{{ record.nro }}</span>
             <span v-if="record.source" class="record-source">{{ record.source }}</span>
             <span v-if="record.engine" class="engine-tag" :class="record.engine">
@@ -126,7 +145,34 @@
           &#9997; Factura manuscrita: revisa los campos marcados en naranja
         </div>
 
-        <div class="record-body" :data-uid="record.uid" @change.capture="onCambioCampo">
+        <!-- Fila resumida cuando la factura está cerrada: lo justo
+             para identificarla y decidir si abrirla. -->
+        <div
+          v-if="expandido !== record.uid"
+          class="record-resumen"
+          role="button"
+          tabindex="0"
+          @click="alternarFicha($event, record.uid)"
+          @keydown.enter.prevent="alternarFicha(null, record.uid)"
+          @keydown.space.prevent="alternarFicha(null, record.uid)"
+        >
+          <span class="resumen-campo">{{ record.fecha || '—' }}</span>
+          <span class="resumen-campo">{{ record.rif || 'Sin RIF' }}</span>
+          <span class="resumen-campo resumen-nombre">{{ record.nombreRazon || 'Sin proveedor' }}</span>
+          <span class="resumen-campo resumen-nro">{{ nroDocumento(record) }}</span>
+          <span class="resumen-campo resumen-total">{{ formatAmount(montoVista(record, 'totalComprasIVA')) }}</span>
+          <span
+            v-if="avisosDe(record).length"
+            class="resumen-avisos"
+            :class="claseAvisos(record)"
+            :title="avisosDe(record)[0].mensaje"
+          >
+            &#9888; {{ avisosDe(record).length }}
+          </span>
+          <span class="resumen-abrir">Editar &#9656;</span>
+        </div>
+
+        <div v-if="expandido === record.uid" class="record-body" :data-uid="record.uid" @change.capture="onCambioCampo">
           <!-- ============ 1. ENCABEZADO ============ -->
           <div class="edit-seccion">
             <h4>1. Encabezado</h4>
@@ -492,20 +538,55 @@ export default {
       autoLookupTimer: null,
       proveedores: [],
       guardando: false,
-      syncEstado: {}
+      syncEstado: {},
+      // Acordeón: uid de la única factura con el detalle abierto.
+      expandido: null,
+      // Alto disponible para el bloque (lo fija el script en px para
+      // que solo .records-list tenga scroll propio).
+      altoDisponible: ''
     }
   },
   async mounted() {
+    this.expandido = this.ultimoUid()
     await this.cargarMaestroProveedores()
     await this.refrescarEstadoSync()
     this.autoLookupAll()
+    this.$nextTick(this.ajustarAltura)
+    window.addEventListener('resize', this.ajustarAltura)
+    // Si el contenedor cambia de alto (o su CSS llega después del
+    // primer cálculo), se vuelve a medir: nunca queda un max-height
+    // viejo que deje la lista sin scroll propio.
+    if (typeof ResizeObserver !== 'undefined' && this.$el) {
+      this.alturaObs = new ResizeObserver(() => this.ajustarAltura())
+      const cont = typeof this.$el.closest === 'function'
+        ? this.$el.closest('.content-area')
+        : null
+      this.alturaObs.observe(cont || this.$el)
+    }
   },
   beforeUnmount() {
     if (this.autoLookupTimer) clearTimeout(this.autoLookupTimer)
+    if (this.alturaObs) this.alturaObs.disconnect()
+    window.removeEventListener('resize', this.ajustarAltura)
   },
   watch: {
     records: {
-      handler() { this.autoLookupAll() },
+      handler(nuevos, viejos) {
+        this.autoLookupAll()
+        // Acordeón: si entró un registro nuevo se abre él; si se
+        // borró el que estaba abierto se pasa a otro; si no queda
+        // ninguno se cierra.
+        const anteriores = new Set((viejos || []).map(r => r.uid))
+        const ultimo = this.ultimoUid()
+        if (ultimo && !anteriores.has(ultimo.uid)) {
+          this.expandido = ultimo
+        } else if (this.expandido && !(nuevos || []).some(r => r.uid === this.expandido)) {
+          this.expandido = ultimo
+        } else if (!(nuevos || []).length) {
+          this.expandido = null
+        }
+        this.$nextTick(this.ajustarAltura)
+      },
       deep: true
     }
   },
@@ -1036,6 +1117,81 @@ export default {
       return v === '' || v === null || v === undefined ? '' : v
     },
 
+    // === Acordeón del listado ===
+    // Último registro (el recién procesado): el que se abre solo.
+    ultimoUid() {
+      const lista = this.records || []
+      return lista.length ? lista[lista.length - 1].uid : null
+    },
+
+    // Abre/cierra la factura. Los clics sobre los botones de la
+    // cabecera (guardar, eliminar, SENIAT…) no deben alternar.
+    alternarFicha(evt, uid) {
+      if (evt && evt.target && typeof evt.target.closest === 'function' &&
+          evt.target.closest('button, a, input, select, textarea, label')) {
+        return
+      }
+      // Si hay un campo sin guardar dentro de la tarjeta, el blur
+      // dispara el change antes de ocultar el body: no se pierde.
+      const activo = document.activeElement
+      if (activo && typeof activo.blur === 'function' && this.$el && this.$el.contains(activo)) {
+        activo.blur()
+      }
+      this.expandido = this.expandido === uid ? null : uid
+    },
+
+    // Número de documento para la fila resumida.
+    nroDocumento(record) {
+      if (record.tipoDocumento === 'nota_credito' && record.nroNotaCredito) {
+        return `NC ${record.nroNotaCredito}`
+      }
+      if (record.tipoDocumento === 'nota_debito' && record.nroNotaDebito) {
+        return `ND ${record.nroNotaDebito}`
+      }
+      if (record.nroControl) return `Ctrl ${record.nroControl}`
+      if (record.nroFactura) return `F ${record.nroFactura}`
+      return '—'
+    },
+
+    // Clase del contador de avisos de la fila resumida.
+    claseAvisos(record) {
+      const a = this.avisosDe(record)
+      if (!a.length) return ''
+      return a.some(x => x.nivel === 'error') ? 'error' : 'alerta'
+    },
+
+    // Alto que le queda a la pantalla por debajo de esta vista: es el
+    // max-height del bloque, de modo que solo la lista scrollea y no
+    // la app entera. Se recalcula al montar, al redimensionar y al
+    // cambiar el listado.
+    ajustarAltura() {
+      const el = this.$el
+      if (!el || typeof el.getBoundingClientRect !== 'function') return
+      const eRect = el.getBoundingClientRect()
+      // Desde AppShell el scroll del contenido vive en .content-area
+      // (el documento ya no se mueve): el alto disponible es lo que
+      // queda desde el inicio del bloque hasta el fondo visible de
+      // ese contenedor; si quedó scrolleado por encima, no se cuenta
+      // ese espacio (nunca más alto que su caja visible).
+      const cont = typeof el.closest === 'function' ? el.closest('.content-area') : null
+      let base
+      if (cont) {
+        const cRect = cont.getBoundingClientRect()
+        // El padding inferior también cuenta en su scrollHeight: sin
+        // descontarlo la lista empujaría 12-24px de scroll al contenedor.
+        const pb = parseFloat(window.getComputedStyle(cont).paddingBottom) || 0
+        base = Math.min(cRect.bottom - eRect.top - pb, cRect.height - pb)
+      } else {
+        const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight
+        base = vh - eRect.top
+      }
+      const disponible = Math.round(base - 4)
+      // Piso: si no queda un alto razonable (pantallas muy bajas),
+      // no se constriñe y el scroll lo hace .content-area.
+      const valor = disponible >= 260 ? `${disponible}px` : ''
+      if (valor !== this.altoDisponible) this.altoDisponible = valor
+    },
+
     // Marca el registro como pendiente de sincronizar en cuanto se
     // toca cualquier campo de la tarjeta (evento capturado).
     onCambioCampo(evt) {
@@ -1121,7 +1277,24 @@ export default {
 </script>
 
 <style scoped>
-.preview { max-width: 800px; margin: 0 auto; }
+/* Flex column: la cabecera y los chips se quedan arriba y solo
+   .records-list crece con su propio scroll (max-height fija el
+   script: alto que le queda a la pantalla bajo la cabecera). */
+.preview {
+  max-width: 800px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Solo la lista cede espacio: la cabecera y los resúmenes no se
+   encogen cuando el bloque llega a su max-height. */
+.preview > .section-header,
+.preview > .source-summary,
+.preview > .empty-state {
+  flex-shrink: 0;
+}
 
 .record-thumb {
   display: block;
@@ -1258,6 +1431,89 @@ export default {
   padding: 10px 14px;
   background: rgba(var(--primary-rgb), 0.04);
   border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+
+.record-header:hover { background: rgba(var(--primary-rgb), 0.08); }
+
+.record-header:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Solo la factura abierta resalta, para ubicarla de un vistazo. */
+.record-card.abierto { box-shadow: var(--shadow), inset 3px 0 0 var(--primary); }
+
+.flecha {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  width: 12px;
+  text-align: center;
+}
+
+/* === Fila resumida de las facturas cerradas === */
+.record-resumen {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-top: 1px solid var(--divider-weak);
+}
+
+.record-resumen:hover { background: rgba(var(--primary-rgb), 0.03); }
+
+.record-resumen:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.resumen-campo { white-space: nowrap; }
+
+.resumen-nombre {
+  color: var(--text);
+  font-weight: 500;
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resumen-nro {
+  background: rgba(var(--primary-rgb), 0.08);
+  color: var(--primary);
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+.resumen-total { color: var(--text); font-weight: 700; }
+
+.resumen-avisos {
+  background: rgba(var(--warning-rgb, 234, 88, 12), 0.12);
+  color: var(--warning, #b45309);
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.72rem;
+}
+
+.resumen-avisos.error {
+  background: rgba(var(--error-rgb), 0.12);
+  color: var(--error);
+}
+
+.resumen-abrir {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
 }
 
 .record-header-left { display: flex; align-items: center; gap: 8px; }
@@ -1346,7 +1602,24 @@ export default {
   font-weight: 500;
 }
 
-.raw-sources { margin-top: 8px; }
+/* El texto crudo desplegado es el segundo scrolleable del bloque:
+   cede altura antes que la lista y baja con su propio scroll, de
+   modo que abrirlo nunca saca las facturas de la pantalla. */
+.raw-text-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.raw-sources {
+  margin-top: 8px;
+  align-self: stretch;
+  flex: 0 1 auto;
+  min-height: 72px;
+  max-height: 34vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .raw-source-block { margin-bottom: 10px; }
 .raw-source-name { font-size: 0.78rem; font-weight: 600; color: var(--text); margin-bottom: 4px; }
 
@@ -1397,13 +1670,31 @@ export default {
 
 .btn-outline:hover { background: rgba(var(--primary-rgb), 0.05); }
 
-.records-list { display: flex; flex-direction: column; gap: 10px; }
+/* La lista es el ÚNICO contenedor con scroll de la pantalla: su
+   alto viene del max-height del bloque (.preview) y el resto de la
+   vista se queda fijo arriba. min-height: 0 es imprescindible para
+   que un hijo flex pueda encogerse y scrollear. */
+.records-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 4px 2px 0;
+}
 
 .record-card {
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow: hidden;
+  /* Nunca se encoge: su overflow:hidden bajaría el mínimo
+     automático a 0 y la flex de la lista la colapsaría. Si no
+     cabe, la lista scrollea (esa es la idea). */
+  flex-shrink: 0;
 }
 
 .record-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
@@ -1664,6 +1955,9 @@ select.campo-inline { cursor: pointer; }
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  /* Idem que las tarjetas: dentro de la flex de la lista se
+     encogería en vez de dejar pasar el scroll. */
+  flex-shrink: 0;
 }
 
 .btn-add:hover { border-color: var(--primary); background: rgba(var(--primary-rgb), 0.02); }
