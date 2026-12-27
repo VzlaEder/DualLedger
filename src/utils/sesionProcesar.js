@@ -12,7 +12,8 @@ export const CLAVE_SESION_PROCESAR = 'dualledger:procesarSesion'
 export function serializarSesion(records) {
   const lista = (Array.isArray(records) ? records : []).map((r) => {
     if (!r || typeof r !== 'object') return r
-    const { miniatura, ...resto } = r
+    const resto = { ...r }
+    delete resto.miniatura // object URL: no sobrevive a la serialización
     return resto
   })
   return JSON.stringify(lista)
