@@ -198,6 +198,7 @@ export default {
           icon: '&#128722;',
           children: [
             { id: 'procesar', label: 'Procesar', icon: '&#128203;', path: '/compras/procesar' },
+            { id: 'libro-compras', label: 'Libro de Compras', icon: '&#128722;', path: '/compras/libro' },
             { id: 'articulos', label: 'Articulos', icon: '&#128230;', path: '/compras/articulos' },
             { id: 'proveedores', label: 'Proveedores', icon: '&#127981;', path: '/compras/proveedores' },
             { id: 'documentos-no-fiscales', label: 'Documentos no fiscales', icon: '&#128196;', path: '/compras/documentos-no-fiscales' },
@@ -213,8 +214,10 @@ export default {
           id: 'ventas',
           label: 'Ventas',
           icon: '&#128176;',
-          path: '/ventas',
-          children: []
+          children: [
+            { id: 'procesar-ventas', label: 'Procesar', icon: '&#128203;', path: '/ventas/procesar' },
+            { id: 'libro-ventas', label: 'Libro de Ventas', icon: '&#128176;', path: '/ventas/libro' }
+          ]
         },
         {
           id: 'contabilidad',

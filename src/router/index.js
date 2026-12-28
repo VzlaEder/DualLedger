@@ -22,6 +22,7 @@ import PlanCuentasView from '../components/PlanCuentasView.vue'
 import NominaView from '../components/NominaView.vue'
 import ContabilizarView from '../components/ContabilizarView.vue'
 import LibroDiarioView from '../components/LibroDiarioView.vue'
+import LibroAmbitoView from '../components/LibroAmbitoView.vue'
 import ExportacionView from '../components/ExportacionView.vue'
 import NoEncontradaView from '../components/NoEncontradaView.vue'
 import EmpresaSelector from '../components/EmpresaSelector.vue'
@@ -98,6 +99,15 @@ const comprasSubs = [
     icon: '&#128101;',
     desc: 'Retenciones ISLR a trabajadores y personas: pagos, comprobantes oficiales y exportación TXT/CSV.',
     component: RetencionesTrabajadoresView
+  },
+  {
+    path: 'libro',
+    name: 'compras-libro',
+    title: 'Libro de Compras',
+    icon: '&#128722;',
+    desc: 'Movimientos de compras agrupados por cuenta del plan de cuentas, con subtotal por cuenta.',
+    component: LibroAmbitoView,
+    props: { ambito: 'compras' }
   }
 ]
 
@@ -109,7 +119,7 @@ const comprasSubRoutes = comprasSubs.map((c) => ({
   name: c.name,
   component: c.component || PlaceholderView,
   ...(c.component
-    ? {}
+    ? { ...(c.props ? { props: c.props } : {}) }
     : { props: { title: c.title, icon: c.icon, description: c.desc } })
 }))
 
@@ -146,6 +156,19 @@ const router = createRouter({
           // Todo el flujo vive en ProcesarPanel (todo junto): el menú
           // Ventas abre la misma pantalla con la pestaña Venta activa.
           redirect: { path: '/compras/procesar', query: { modo: 'venta' } }
+        },
+        {
+          path: 'ventas/procesar',
+          name: 'ventas-procesar',
+          // Subopción "Procesar" del menú Ventas: mismo panel con la
+          // pestaña Venta activa.
+          redirect: { path: '/compras/procesar', query: { modo: 'venta' } }
+        },
+        {
+          path: 'ventas/libro',
+          name: 'ventas-libro',
+          component: LibroAmbitoView,
+          props: { ambito: 'ventas' }
         },
         { path: 'config', redirect: { name: 'config-usuarios' } },
         {

@@ -840,6 +840,47 @@ export function libroPorAmbito(asientos, ambito = 'compras') {
 }
 
 /**
+ * Libro de Compras/Ventas agrupado por cuenta del plan de cuentas:
+ * cada grupo reúne todas las líneas de una cuenta (fecha, documento,
+ * tercero, concepto) con su subtotal debe/haber, ordenadas por código.
+ *
+ * Es la misma fuente que libroDiario/libroPorAmbito (los asientos),
+ * solo cambia la proyección: así el libro por cuenta cuadra siempre
+ * con el diario y con el asiento que lo originó.
+ *
+ * @param {Array} asientos
+ * @param {'compras'|'ventas'} ambito
+ * @returns {Array<{cuenta: string, lineas: Array, debe: number, haber: number}>}
+ */
+export function libroPorCuenta(asientos, ambito = 'compras') {
+  const grupos = new Map()
+  for (const a of (asientos || [])) {
+    if (ambitoDeAsiento(a) !== ambito) continue
+    for (const l of (a.lineas || [])) {
+      const codigo = String(l.cuenta || 'SIN CUENTA')
+      if (!grupos.has(codigo)) grupos.set(codigo, { cuenta: codigo, lineas: [], debe: 0, haber: 0 })
+      const g = grupos.get(codigo)
+      g.lineas.push({
+        fecha: a.fecha,
+        tipo: a.tipo,
+        numeroDocumento: a.numeroDocumento,
+        tercero: a.proveedor,
+        rif: a.rif,
+        concepto: l.concepto,
+        debe: red(num(l.debe)),
+        haber: red(num(l.haber)),
+        uid: a.uid
+      })
+      g.debe = red(g.debe + num(l.debe))
+      g.haber = red(g.haber + num(l.haber))
+    }
+  }
+  return [...grupos.values()].sort((x, y) =>
+    x.cuenta.localeCompare(y.cuenta, 'es', { numeric: true })
+  )
+}
+
+/**
  * Exporta asientos a formato TXT (formato SENIAT / contable estándar)
  */
 export function exportarAsientosTXT(asientos) {

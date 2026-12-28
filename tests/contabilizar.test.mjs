@@ -25,6 +25,7 @@ import {
   generarAsientosPeriodo,
   libroDiario,
   libroPorAmbito,
+  libroPorCuenta,
   exportarAsientosTXT,
   exportarAsientosCSV
 } from '../src/services/contabilizar.js'
@@ -672,5 +673,61 @@ describe('libroPorAmbito (Libro de Compras / Ventas)', () => {
       const haber = libro.reduce((s, f) => s + Number(f.haber || 0), 0)
       assert.equal(Math.round(debe * 100), Math.round(haber * 100), `libro ${ambito} descuadrado`)
     }
+  })
+})
+
+describe('libroPorCuenta (agrupado por cuenta del plan)', () => {
+  const periodo = () => generarAsientosPeriodo([docReal(), docVenta()], []).asientos
+
+  test('agrupa las lineas por cuenta en orden del plan', () => {
+    const grupos = libroPorCuenta(periodo(), 'compras')
+    assert.ok(grupos.length >= 3, 'compras debe tener varias cuentas')
+    const codigos = grupos.map((g) => g.cuenta)
+    assert.deepEqual(codigos, [...codigos].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })))
+    // Cada grupo es una cuenta con sus lineas y subtotal.
+    for (const g of grupos) {
+      assert.ok(g.cuenta)
+      assert.ok(Array.isArray(g.lineas) && g.lineas.length > 0)
+      const debe = g.lineas.reduce((s, l) => s + l.debe, 0)
+      const haber = g.lineas.reduce((s, l) => s + l.haber, 0)
+      assert.equal(Math.round(debe * 100), Math.round(g.debe * 100))
+      assert.equal(Math.round(haber * 100), Math.round(g.haber * 100))
+    }
+  })
+
+  test('separa el apartado: las lineas de ventas salen solo de asientos de venta', () => {
+    const todas = periodo()
+    const ventas = libroPorCuenta(todas, 'ventas')
+    const compras = libroPorCuenta(todas, 'compras')
+    assert.ok(ventas.length >= 1, 'la venta debe aparecer agrupada')
+    // El asiento de venta usa Cuentas por Cobrar/Ingresos/IVA debito.
+    const cuentasVenta = ventas.map((g) => g.cuenta)
+    assert.ok(cuentasVenta.includes(CUENTAS.clientes), 'debe incluir la cuenta de clientes')
+
+    // Cada linea del libro pertenece a un asiento de su apartado: si se
+    // suma por apartado se recupera exactamente el total de ese apartado.
+    const asientosVenta = todas.filter((a) => a.ambito === 'ventas')
+    const lineasVenta = ventas.reduce((s, g) => s + g.lineas.length, 0)
+    const esperadas = asientosVenta.reduce((s, a) => s + (a.lineas || []).length, 0)
+    assert.equal(lineasVenta, esperadas, 'las lineas de ventas no corresponden a sus asientos')
+
+    const asientosCompra = todas.filter((a) => a.ambito === 'compras')
+    const lineasCompra = compras.reduce((s, g) => s + g.lineas.length, 0)
+    const esperadasC = asientosCompra.reduce((s, a) => s + (a.lineas || []).length, 0)
+    assert.equal(lineasCompra, esperadasC, 'las lineas de compras no corresponden a sus asientos')
+  })
+
+  test('los subtotales cuadran con el total del asiento del apartado', () => {
+    const todas = periodo()
+    for (const ambito of ['compras', 'ventas']) {
+      const grupos = libroPorCuenta(todas, ambito)
+      const debe = grupos.reduce((s, g) => s + g.debe, 0)
+      const haber = grupos.reduce((s, g) => s + g.haber, 0)
+      assert.equal(Math.round(debe * 100), Math.round(haber * 100), `libro ${ambito} descuadrado`)
+    }
+  })
+
+  test('lista vacia devuelve vacio (sin lanzar)', () => {
+    assert.deepEqual(libroPorCuenta([], 'ventas'), [])
   })
 })
