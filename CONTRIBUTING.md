@@ -38,17 +38,20 @@ tres verificaciones en cada push y **bloquea el despliegue** si falla.
 
 ## Flujo de ramas
 
-- Todo el trabajo se hace sobre **`develop`**. Los commits se pushean
-  ahí directamente:
+- **Ambos colaboradores suben sin pedir autorización.** No hay
+  protecciones de rama ni aprobaciones pendientes: quien trabaja pushea
+  cuando quiere, directo a `develop`:
   ```bash
   git push origin develop
   ```
-- **`main` es productivo.** Solo se actualiza con **luz verde** del
-  responsable del proyecto:
+- Todo el trabajo se hace sobre **`develop`**.
+- **`main` es productivo.** Es el único paso con acuerdo entre ambos:
+  solo se actualiza con **luz verde** del responsable del proyecto:
   ```bash
   git push origin develop main
   ```
-- Nunca se commitea directo a `main`.
+- Nunca se commitea directo a `main` (se publica siempre desde
+  `develop` y solo cuando haya luz verde).
 
 ## Commits
 
