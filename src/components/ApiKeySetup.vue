@@ -33,6 +33,10 @@
         {{ testResult.message }}
       </div>
 
+      <p v-if="testing && !testResult" class="probando">
+        &#8987; Probando la clave con la IA…
+      </p>
+
       <details class="help-details">
         <summary>&#10067; Cómo obtener la clave</summary>
         <ol class="help-list" v-if="provider === 'gemini'">
@@ -62,12 +66,16 @@
 import { setApiKey, hasApiKey, getApiKey, getAiProvider, setAiProvider, marcarIaProbada } from '../utils/apiKey'
 import { testCredential as testGemini } from '../utils/gemini'
 import { testCredential as testNvidia } from '../utils/nvidia'
+import { showToast } from '../utils/dialog'
 
 export default {
   name: 'ApiKeySetup',
   // pagina: el formulario se muestra siempre (vista de Configuración →
   // IA). Sin esa prop, el componente decide: tarjeta si falta la clave
   // o si se pidió ajustar; chapa de estado si ya está configurada.
+  // ia-resuelta: la clave quedó guardada Y probada (el modal de
+  // Herramientas se cierra al recibirla).
+  emits: ['key-saved', 'ia-resuelta'],
   props: {
     pagina: { type: Boolean, default: false }
   },
@@ -111,20 +119,34 @@ export default {
       this.configured = true
       this.showSettings = false
       this.$emit('key-saved')
+      // Guardar también prueba la clave: si está bien, el modal se
+      // cierra solo (ia-resuelta); si está mal, queda abierto con el
+      // error para corregirla.
+      this.guardarYProbar()
+    },
+    async guardarYProbar() {
+      const ok = await this.testKey()
+      if (ok) this.$emit('ia-resuelta')
     },
     async testKey() {
       this.error = ''
       const key = this.keyInput.trim()
-      if (!key) return
+      if (!key) return false
       this.testing = true
       this.testResult = null
       try {
         this.testResult = this.provider === 'nvidia' ? await testNvidia(key) : await testGemini(key)
+        const ok = !!(this.testResult && this.testResult.ok)
         // Prueba OK: queda registrada para que el aviso de inicio de
         // sesión no insista con una clave que ya funcionó.
-        if (this.testResult && this.testResult.ok) marcarIaProbada(this.provider)
+        if (ok) {
+          marcarIaProbada(this.provider)
+          showToast('Clave probada: la IA ya está lista para el OCR', { type: 'success' })
+        }
+        return ok
       } catch (e) {
         this.testResult = { ok: false, message: e.message || 'Error inesperado' }
+        return false
       } finally {
         this.testing = false
       }
@@ -183,6 +205,7 @@ export default {
 .test-result { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 0.8rem; background: var(--surface); border: 1px solid var(--border); }
 .test-result.ok { border-color: rgba(var(--success-rgb), 0.4); color: var(--success); }
 .test-result.bad { border-color: rgba(198, 40, 40, 0.4); color: var(--error); }
+.probando { font-size: 0.78rem; color: var(--text-secondary); margin-top: 8px; }
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 .engine-label { color: var(--success); font-weight: 700; }
 .settings-btn { background: none; border: none; cursor: pointer; font-size: 1rem; color: var(--badge-text); opacity: 0.8; transition: opacity 0.2s; }

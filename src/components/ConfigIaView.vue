@@ -38,14 +38,31 @@ import { hasApiKey, iaProbada } from '../utils/apiKey.js'
 export default {
   name: 'ConfigIaView',
   components: { ApiKeySetup },
+  data() {
+    return { tick: 0 }
+  },
   computed: {
     estadoNota() {
+      // tick se incrementa al cambiar la clave (evento de apiKey.js)
+      // para que la nota se actualice sin salir de la pantalla.
+      void this.tick
       try {
         if (!hasApiKey()) return 'Sin clave configurada'
         return iaProbada() ? 'Clave configurada y probada' : 'Clave guardada · falta probar'
       } catch {
         return 'Sin clave configurada'
       }
+    }
+  },
+  mounted() {
+    window.addEventListener('dualledger:ia-estado', this.actualizar)
+  },
+  beforeUnmount() {
+    window.removeEventListener('dualledger:ia-estado', this.actualizar)
+  },
+  methods: {
+    actualizar() {
+      this.tick++
     }
   }
 }

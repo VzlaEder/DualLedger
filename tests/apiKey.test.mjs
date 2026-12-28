@@ -93,3 +93,23 @@ test('borrar la clave también desactiva la marca de probada', () => {
   assert.equal(iaProbada('gemini'), false)
   assert.equal(faltaConfigurarIa('gemini'), true)
 })
+
+test('guardar o probar la clave avisa a la interfaz (chapa de estado)', () => {
+  // apiKey.js emite dualledger:ia-estado para que la chapa "IA activa /
+  // IA sin configurar" se actualice sin recargar la página.
+  const ventana = new EventTarget()
+  globalThis.window = ventana
+  let avisos = 0
+  ventana.addEventListener('dualledger:ia-estado', () => { avisos++ })
+  try {
+    globalThis.localStorage.clear()
+    setAiProvider('gemini')
+    assert.equal(avisos, 1)
+    setApiKey(CLAVE_GEMINI, 'gemini')
+    assert.equal(avisos, 2)
+    marcarIaProbada('gemini')
+    assert.equal(avisos, 3)
+  } finally {
+    delete globalThis.window
+  }
+})

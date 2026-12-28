@@ -37,8 +37,9 @@
         <SeniatSetup v-if="section === 'seniat'" />
 
         <!-- Mismo formulario que Configuración → Inteligencia Artificial:
-             acceso rápido desde el engranaje de Herramientas. -->
-        <ApiKeySetup v-else-if="section === 'ia'" :pagina="true" />
+             acceso rápido desde el engranaje de Herramientas. Si la
+             clave se guarda y pasa la prueba, el modal se cierra solo. -->
+        <ApiKeySetup v-else-if="section === 'ia'" :pagina="true" @ia-resuelta="cerrar" />
 
         <div v-else class="db-section">
           <div class="status-box">
@@ -141,6 +142,10 @@ export default {
       this.dbBusy = false
       this.error = ''
       if (this.pollTimer) clearInterval(this.pollTimer)
+    },
+    // Clave guardada y probada: el modal ya no tiene nada que hacer.
+    cerrar() {
+      this.close()
     },
     async refreshStatus(silent) {
       try {
