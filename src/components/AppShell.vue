@@ -198,7 +198,6 @@ export default {
           icon: '&#128722;',
           children: [
             { id: 'procesar', label: 'Procesar', icon: '&#128203;', path: '/compras/procesar' },
-            { id: 'libro-compras', label: 'Libro de Compras', icon: '&#128722;', path: '/compras/libro' },
             { id: 'articulos', label: 'Articulos', icon: '&#128230;', path: '/compras/articulos' },
             { id: 'proveedores', label: 'Proveedores', icon: '&#127981;', path: '/compras/proveedores' },
             { id: 'documentos-no-fiscales', label: 'Documentos no fiscales', icon: '&#128196;', path: '/compras/documentos-no-fiscales' },
@@ -215,8 +214,7 @@ export default {
           label: 'Ventas',
           icon: '&#128176;',
           children: [
-            { id: 'procesar-ventas', label: 'Procesar', icon: '&#128203;', path: '/ventas/procesar' },
-            { id: 'libro-ventas', label: 'Libro de Ventas', icon: '&#128176;', path: '/ventas/libro' }
+            { id: 'procesar-ventas', label: 'Procesar', icon: '&#128203;', path: '/ventas/procesar' }
           ]
         },
         {
@@ -226,6 +224,8 @@ export default {
           children: [
             { id: 'plan-cuentas', label: 'Plan de Cuentas', icon: '&#128218;', path: '/contabilidad/plan-cuentas' },
             { id: 'libro-diario', label: 'Libro Diario', icon: '&#128214;', path: '/contabilidad/libro-diario' },
+            { id: 'libro-compras', label: 'Libro de Compras', icon: '&#128722;', path: '/contabilidad/libro-compras' },
+            { id: 'libro-ventas', label: 'Libro de Ventas', icon: '&#128176;', path: '/contabilidad/libro-ventas' },
             { id: 'contabilizar', label: 'Contabilizar', icon: '&#128203;', path: '/contabilizar/generar' },
             { id: 'exportacion', label: 'Exportación', icon: '&#128190;', path: '/exportacion/general' }
           ]

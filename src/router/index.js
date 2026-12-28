@@ -99,15 +99,6 @@ const comprasSubs = [
     icon: '&#128101;',
     desc: 'Retenciones ISLR a trabajadores y personas: pagos, comprobantes oficiales y exportación TXT/CSV.',
     component: RetencionesTrabajadoresView
-  },
-  {
-    path: 'libro',
-    name: 'compras-libro',
-    title: 'Libro de Compras',
-    icon: '&#128722;',
-    desc: 'Movimientos de compras agrupados por cuenta del plan de cuentas, con subtotal por cuenta.',
-    component: LibroAmbitoView,
-    props: { ambito: 'compras' }
   }
 ]
 
@@ -164,12 +155,6 @@ const router = createRouter({
           // pestaña Venta activa.
           redirect: { path: '/compras/procesar', query: { modo: 'venta' } }
         },
-        {
-          path: 'ventas/libro',
-          name: 'ventas-libro',
-          component: LibroAmbitoView,
-          props: { ambito: 'ventas' }
-        },
         { path: 'config', redirect: { name: 'config-usuarios' } },
         {
           path: 'config/usuarios',
@@ -204,6 +189,23 @@ const router = createRouter({
           name: 'contabilidad-libro-diario',
           component: LibroDiarioView
         },
+        {
+          // Los libros por apartado viven en Contabilidad junto al
+          // Libro Diario (reportes contables en un solo lugar).
+          path: 'contabilidad/libro-compras',
+          name: 'contabilidad-libro-compras',
+          component: LibroAmbitoView,
+          props: { ambito: 'compras' }
+        },
+        {
+          path: 'contabilidad/libro-ventas',
+          name: 'contabilidad-libro-ventas',
+          component: LibroAmbitoView,
+          props: { ambito: 'ventas' }
+        },
+        // Rutas anteriores (ya publicadas en develop): siguen funcionando.
+        { path: 'compras/libro', redirect: { name: 'contabilidad-libro-compras' } },
+        { path: 'ventas/libro', redirect: { name: 'contabilidad-libro-ventas' } },
         { path: 'exportacion', redirect: { name: 'exportacion-general' } },
         {
           path: 'exportacion/general',

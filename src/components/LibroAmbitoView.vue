@@ -186,7 +186,9 @@ export default {
       return this.ambito === 'ventas'
     },
     puedeExportar() {
-      return canModulo(this.ambito === 'ventas' ? 'ventas' : 'compras', 'exportar')
+      // La ruta vive en Contabilidad (/contabilidad/libro-*): el
+      // permiso de exportación es el de ese módulo.
+      return canModulo('contabilidad', 'exportar')
     },
     // La vista es una proyección pura desde los asientos (mismo origen
     // que el Libro Diario): filtra por rango y agrupa por cuenta.
