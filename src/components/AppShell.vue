@@ -196,9 +196,10 @@ export default {
           id: 'compras',
           // Nombre visible: "Operaciones" (la operativa diaria de
           // compras/gastos). El id, la ruta y el módulo de permisos
-          // siguen siendo 'compras' para no romper nada.
+          // siguen siendo 'compras' para no romper nada. Icono 🧾
+          // (recibo): el carrito 🛒 queda solo en el Libro de Compras.
           label: 'Operaciones',
-          icon: '&#128722;',
+          icon: '&#129534;',
           children: [
             { id: 'procesar', label: 'Procesar', icon: '&#128203;', path: '/compras/procesar' },
             { id: 'articulos', label: 'Articulos', icon: '&#128230;', path: '/compras/articulos' },
