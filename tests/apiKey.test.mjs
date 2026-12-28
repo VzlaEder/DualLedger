@@ -95,8 +95,8 @@ test('borrar la clave también desactiva la marca de probada', () => {
 })
 
 test('guardar o probar la clave avisa a la interfaz (chapa de estado)', () => {
-  // apiKey.js emite dualledger:ia-estado para que la chapa "IA activa /
-  // IA sin configurar" se actualice sin recargar la página.
+  // apiKey.js emite dualledger:ia-estado para que la chapa "OCR activo /
+  // OCR sin configurar" se actualice sin recargar la página.
   const ventana = new EventTarget()
   globalThis.window = ventana
   let avisos = 0

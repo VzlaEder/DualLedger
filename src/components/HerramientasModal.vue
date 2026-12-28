@@ -29,7 +29,7 @@
           :class="{ active: section === 'ia' }"
           @click="section = 'ia'"
         >
-          &#9889; IA (OCR)
+          &#9889; OCR
         </button>
       </div>
 

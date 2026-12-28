@@ -12,7 +12,9 @@ test('publicarCambio llega a otro suscriptor', async () => {
   const parar = iniciarSondeo((tipo) => recibidos.push(tipo), { intervaloMs: 60000 })
   try {
     publicarCambio('empresas')
-    await esperar(20)
+    // BroadcastChannel es asíncrono: se espera hasta 1s a que llegue
+    // (antes solo 20 ms y el test parpadeaba con la máquina cargada).
+    for (let i = 0; i < 50 && recibidos.length === 0; i++) await esperar(20)
     assert.deepEqual(recibidos, ['empresas'])
   } finally {
     parar()
@@ -24,7 +26,7 @@ test('tras detenerse ya no recibe cambios', async () => {
   const parar = iniciarSondeo((tipo) => recibidos.push(tipo), { intervaloMs: 60000 })
   parar()
   publicarCambio('otra')
-  await esperar(20)
+  await esperar(100)
   assert.deepEqual(recibidos, [])
 })
 

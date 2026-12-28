@@ -16,7 +16,7 @@ import { hasApiKey, iaProbada } from '../utils/apiKey.js'
 
 // Estado de la IA de OCR, visible en todas las pantallas (reemplaza al
 // formulario que antes vivía arriba del contenido). Un clic abre
-// Herramientas en la pestaña ⚡ IA (OCR) (el padre escucha abrir-ia).
+// Herramientas en la pestaña ⚡ OCR (el padre escucha abrir-ia).
 export default {
   name: 'IaEstadoChip',
   emits: ['abrir-ia'],
@@ -28,12 +28,12 @@ export default {
       return this.ok ? 'ok' : 'falta'
     },
     etiqueta() {
-      return this.ok ? 'IA activa' : 'IA sin configurar'
+      return this.ok ? 'OCR activo' : 'OCR sin configurar'
     },
     titulo() {
       return this.ok
-        ? 'IA de OCR configurada y probada — toca para ver los detalles'
-        : 'Falta la API de IA: toca para configurar'
+        ? 'OCR configurado y probado — toca para ver los detalles'
+        : 'Falta la API del OCR: toca para configurar'
     }
   },
   watch: {

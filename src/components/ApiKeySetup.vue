@@ -2,7 +2,7 @@
   <div class="api-key-setup">
     <div class="setup-card" v-if="pagina || !configured || showSettings">
       <div class="setup-row">
-        <span class="setup-label">&#9889; API IA (OCR)</span>
+        <span class="setup-label">&#9889; API OCR</span>
         <select v-model="provider" class="provider-select" @change="onProviderChange">
           <option value="gemini">Gemini</option>
           <option value="nvidia">NVIDIA (Nemotron)</option>

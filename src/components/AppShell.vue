@@ -24,7 +24,7 @@
           <button
             class="tools-toggle"
             @click="openHerramientas"
-            title="Herramientas: servicio SENIAT, base de datos e IA (OCR)"
+            title="Herramientas: servicio SENIAT, base de datos y OCR"
           >
             &#9881;
           </button>
@@ -153,7 +153,7 @@
     <!-- ===== Aviso de IA de OCR al iniciar sesión =====
          Si falta la clave (o nunca se probó) se pregunta antes de
          trabajar: "Continuar" cierra y "Configurar" abre Herramientas
-         en la pestaña ⚡ IA (OCR). No bloquea: sin clave la app sigue,
+         en la pestaña ⚡ OCR. No bloquea: sin clave la app sigue,
          pero con OCR local (más lento y menos preciso). -->
     <div
       v-if="modalIa"
@@ -164,12 +164,12 @@
     >
       <div class="ia-aviso">
         <div class="ia-aviso-icono">&#9889;</div>
-        <h3 id="ia-aviso-titulo">Falta la API de IA para el OCR</h3>
+        <h3 id="ia-aviso-titulo">Falta la API del OCR</h3>
         <p>
           Sin esta clave, las facturas se leen con el OCR
           <b>local: más lento y menos preciso</b> que la IA. Puedes
           configurarla ahora o continuar y dejarla para cuando quieras
-          (está en <b>&#9881; Herramientas → &#9889; IA (OCR)</b>).
+          (está en <b>&#9881; Herramientas → &#9889; OCR</b>).
         </p>
         <div class="ia-aviso-opciones">
           <button type="button" class="btn btn-ghost" @click="modalIa = false">
@@ -388,7 +388,7 @@ export default {
     },
     configurarIa() {
       // "Configurar" abre el engranaje de Herramientas en la pestaña
-      // ⚡ IA (OCR), que es donde se coloca la clave.
+      // ⚡ OCR, que es donde se coloca la clave.
       this.modalIa = false
       this.openHerramientas('ia')
     },
