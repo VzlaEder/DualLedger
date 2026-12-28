@@ -183,7 +183,7 @@ export default {
       // Clave de remount del router-view: cambia al cambiar de
       // empresa y con eso la vista recarga sus datos.
       empresaId: (empresaActiva() || {}).id || '',
-      expanded: { dashboard: false, compras: false, ventas: false, contabilidad: false, config: false },
+      expanded: { dashboard: false, compras: false, contabilidad: false, config: false },
       modules: [
         {
           id: 'dashboard',
@@ -213,14 +213,10 @@ export default {
             { id: 'retenciones-trabajadores', label: 'Retenciones (Trabajadores)', icon: '&#128101;', path: '/compras/retenciones-trabajadores' }
           ]
         },
-        {
-          id: 'ventas',
-          label: 'Ventas',
-          icon: '&#128176;',
-          children: [
-            { id: 'procesar-ventas', label: 'Procesar', icon: '&#128203;', path: '/ventas/procesar' }
-          ]
-        },
+        // El módulo "Ventas" ya no aparece en el menú: todo se procesa
+        // desde Operaciones → Procesar (el diálogo obligatorio pregunta
+        // Compra/Venta). La ruta /ventas/procesar sigue viva como
+        // atajo directo (entra en modo Venta sin preguntar).
         {
           id: 'contabilidad',
           label: 'Contabilidad',
@@ -467,7 +463,7 @@ export default {
 
     doLogout() {
       logout()
-      this.expanded = { dashboard: false, compras: false, ventas: false, contabilidad: false, config: false }
+      this.expanded = { dashboard: false, compras: false, contabilidad: false, config: false }
       this.sidebarOpen = false
       this.dataExplorerOpen = false
       this.$router.push({ name: 'login' })
