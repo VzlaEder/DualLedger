@@ -18,23 +18,16 @@
     </nav>
 
     <main class="app-main">
-      <div v-if="currentTab === 'upload'" class="qp-tabs" role="tablist" aria-label="¿Qué vas a procesar?">
-        <span class="qp-titulo">¿Qué vas a procesar?</span>
-        <button
-          type="button" role="tab"
-          :aria-selected="modoProceso === 'compra'"
-          :class="['qp-tab', { activo: modoProceso === 'compra' }]"
-          @click="modoProceso = 'compra'"
-        >
-          &#129534; Compra
-        </button>
-        <button
-          type="button" role="tab"
-          :aria-selected="modoProceso === 'venta'"
-          :class="['qp-tab', { activo: modoProceso === 'venta' }]"
-          @click="modoProceso = 'venta'"
-        >
-          &#128176; Venta
+      <!-- Destino elegido (Compra/Venta): el modal obligatorio es el
+           único punto de decisión; aquí solo se muestra y se puede
+           cambiar antes de subir el próximo lote. -->
+      <div v-if="currentTab === 'upload' && modoProceso" class="qp-modo">
+        <span class="qp-modo-txt">
+          Los documentos se registrarán en el
+          <b>{{ modoProceso === 'venta' ? '💰 Libro de Ventas' : '🧾 Libro de Compras' }}</b>
+        </span>
+        <button type="button" class="btn btn-ghost qp-modo-cambiar" @click="modalModo = true">
+          Cambiar
         </button>
       </div>
 
@@ -95,6 +88,34 @@
         <div class="progress-fill" :style="{ width: progress + '%' }"></div>
       </div>
       <button class="loading-cancel" @click="cancelProcessing">&#10005; Cancelar</button>
+    </div>
+
+    <!-- ===== Elección obligatoria Compra / Venta =====
+         Sin esto no se puede procesar nada: el diálogo aparece al
+         entrar a Procesar (si no hay modo decidido) y no tiene
+         cierre. La única salida es elegir un apartado. -->
+    <div v-if="modalModo" class="qp-eleccion-fondo" role="dialog" aria-modal="true" aria-labelledby="qp-eleccion-titulo">
+      <div class="qp-eleccion">
+        <div class="qp-eleccion-icono">&#9888;&#65039;</div>
+        <h3 id="qp-eleccion-titulo">¿Qué deseas procesar?</h3>
+        <p>
+          Elige el apartado del documento: según la opción, se registrará en el
+          <b>Libro de Compras</b> o en el <b>Libro de Ventas</b> con su asiento contable.
+        </p>
+        <div class="qp-eleccion-opciones">
+          <button type="button" class="qp-opcion" @click="elegirModo('compra')">
+            <span class="qp-opcion-icono">&#129534;</span>
+            <span class="qp-opcion-nombre">Compra</span>
+            <span class="qp-opcion-desc">Facturas de compra y gastos</span>
+          </button>
+          <button type="button" class="qp-opcion venta" @click="elegirModo('venta')">
+            <span class="qp-opcion-icono">&#128176;</span>
+            <span class="qp-opcion-nombre">Venta</span>
+            <span class="qp-opcion-desc">Facturas de venta e ingresos</span>
+          </button>
+        </div>
+        <span class="qp-eleccion-nota">Debes elegir una opción para continuar.</span>
+      </div>
     </div>
   </div>
 </template>
@@ -163,7 +184,11 @@ export default {
       currentTab: 'upload',
       // Compra o Venta: el ámbito decide dónde se registra el documento
       // (Libro de Compras o Libro de Ventas) y qué asiento se genera.
-      modoProceso: 'compra',
+      // '' = sin decidir: el modal obligatorio pide elegir antes de
+      // poder subir algo.
+      modoProceso: '',
+      // Diálogo obligatorio de elección (sin cierre: hay que elegir).
+      modalModo: false,
       tabs: [
         { id: 'upload', label: 'Subir', icon: '&#128228;' },
         { id: 'preview', label: 'Datos', icon: '&#128203;' },
@@ -195,8 +220,8 @@ export default {
     this.aplicarModoDesdeRuta()
   },
   watch: {
-    // /ventas redirige a ?modo=venta: al cambiar la ruta, la pestaña
-    // Compra/Venta sigue lo que pide el menú (sin query = Compra).
+    // /ventas redirige a ?modo=venta: al cambiar la ruta se re-aplica
+    // la decisión (query > sesión > modal obligatorio).
     '$route.query.modo'() {
       this.aplicarModoDesdeRuta()
     },
@@ -476,11 +501,35 @@ export default {
       }, 100)
     },
 
-    // La pestaña inicial la manda la ruta: el menú Ventas llega con
-    // ?modo=venta; sin query se abre en Compra.
+    // Decisión de apartado:
+    //  - Con la ruta (?modo=venta del atajo del menú Ventas) la
+    //    elección ya está hecha: se respeta sin preguntar.
+    //  - Sin query se pregunta SIEMPRE (modal obligatorio): la
+    //    elección no se recuerda, así nunca se procesa algo sin
+    //    saber dónde va a parar. Dentro de la pantalla el modo
+    //    elegido queda en `modoProceso` hasta salir de la vista.
     aplicarModoDesdeRuta() {
       const modo = this.$route && this.$route.query ? this.$route.query.modo : ''
-      this.modoProceso = modo === 'venta' ? 'venta' : 'compra'
+      if (modo === 'venta' || modo === 'compra') {
+        this.modoProceso = modo
+        this.modalModo = false
+        return
+      }
+      this.modoProceso = ''
+      this.modalModo = true
+    },
+
+    // Única salida del modal: registra la elección y desbloquea el
+    // panel. Los documentos que sigan se procesan con este ámbito.
+    elegirModo(m) {
+      this.modoProceso = m
+      this.modalModo = false
+      showToast(
+        m === 'venta'
+          ? 'Los documentos se registrarán en el Libro de Ventas'
+          : 'Los documentos se registrarán en el Libro de Compras',
+        { type: 'success' }
+      )
     }
   }
 }
@@ -498,44 +547,90 @@ export default {
   display: table;
 }
 
-/* ¿Qué vas a procesar? como pestañas */
-.qp-tabs {
+/* Chapa del apartado elegido (reemplaza al selector de pestañas) */
+.qp-modo {
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   max-width: 800px;
   margin: 8px auto 0;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--border);
-}
-.qp-titulo {
-  margin-right: 12px;
-  padding-bottom: 8px;
-  font-weight: 600;
-  color: var(--text);
-  font-size: 0.92rem;
-  align-self: center;
-}
-.qp-tab {
-  border: 1px solid transparent;
-  border-bottom: none;
-  background: none;
-  color: var(--text-secondary);
-  padding: 8px 22px;
-  border-radius: 10px 10px 0 0;
-  cursor: pointer;
-  font-size: 0.9rem;
-  position: relative;
-  top: 1px;
-  transition: background .15s ease, color .15s ease;
-}
-.qp-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
-.qp-tab.activo {
-  color: var(--text);
-  font-weight: 600;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--surface);
-  border-color: var(--border);
-  box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+.qp-modo-txt b { color: var(--text); }
+.qp-modo-cambiar { padding: 4px 10px; font-size: 0.78rem; }
+
+/* ===== Elección obligatoria Compra / Venta ===== */
+.qp-eleccion-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.66);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.qp-eleccion {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  max-width: 560px;
+  width: 100%;
+  padding: 26px 24px 20px;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.qp-eleccion-icono { font-size: 2rem; margin-bottom: 6px; }
+.qp-eleccion h3 { margin: 0 0 8px; font-size: 1.15rem; color: var(--text); }
+.qp-eleccion p {
+  margin: 0 0 18px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.qp-eleccion-opciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.qp-opcion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 10px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color .15s ease, transform .1s ease, background .15s ease;
+}
+.qp-opcion:hover {
+  border-color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.06);
+  transform: translateY(-2px);
+}
+.qp-opcion.venta:hover {
+  border-color: var(--success);
+  background: rgba(15, 157, 88, 0.08);
+}
+.qp-opcion-icono { font-size: 1.8rem; }
+.qp-opcion-nombre { font-size: 1rem; font-weight: 700; }
+.qp-opcion-desc { font-size: 0.74rem; color: var(--text-secondary); }
+.qp-eleccion-nota {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
 }
 
 .lote-tipo {
