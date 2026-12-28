@@ -24,10 +24,21 @@
         >
           Base de datos
         </button>
+        <button
+          class="tools-tab"
+          :class="{ active: section === 'ia' }"
+          @click="section = 'ia'"
+        >
+          &#9889; IA (OCR)
+        </button>
       </div>
 
       <div class="tools-body">
         <SeniatSetup v-if="section === 'seniat'" />
+
+        <!-- Mismo formulario que Configuración → Inteligencia Artificial:
+             acceso rápido desde el engranaje de Herramientas. -->
+        <ApiKeySetup v-else-if="section === 'ia'" :pagina="true" />
 
         <div v-else class="db-section">
           <div class="status-box">
@@ -91,12 +102,13 @@
 
 <script>
 import SeniatSetup from './SeniatSetup.vue'
+import ApiKeySetup from './ApiKeySetup.vue'
 import { getStatus, dbUp, dbDown, dbConnect } from '../services/apiAdmin'
 import { showToast } from '../utils/dialog'
 
 export default {
   name: 'HerramientasModal',
-  components: { SeniatSetup },
+  components: { SeniatSetup, ApiKeySetup },
   emits: ['open-data'],
   data() {
     return {

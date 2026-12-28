@@ -24,7 +24,7 @@
           <button
             class="tools-toggle"
             @click="openHerramientas"
-            title="Herramientas: servicio SENIAT y base de datos"
+            title="Herramientas: servicio SENIAT, base de datos e IA (OCR)"
           >
             &#9881;
           </button>
