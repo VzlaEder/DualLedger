@@ -203,6 +203,7 @@ import { sincronizarEmpresas } from '../services/empresasApi.js'
 import { iniciarSondeo } from '../services/tiempoReal.js'
 import { showToast } from '../utils/dialog.js'
 import { faltaConfigurarIa } from '../utils/apiKey.js'
+import { sincronizarClaveOcr } from '../utils/ocrRemoto.js'
 import { isSoundEnabled, setSoundEnabled, unlockAudio, playCompletionSound } from '../utils/sound.js'
 
 export default {
@@ -338,8 +339,13 @@ export default {
     cargarPermisos().catch(() => {})
     // Aviso de IA de OCR: si falta la clave o nunca se probó, se
     // pregunta antes de trabajar (el guard de la ruta ya cargó la
-    // matriz de permisos antes de montar AppShell).
-    this.evaluarAvisoIa()
+    // matriz de permisos antes de montar AppShell). ANTES se baja
+    // la clave guardada en el servidor para el usuario de la sesión:
+    // así, quien la configuró en otra computadora no vuelve a ver
+    // el aviso ni tiene que pegarla de nuevo.
+    sincronizarClaveOcr()
+      .catch(() => {})
+      .finally(() => this.evaluarAvisoIa())
     // La configuración del SENIAT guardada por empresa se aplica al
     // arrancar: sin esto, hasta abrir Herramientas se usaba la de
     // fábrica y la verificación de RIF fallaba (502).

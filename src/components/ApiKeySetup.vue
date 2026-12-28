@@ -64,6 +64,7 @@
 
 <script>
 import { setApiKey, hasApiKey, getApiKey, getAiProvider, setAiProvider, marcarIaProbada } from '../utils/apiKey'
+import { guardarClaveOcrEnServidor } from '../utils/ocrRemoto'
 import { testCredential as testGemini } from '../utils/gemini'
 import { testCredential as testNvidia } from '../utils/nvidia'
 import { showToast } from '../utils/dialog'
@@ -137,6 +138,11 @@ export default {
       try {
         this.testResult = this.provider === 'nvidia' ? await testNvidia(key) : await testGemini(key)
         const ok = !!(this.testResult && this.testResult.ok)
+        // La clave queda también en el SERVIDOR (por usuario), para
+        // que siga al salir de la sesión o al entrar desde otra
+        // computadora. Silenciosa: si no hay conexión sigue viva
+        // en este equipo y se sube en el próximo guardado.
+        guardarClaveOcrEnServidor({ clave: key, proveedor: this.provider, probada: ok })
         // Prueba OK: queda registrada para que el aviso de inicio de
         // sesión no insista con una clave que ya funcionó.
         if (ok) {
