@@ -88,6 +88,13 @@
             <span v-if="record.tipoDocumento && record.tipoDocumento !== 'otro'" class="doc-type-tag">
               {{ docTypeLabel(record.tipoDocumento) }}
             </span>
+            <span
+              v-if="record.ambito === 'ventas'"
+              class="doc-type-tag tag-venta"
+              title="Este documento se registra en el Libro de Ventas"
+            >
+              Venta
+            </span>
           </div>
           <div class="record-actions">
             <span
@@ -158,7 +165,7 @@
         >
           <span class="resumen-campo">{{ record.fecha || '—' }}</span>
           <span class="resumen-campo">{{ record.rif || 'Sin RIF' }}</span>
-          <span class="resumen-campo resumen-nombre">{{ record.nombreRazon || 'Sin proveedor' }}</span>
+          <span class="resumen-campo resumen-nombre">{{ record.nombreRazon || (record.ambito === 'ventas' ? 'Sin cliente' : 'Sin proveedor') }}</span>
           <span class="resumen-campo resumen-nro">{{ nroDocumento(record) }}</span>
           <span class="resumen-campo resumen-total">{{ formatAmount(montoVista(record, 'totalComprasIVA')) }}</span>
           <span
@@ -1568,6 +1575,12 @@ export default {
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 600;
+}
+
+/* Etiqueta de destino: marca que el documento va al Libro de Ventas. */
+.tag-venta {
+  background: rgba(6, 118, 71, 0.14);
+  color: #35c77a;
 }
 
 .engine-warning {

@@ -129,8 +129,9 @@ export function validarDocumento(doc) {
   const num = (v) => Number(v) || 0
 
   if (!doc.fecha) add('error', 'fecha', 'Falta la fecha del documento')
-  if (!doc.rif) add('error', 'rif', 'Falta el RIF del proveedor')
-  else if (!rifValidoFormato(doc.rif)) add('aviso', 'rif', 'El RIF no tiene un formato válido (letra + 9 dígitos)')
+  if (!doc.rif) {
+    add('error', 'rif', doc.ambito === 'ventas' ? 'Falta el RIF del cliente' : 'Falta el RIF del proveedor')
+  } else if (!rifValidoFormato(doc.rif)) add('aviso', 'rif', 'El RIF no tiene un formato válido (letra + 9 dígitos)')
 
   const total = num(doc.totalComprasIVA)
   const totalEsperado = calcularTotalCompras(doc)

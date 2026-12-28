@@ -1,6 +1,5 @@
 ﻿<template>
   <div class="procesar-panel">
-    <template v-if="modoProceso === 'compra'">
     <div class="records-badge" v-if="records.length > 0">
       {{ records.length }} registro(s) acumulados
     </div>
@@ -97,19 +96,6 @@
       </div>
       <button class="loading-cancel" @click="cancelProcessing">&#10005; Cancelar</button>
     </div>
-    </template>
-
-    <!-- Ventas: el flujo de procesamiento aún no existe -->
-    <div v-else class="qp-venta">
-      <div class="qp-venta-icono">&#128176;</div>
-      <h3>El procesamiento de ventas está en construcción</h3>
-      <p>El libro de ventas y la lectura de sus documentos todavía no están disponibles.
-        Puedes procesar compras o revisar el módulo de Ventas.</p>
-      <div class="qp-venta-acciones">
-        <button class="btn" @click="modoProceso = 'compra'">← Volver a Compra</button>
-        <button class="btn btn-primary" @click="irAVentas">Ir al módulo Ventas</button>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -175,7 +161,8 @@ export default {
   data() {
     return {
       currentTab: 'upload',
-      // Compra (flujo completo) o Venta (módulo en construcción).
+      // Compra o Venta: el ámbito decide dónde se registra el documento
+      // (Libro de Compras o Libro de Ventas) y qué asiento se genera.
       modoProceso: 'compra',
       tabs: [
         { id: 'upload', label: 'Subir', icon: '&#128228;' },
@@ -205,8 +192,14 @@ export default {
   // escaneado en esta pestaña; cada cambio se guarda en sessionStorage.
   mounted() {
     this.restaurarSesion()
+    this.aplicarModoDesdeRuta()
   },
   watch: {
+    // /ventas redirige a ?modo=venta: al cambiar la ruta, la pestaña
+    // Compra/Venta sigue lo que pide el menú (sin query = Compra).
+    '$route.query.modo'() {
+      this.aplicarModoDesdeRuta()
+    },
     records: {
       deep: true,
       handler() {
@@ -370,6 +363,10 @@ export default {
           r.source = pageName || 'Imagen'
           r.engine = result.engine || 'tesseract'
           r.note = result.geminiNote || ''
+          // Destino del documento: lo decide la pestaña Compra/Venta
+          // activa al procesar la imagen. El sistema trabaja con el
+          // ámbito en plural ('compras' | 'ventas').
+          r.ambito = this.modoProceso === 'venta' ? 'ventas' : 'compras'
           if (miniatura) r.miniatura = miniatura
           // Lote de exportación: se clasifica como tal (alícuota 0).
           if (this.tipoLote && this.tipoLote !== 'factura') {
@@ -452,6 +449,7 @@ export default {
     handleAddRecord(tipo) {
       const r = emptyRecord(this.records.length + 1)
       if (tipo) Object.assign(r, cambiosPorTipoDocumento(tipo))
+      r.ambito = this.modoProceso === 'venta' ? 'ventas' : 'compras'
       this.records.push(r)
     },
 
@@ -478,8 +476,11 @@ export default {
       }, 100)
     },
 
-    irAVentas() {
-      this.$router.push({ name: 'ventas' })
+    // La pestaña inicial la manda la ruta: el menú Ventas llega con
+    // ?modo=venta; sin query se abre en Compra.
+    aplicarModoDesdeRuta() {
+      const modo = this.$route && this.$route.query ? this.$route.query.modo : ''
+      this.modoProceso = modo === 'venta' ? 'venta' : 'compra'
     }
   }
 }
@@ -536,16 +537,6 @@ export default {
   border-color: var(--border);
   box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.18);
 }
-.qp-venta {
-  max-width: 560px;
-  margin: 60px auto;
-  text-align: center;
-  color: var(--text-secondary);
-}
-.qp-venta-icono { font-size: 3rem; margin-bottom: 8px; }
-.qp-venta h3 { color: var(--text); margin-bottom: 8px; }
-.qp-venta p { margin-bottom: 18px; }
-.qp-venta-acciones { display: flex; gap: 10px; justify-content: center; }
 
 .lote-tipo {
   display: flex;

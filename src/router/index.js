@@ -143,12 +143,9 @@ const router = createRouter({
         {
           path: 'ventas',
           name: 'ventas',
-          component: PlaceholderView,
-          props: {
-            title: 'Ventas',
-            icon: '&#128176;',
-            description: 'Módulo de Ventas en construcción. Sus subopciones se definirán cuando se construya el flujo de ventas.'
-          }
+          // Todo el flujo vive en ProcesarPanel (todo junto): el menú
+          // Ventas abre la misma pantalla con la pestaña Venta activa.
+          redirect: { path: '/compras/procesar', query: { modo: 'venta' } }
         },
         { path: 'config', redirect: { name: 'config-usuarios' } },
         {

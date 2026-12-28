@@ -6,6 +6,7 @@ import {
   calcularTotalCompras,
   recalcularDocumento,
   validarDocumento,
+  prepararDocumento,
   signoDocumento,
   esNotaCredito,
   totalRetenido,
@@ -216,4 +217,38 @@ test('totalRetenido: sin retenciones es 0 y el total a pagar es el total', () =>
   assert.equal(totalAPagar({ totalComprasIVA: 100 }), 100)
   // I.S.L.R. 1 y 2 son informativos: no suman al retenido.
   assert.equal(totalRetenido({ retIVA: 10, islr1: 99, islr2: 99 }), 10)
+})
+
+// === Ámbito (destino Compra / Venta) ===
+
+// prepararDocumento es el que decide qué viaja al back: el ámbito va
+// en el campo propio y replicado dentro de payload (JSONB), para que
+// al regenerar asientos desde el servidor la venta no se reclassify
+// como compra.
+test('prepararDocumento: el ámbito de destino viaja en ambito y payload', () => {
+  const venta = prepararDocumento({ uid: 'V1', ambito: 'ventas' })
+  assert.equal(venta.ambito, 'ventas')
+  assert.equal(venta.payload.ambito, 'ventas')
+
+  const compra = prepararDocumento({ uid: 'C1' })
+  assert.equal(compra.ambito, 'compras')
+  assert.equal(compra.payload.ambito, 'compras')
+
+  // Un registro con el ámbito solo dentro del payload también se lee.
+  const porPayload = prepararDocumento({ uid: 'V2', payload: { ambito: 'ventas' } })
+  assert.equal(porPayload.ambito, 'ventas')
+})
+
+// La validación fiscal se muestra en vivo mientras se edita: en ventas
+// el RIF faltante es del cliente, no del proveedor.
+test('validarDocumento: el RIF faltante nombra al cliente en ventas y al proveedor en compras', () => {
+  const enVenta = validarDocumento({ ambito: 'ventas' })
+  const msgVenta = enVenta.find((a) => a.campo === 'rif' && a.nivel === 'error')
+  assert.ok(msgVenta, 'ventas sin RIF debe señalar el campo rif')
+  assert.equal(msgVenta.mensaje, 'Falta el RIF del cliente')
+
+  const enCompra = validarDocumento({ ambito: 'compras' })
+  const msgCompra = enCompra.find((a) => a.campo === 'rif' && a.nivel === 'error')
+  assert.ok(msgCompra, 'compras sin RIF debe señalar el campo rif')
+  assert.equal(msgCompra.mensaje, 'Falta el RIF del proveedor')
 })
