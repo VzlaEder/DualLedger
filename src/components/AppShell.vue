@@ -127,7 +127,7 @@
              completo, que ahora está en Configuración → Inteligencia
              Artificial). Chapa compacta: no altera la altura fija del
              header ni el sidebar. -->
-        <IaEstadoChip />
+        <IaEstadoChip @abrir-ia="openHerramientas('ia')" />
         <!-- key = empresa: al cambiar de empresa la vista se remonta
              y recarga sus datos desde la base de la empresa nueva. -->
         <router-view :key="empresaId" />
@@ -152,9 +152,9 @@
 
     <!-- ===== Aviso de IA de OCR al iniciar sesión =====
          Si falta la clave (o nunca se probó) se pregunta antes de
-         trabajar: "Continuar" cierra y "Configurar" lleva a la pantalla
-         de la clave. No bloquea: sin clave la app sigue, pero con OCR
-         local (más lento y menos preciso). -->
+         trabajar: "Continuar" cierra y "Configurar" abre Herramientas
+         en la pestaña ⚡ IA (OCR). No bloquea: sin clave la app sigue,
+         pero con OCR local (más lento y menos preciso). -->
     <div
       v-if="modalIa"
       class="ia-aviso-fondo"
@@ -169,18 +169,13 @@
           Sin esta clave, las facturas se leen con el OCR
           <b>local: más lento y menos preciso</b> que la IA. Puedes
           configurarla ahora o continuar y dejarla para cuando quieras
-          (se encuentra en <b>Configuración → Inteligencia Artificial</b>).
-        </p>
-        <p v-if="!puedeConfigurarIa" class="ia-aviso-nota">
-          Tu rol no tiene acceso a Configuración: pide al administrador
-          que la configure.
+          (está en <b>&#9881; Herramientas → &#9889; IA (OCR)</b>).
         </p>
         <div class="ia-aviso-opciones">
           <button type="button" class="btn btn-ghost" @click="modalIa = false">
             Continuar
           </button>
           <button
-            v-if="puedeConfigurarIa"
             type="button"
             class="btn btn-primary"
             @click="configurarIa"
@@ -315,11 +310,6 @@ export default {
       // responde, roles.js aplica las reglas fijas por rol).
       return this.modules.filter((m) => canModulo(m.id, 'ver'))
     },
-    puedeConfigurarIa() {
-      // El botón "Configurar" solo para quien puede entrar a
-      // Configuración; el resto solo recibe el aviso informativo.
-      return canModulo('config', 'ver')
-    },
     showInstall() {
       if (this.standalone || this.installed) return false
       if (this.canInstall) return true
@@ -397,10 +387,10 @@ export default {
       }
     },
     configurarIa() {
+      // "Configurar" abre el engranaje de Herramientas en la pestaña
+      // ⚡ IA (OCR), que es donde se coloca la clave.
       this.modalIa = false
-      if (!this.$route || this.$route.path !== '/config/ia-ocr') {
-        this.$router.push('/config/ia-ocr')
-      }
+      this.openHerramientas('ia')
     },
     markInstalled() {
       this.canInstall = false
@@ -588,9 +578,9 @@ export default {
       }
     },
 
-    openHerramientas() {
+    openHerramientas(section = 'seniat') {
       if (this.$refs.toolsRef) {
-        this.$refs.toolsRef.show()
+        this.$refs.toolsRef.show(section)
       }
     },
 

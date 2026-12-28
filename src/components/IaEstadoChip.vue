@@ -15,10 +15,11 @@
 import { hasApiKey, iaProbada } from '../utils/apiKey.js'
 
 // Estado de la IA de OCR, visible en todas las pantallas (reemplaza al
-// formulario que antes vivía arriba del contenido). Un clic lleva a
-// Configuración → Inteligencia Artificial.
+// formulario que antes vivía arriba del contenido). Un clic abre
+// Herramientas en la pestaña ⚡ IA (OCR) (el padre escucha abrir-ia).
 export default {
   name: 'IaEstadoChip',
+  emits: ['abrir-ia'],
   data() {
     return { ok: this.calcular() }
   },
@@ -36,11 +37,18 @@ export default {
     }
   },
   watch: {
-    // Al volver de Configuración (u otra ruta) se relee el estado:
-    // localStorage no es reactivo por sí solo.
+    // Al cambiar de ruta se relee el estado (por si cambió desde otra
+    // pantalla). Además se escucha el aviso de apiKey.js al guardar o
+    // probar la clave desde el modal de Herramientas.
     '$route.fullPath'() {
       this.ok = this.calcular()
     }
+  },
+  mounted() {
+    window.addEventListener('dualledger:ia-estado', this.refrescar)
+  },
+  beforeUnmount() {
+    window.removeEventListener('dualledger:ia-estado', this.refrescar)
   },
   methods: {
     calcular() {
@@ -50,9 +58,11 @@ export default {
         return false
       }
     },
+    refrescar() {
+      this.ok = this.calcular()
+    },
     ir() {
-      if (this.$route && this.$route.path === '/config/ia-ocr') return
-      this.$router.push('/config/ia-ocr')
+      this.$emit('abrir-ia')
     }
   }
 }

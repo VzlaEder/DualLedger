@@ -128,8 +128,8 @@ export default {
     }
   },
   methods: {
-    show() {
-      this.section = 'seniat'
+    show(section = 'seniat') {
+      this.section = section === 'ia' || section === 'database' ? section : 'seniat'
       this.error = ''
       this.open = true
       this.refreshStatus()

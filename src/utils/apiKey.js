@@ -6,6 +6,16 @@ const PROVIDER_KEY = 'dualledger:ai_provider'
 // distinguir "clave probada" de "clave guardada a medias".
 const IA_PROBADA_KEY = 'dualledger:ia_probada'
 
+// Avisa a la interfaz (chapa de estado, etc.) de que cambió la config de
+// la IA. localStorage no es reactivo por sí solo.
+function notificarIa() {
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('dualledger:ia-estado'))
+    }
+  } catch { /* noop */ }
+}
+
 export function getAiProvider() {
   try {
     const p = localStorage.getItem(PROVIDER_KEY)
@@ -20,6 +30,7 @@ export function getAiProvider() {
 export function setAiProvider(provider) {
   const p = provider === 'nvidia' ? 'nvidia' : 'gemini'
   try { localStorage.setItem(PROVIDER_KEY, p) } catch { /* noop */ }
+  notificarIa()
 }
 
 export function getApiKey(provider = getAiProvider()) {
@@ -33,6 +44,7 @@ export function setApiKey(key, provider = getAiProvider()) {
     if (key && key.trim()) localStorage.setItem(storageKey, key.trim())
     else localStorage.removeItem(storageKey)
   } catch { /* noop */ }
+  notificarIa()
 }
 
 export function hasApiKey(provider = getAiProvider()) {
@@ -56,6 +68,7 @@ export function marcarIaProbada(provider = getAiProvider()) {
       JSON.stringify({ p, h: huella(getApiKey(p)), ts: Date.now() })
     )
   } catch { /* noop */ }
+  notificarIa()
 }
 
 // ¿La clave actual está configurada Y probada?
