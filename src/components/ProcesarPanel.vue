@@ -218,12 +218,21 @@ export default {
   mounted() {
     this.restaurarSesion()
     this.aplicarModoDesdeRuta()
+    // Si la sesión deja (o restaura) en la pestaña Subir y aún no se
+    // decidió el apartado, el diálogo obligatorio sale de inmediato.
+    if (this.currentTab === 'upload' && !this.modoProceso) this.modalModo = true
   },
   watch: {
     // /ventas redirige a ?modo=venta: al cambiar la ruta se re-aplica
-    // la decisión (query > sesión > modal obligatorio).
+    // la decisión (query o modal obligatorio).
     '$route.query.modo'() {
       this.aplicarModoDesdeRuta()
+    },
+    // El diálogo obligatorio salga APENAS se entra a la pestaña
+    // Subir (es donde se procesa); en el resto de pestañas
+    // (Datos, Historial…) no interrumpe.
+    currentTab(tab) {
+      if (tab === 'upload' && !this.modoProceso) this.modalModo = true
     },
     records: {
       deep: true,
@@ -504,10 +513,9 @@ export default {
     // Decisión de apartado:
     //  - Con la ruta (?modo=venta del atajo del menú Ventas) la
     //    elección ya está hecha: se respeta sin preguntar.
-    //  - Sin query se pregunta SIEMPRE (modal obligatorio): la
-    //    elección no se recuerda, así nunca se procesa algo sin
-    //    saber dónde va a parar. Dentro de la pantalla el modo
-    //    elegido queda en `modoProceso` hasta salir de la vista.
+    //  - Sin query queda SIN decidir; el modal no se abre aquí sino
+    //    al entrar a la pestaña Subir (ver watch de currentTab): el
+    //    resto de pestañas no interrumpe.
     aplicarModoDesdeRuta() {
       const modo = this.$route && this.$route.query ? this.$route.query.modo : ''
       if (modo === 'venta' || modo === 'compra') {
@@ -516,7 +524,7 @@ export default {
         return
       }
       this.modoProceso = ''
-      this.modalModo = true
+      this.modalModo = false
     },
 
     // Única salida del modal: registra la elección y desbloquea el
