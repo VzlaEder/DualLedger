@@ -18,6 +18,7 @@ import RetencionesTrabajadoresView from '../components/RetencionesTrabajadoresVi
 import PlaceholderView from '../components/PlaceholderView.vue'
 import ConfigUsuariosView from '../components/ConfigUsuariosView.vue'
 import ConfigRolesView from '../components/ConfigRolesView.vue'
+import ConfigIaView from '../components/ConfigIaView.vue'
 import PlanCuentasView from '../components/PlanCuentasView.vue'
 import NominaView from '../components/NominaView.vue'
 import ContabilizarView from '../components/ContabilizarView.vue'
@@ -165,6 +166,13 @@ const router = createRouter({
           path: 'config/roles',
           name: 'config-roles',
           component: ConfigRolesView
+        },
+        {
+          // Clave de IA para el OCR: antes era un widget arriba de
+          // todas las pantallas; ahora vive como cualquier ajuste.
+          path: 'config/ia-ocr',
+          name: 'config-ia',
+          component: ConfigIaView
         },
         { path: 'contabilidad', redirect: { name: 'contabilidad-plan-cuentas' } },
         {

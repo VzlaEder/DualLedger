@@ -123,10 +123,11 @@
       </aside>
 
       <main class="content-area">
-        <!-- Configuración de la API de OCR: vive en el contenido (no
-             en el header) para que el encabezado tenga altura fija y
-             el sidebar siempre quepa sin scroll. -->
-        <ApiKeySetup @key-saved="handleKeySaved" />
+        <!-- Estado de la IA de OCR (antes aquí vivía el formulario
+             completo, que ahora está en Configuración → Inteligencia
+             Artificial). Chapa compacta: no altera la altura fija del
+             header ni el sidebar. -->
+        <IaEstadoChip />
         <!-- key = empresa: al cambiar de empresa la vista se remonta
              y recarga sus datos desde la base de la empresa nueva. -->
         <router-view :key="empresaId" />
@@ -148,11 +149,52 @@
 
     <!-- DialogHost y ToastHost viven ahora en App.vue (raíz): /login y
          /empresa quedan fuera de AppShell y necesitan los mismos hosts. -->
+
+    <!-- ===== Aviso de IA de OCR al iniciar sesión =====
+         Si falta la clave (o nunca se probó) se pregunta antes de
+         trabajar: "Continuar" cierra y "Configurar" lleva a la pantalla
+         de la clave. No bloquea: sin clave la app sigue, pero con OCR
+         local (más lento y menos preciso). -->
+    <div
+      v-if="modalIa"
+      class="ia-aviso-fondo"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ia-aviso-titulo"
+    >
+      <div class="ia-aviso">
+        <div class="ia-aviso-icono">&#9889;</div>
+        <h3 id="ia-aviso-titulo">Falta la API de IA para el OCR</h3>
+        <p>
+          Sin esta clave, las facturas se leen con el OCR
+          <b>local: más lento y menos preciso</b> que la IA. Puedes
+          configurarla ahora o continuar y dejarla para cuando quieras
+          (se encuentra en <b>Configuración → Inteligencia Artificial</b>).
+        </p>
+        <p v-if="!puedeConfigurarIa" class="ia-aviso-nota">
+          Tu rol no tiene acceso a Configuración: pide al administrador
+          que la configure.
+        </p>
+        <div class="ia-aviso-opciones">
+          <button type="button" class="btn btn-ghost" @click="modalIa = false">
+            Continuar
+          </button>
+          <button
+            v-if="puedeConfigurarIa"
+            type="button"
+            class="btn btn-primary"
+            @click="configurarIa"
+          >
+            Configurar
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script>
-import ApiKeySetup from './ApiKeySetup.vue'
+import IaEstadoChip from './IaEstadoChip.vue'
 import EmpresaSwitcher from './EmpresaSwitcher.vue'
 import HerramientasModal from './HerramientasModal.vue'
 import DataExplorer from './DataExplorer.vue'
@@ -165,13 +207,13 @@ import { cargarSeniatConfig } from '../services/parametros.js'
 import { sincronizarEmpresas } from '../services/empresasApi.js'
 import { iniciarSondeo } from '../services/tiempoReal.js'
 import { showToast } from '../utils/dialog.js'
-import { hasApiKey } from '../utils/apiKey.js'
+import { faltaConfigurarIa } from '../utils/apiKey.js'
 import { isSoundEnabled, setSoundEnabled, unlockAudio, playCompletionSound } from '../utils/sound.js'
 
 export default {
   name: 'AppShell',
   components: {
-    ApiKeySetup,
+    IaEstadoChip,
     EmpresaSwitcher,
     HerramientasModal,
     DataExplorer
@@ -244,12 +286,15 @@ export default {
           icon: '&#9881;',
           children: [
             { id: 'usuarios', label: 'Usuarios', icon: '&#128100;', path: '/config/usuarios' },
-            { id: 'roles', label: 'Roles', icon: '&#128273;', path: '/config/roles' }
+            { id: 'roles', label: 'Roles', icon: '&#128273;', path: '/config/roles' },
+            { id: 'ia-ocr', label: 'Inteligencia Artificial', icon: '&#9889;', path: '/config/ia-ocr' }
           ]
         }
       ],
       sidebarOpen: false,
       dataExplorerOpen: false,
+      // Aviso de IA de OCR al iniciar (ver evaluarAvisoIa).
+      modalIa: false,
       canInstall: false,
       deferredPrompt: null,
       isIos: false,
@@ -259,7 +304,6 @@ export default {
       installed: false,
       swRegistered: false,
       swMissing: false,
-      hasApiKey: hasApiKey(),
       theme: 'light',
       soundOn: isSoundEnabled()
     }
@@ -270,6 +314,11 @@ export default {
       // (matriz módulo × acción descargada de la API; si la API no
       // responde, roles.js aplica las reglas fijas por rol).
       return this.modules.filter((m) => canModulo(m.id, 'ver'))
+    },
+    puedeConfigurarIa() {
+      // El botón "Configurar" solo para quien puede entrar a
+      // Configuración; el resto solo recibe el aviso informativo.
+      return canModulo('config', 'ver')
     },
     showInstall() {
       if (this.standalone || this.installed) return false
@@ -297,6 +346,10 @@ export default {
     // Matriz de permisos del rol (menú, rutas y botones la usan).
     // Si la API no responde, roles.js queda con las reglas fijas.
     cargarPermisos().catch(() => {})
+    // Aviso de IA de OCR: si falta la clave o nunca se probó, se
+    // pregunta antes de trabajar (el guard de la ruta ya cargó la
+    // matriz de permisos antes de montar AppShell).
+    this.evaluarAvisoIa()
     // La configuración del SENIAT guardada por empresa se aplica al
     // arrancar: sin esto, hasta abrir Herramientas se usaba la de
     // fábrica y la verificación de RIF fallaba (502).
@@ -330,6 +383,25 @@ export default {
     if (this.pararTiempoReal) this.pararTiempoReal()
   },
   methods: {
+    // ¿Clave de IA configurada y probada? Si falta, se muestra el
+    // aviso de inicio (cada arranque, hasta que se configure: decisión
+    // del usuario). No se avisa si ya se está en la pantalla de la clave.
+    evaluarAvisoIa() {
+      try {
+        if (!faltaConfigurarIa()) return
+        if (this.$route && this.$route.path === '/config/ia-ocr') return
+        this.modalIa = true
+      } catch {
+        // Sin localStorage (modo privado estricto): no se avisa.
+        this.modalIa = false
+      }
+    },
+    configurarIa() {
+      this.modalIa = false
+      if (!this.$route || this.$route.path !== '/config/ia-ocr') {
+        this.$router.push('/config/ia-ocr')
+      }
+    },
     markInstalled() {
       this.canInstall = false
       this.deferredPrompt = null
@@ -483,10 +555,6 @@ export default {
         this.canInstall = false
       }
       this.deferredPrompt = null
-    },
-
-    handleKeySaved() {
-      this.hasApiKey = true
     },
 
     applyInitialTheme() {
@@ -1097,5 +1165,44 @@ html, body {
 .de-overlay-close:hover {
   border-color: var(--error);
   color: var(--error);
+}
+
+/* ===== Aviso de IA de OCR al iniciar sesión ===== */
+.ia-aviso-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.ia-aviso {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  max-width: 520px;
+  width: 100%;
+  padding: 24px 22px 20px;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.ia-aviso-icono { font-size: 2rem; margin-bottom: 6px; }
+.ia-aviso h3 { margin: 0 0 10px; font-size: 1.1rem; color: var(--text); }
+.ia-aviso p {
+  margin: 0 0 14px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+.ia-aviso-nota { color: var(--error) !important; font-size: 0.8rem !important; }
+.ia-aviso-opciones {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
 }
 </style>

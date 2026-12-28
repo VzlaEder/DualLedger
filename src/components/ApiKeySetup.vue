@@ -1,6 +1,6 @@
 ﻿<template>
   <div class="api-key-setup">
-    <div class="setup-card" v-if="!configured || showSettings">
+    <div class="setup-card" v-if="pagina || !configured || showSettings">
       <div class="setup-row">
         <span class="setup-label">&#9889; API IA (OCR)</span>
         <select v-model="provider" class="provider-select" @change="onProviderChange">
@@ -23,7 +23,7 @@
         <button class="btn btn-text" @click="testKey" :disabled="!keyInput.trim() || testing">
           {{ testing ? 'Probando...' : 'Probar' }}
         </button>
-        <button v-if="configured" class="btn btn-text" @click="closeSettings">
+        <button v-if="configured && !pagina" class="btn btn-text" @click="closeSettings">
           Cerrar
         </button>
       </div>
@@ -59,12 +59,18 @@
 </template>
 
 <script>
-import { setApiKey, hasApiKey, getApiKey, getAiProvider, setAiProvider } from '../utils/apiKey'
+import { setApiKey, hasApiKey, getApiKey, getAiProvider, setAiProvider, marcarIaProbada } from '../utils/apiKey'
 import { testCredential as testGemini } from '../utils/gemini'
 import { testCredential as testNvidia } from '../utils/nvidia'
 
 export default {
   name: 'ApiKeySetup',
+  // pagina: el formulario se muestra siempre (vista de Configuración →
+  // IA). Sin esa prop, el componente decide: tarjeta si falta la clave
+  // o si se pidió ajustar; chapa de estado si ya está configurada.
+  props: {
+    pagina: { type: Boolean, default: false }
+  },
   data() {
     const provider = getAiProvider()
     return {
@@ -114,6 +120,9 @@ export default {
       this.testResult = null
       try {
         this.testResult = this.provider === 'nvidia' ? await testNvidia(key) : await testGemini(key)
+        // Prueba OK: queda registrada para que el aviso de inicio de
+        // sesión no insista con una clave que ya funcionó.
+        if (this.testResult && this.testResult.ok) marcarIaProbada(this.provider)
       } catch (e) {
         this.testResult = { ok: false, message: e.message || 'Error inesperado' }
       } finally {

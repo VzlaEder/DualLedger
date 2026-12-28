@@ -3,7 +3,7 @@ import { deslashZeros } from './deslash'
 import { parseReportData } from './parse'
 import { recognizeWithGemini } from './gemini'
 import { recognizeWithNvidia } from './nvidia'
-import { hasApiKey, getAiProvider } from './apiKey'
+import { hasApiKey, getAiProvider, marcarIaProbada } from './apiKey'
 
 let pdfjsLibPromise = null
 
@@ -84,7 +84,11 @@ export async function processImage(imageFile, onProgress, options = {}) {
   const provider = getAiProvider()
   if (hasApiKey(provider)) {
     try {
-      return await processWithAi(provider, imageFile, onProgress, options)
+      const resultado = await processWithAi(provider, imageFile, onProgress, options)
+      // Un OCR real resuelto con IA también valida la clave: sirve de
+      // "prueba" aunque el usuario no haya pulsado "Probar".
+      marcarIaProbada(provider)
+      return resultado
     } catch (aiErr) {
       console.warn(`[OCR] ${provider} falló, usando Tesseract como fallback:`, aiErr)
       const note = aiErr && aiErr.message ? aiErr.message : `${provider} no disponible`
