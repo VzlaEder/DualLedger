@@ -194,7 +194,10 @@ export default {
         },
         {
           id: 'compras',
-          label: 'Compras',
+          // Nombre visible: "Operaciones" (la operativa diaria de
+          // compras/gastos). El id, la ruta y el módulo de permisos
+          // siguen siendo 'compras' para no romper nada.
+          label: 'Operaciones',
           icon: '&#128722;',
           children: [
             { id: 'procesar', label: 'Procesar', icon: '&#128203;', path: '/compras/procesar' },
