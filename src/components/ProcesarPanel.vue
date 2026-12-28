@@ -562,8 +562,11 @@ export default {
 
 .nav-tabs {
   display: flex;
+  /* Sin scroll horizontal: si no caben, las pestañas pasan a otra
+     fila en vez de desbordar. */
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
+  overflow-x: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -572,7 +575,7 @@ export default {
 }
 
 .nav-tab {
-  flex: 1;
+  flex: 1 1 auto;
   padding: 10px 12px;
   border: none;
   background: transparent;

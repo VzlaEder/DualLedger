@@ -134,36 +134,36 @@ export default {
 </script>
 
 <style scoped>
-.api-key-setup { margin-bottom: 12px; }
+.api-key-setup { margin-bottom: 6px; }
 .setup-card {
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 12px 14px;
+  padding: 8px 10px;
   border-left: 4px solid var(--accent);
 }
-.setup-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.setup-label { font-size: 0.82rem; font-weight: 700; color: var(--text); white-space: nowrap; }
+.setup-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.setup-label { font-size: 0.8rem; font-weight: 700; color: var(--text); white-space: nowrap; }
 .provider-select {
-  padding: 8px 10px;
+  padding: 6px 8px;
   border: 2px solid var(--border);
   border-radius: 8px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   background: var(--background);
   color: var(--text);
 }
 .key-input {
-  flex: 1; min-width: 180px; padding: 8px 10px; border: 2px solid var(--border);
-  border-radius: 8px; font-size: 0.85rem; font-family: monospace; background: var(--background); transition: border-color 0.2s;
+  flex: 1; min-width: 180px; padding: 6px 8px; border: 2px solid var(--border);
+  border-radius: 8px; font-size: 0.82rem; font-family: monospace; background: var(--background); transition: border-color 0.2s;
 }
 .key-input:focus { outline: none; border-color: var(--primary); }
-.toggle-visibility { padding: 8px 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 0.9rem; flex-shrink: 0; }
-.btn { padding: 9px 16px; border: none; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+.toggle-visibility { padding: 6px 8px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 0.85rem; flex-shrink: 0; }
+.btn { padding: 7px 12px; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
 .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: white; }
 .btn-primary:hover { opacity: 0.9; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-text { background: transparent; color: var(--text-secondary); }
-.help-details { margin-top: 8px; font-size: 0.75rem; color: var(--text-secondary); }
+.help-details { margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary); }
 .help-details summary { cursor: pointer; font-weight: 600; color: var(--primary); }
 .help-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }
 .error-msg { color: var(--error); font-size: 0.8rem; margin-top: 8px; text-align: center; }

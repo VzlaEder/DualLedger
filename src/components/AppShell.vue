@@ -74,15 +74,11 @@
           </button>
         </div>
       </div>
-      <ApiKeySetup @key-saved="handleKeySaved" />
     </header>
 
     <div class="app-body">
       <div v-if="sidebarOpen" class="sidebar-backdrop" @click="closeSidebarMobile"></div>
       <aside class="sidebar" :class="{ open: sidebarOpen }">
-        <button class="sidebar-expand-all" @click="toggleAll" :title="allExpanded ? 'Contraer todo' : 'Expandir todo'">
-          <span>{{ allExpanded ? '&#12805; Contraer todo' : '&#12806; Expandir todo' }}</span>
-        </button>
         <nav class="sidebar-nav">
           <template v-for="m in visibleModules" :key="m.id">
             <button
@@ -127,6 +123,10 @@
       </aside>
 
       <main class="content-area">
+        <!-- Configuración de la API de OCR: vive en el contenido (no
+             en el header) para que el encabezado tenga altura fija y
+             el sidebar siempre quepa sin scroll. -->
+        <ApiKeySetup @key-saved="handleKeySaved" />
         <!-- key = empresa: al cambiar de empresa la vista se remonta
              y recarga sus datos desde la base de la empresa nueva. -->
         <router-view :key="empresaId" />
@@ -273,10 +273,6 @@ export default {
       if (this.canInstall) return true
       return this.isIos || this.isAndroid
     },
-    allExpanded() {
-      const withChildren = this.modules.filter((m) => m.children.length)
-      return withChildren.length > 0 && withChildren.every((m) => this.expanded[m.id])
-    }
   },
   watch: {
     $route() {
@@ -417,10 +413,16 @@ export default {
     },
 
     syncExpanded() {
+      // Acordeón: solo el módulo de la ruta actual queda abierto y los
+      // demás se cierran. Así el menú nunca supera el alto de la
+      // pantalla y el sidebar no necesita scroll.
+      let abierto = null
       for (const m of this.modules) {
-        if (m.children.length && this.isActive(m)) {
-          this.expanded[m.id] = true
-        }
+        if (m.children.length && this.isActive(m)) abierto = m.id
+      }
+      if (!abierto) return
+      for (const m of this.modules) {
+        if (m.children.length) this.expanded[m.id] = m.id === abierto
       }
     },
 
@@ -431,20 +433,16 @@ export default {
 
     selectModule(m) {
       if (m.children.length) {
-        // Solo expande: en movil el drawer debe seguir abierto para poder
-        // ver (y hacer scroll) las subopciones.
-        this.expanded[m.id] = !this.expanded[m.id]
+        // Acordeón: al abrir uno se cierran los demás (un módulo a la
+        // vez = el menú siempre cabe sin scroll). En movil el drawer
+        // sigue abierto para ver las subopciones.
+        const abrir = !this.expanded[m.id]
+        for (const o of this.modules) {
+          if (o.children.length) this.expanded[o.id] = false
+        }
+        this.expanded[m.id] = abrir
       } else {
         this.go(m.path)
-      }
-    },
-
-    toggleAll() {
-      const target = !this.allExpanded
-      for (const m of this.modules) {
-        if (m.children.length) {
-          this.expanded[m.id] = target
-        }
       }
     },
 
@@ -619,7 +617,7 @@ html, body {
 .app-header {
   background: linear-gradient(135deg, var(--primary), var(--primary-light));
   color: white;
-  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+  padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
   position: sticky;
   top: 0;
   z-index: 100;
@@ -630,7 +628,7 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .header-content { text-align: center; flex: 1; min-width: 0; }
@@ -645,14 +643,14 @@ html, body {
 .brand-row {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 0;
 }
 
 .brand-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   flex-shrink: 0;
   object-fit: cover;
@@ -661,7 +659,7 @@ html, body {
 .brand-text { text-align: left; min-width: 0; }
 
 .app-title {
-  font-size: 1.4rem;
+  font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: 0.5px;
   line-height: 1;
@@ -763,55 +761,34 @@ html, body {
   flex-shrink: 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
-  padding: 12px 10px;
+  padding: 10px 8px;
   display: flex;
   flex-direction: column;
-  /* En pantallas angostas el menú es más alto que la ventana:
-     aquí también scrollea por dentro. */
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
+  /* Sin scroll: el menú es acordeón (un módulo abierto a la vez) y
+     compacto, así siempre cabe en la pantalla. El scroll de la app
+     vive en .content-area. (En el drawer móvil, mas abajo, sí
+     scrollea porque el menú puede superar el alto del celular). */
+  overflow: hidden;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  /* Que no se encoge: el scroll lo hace el sidebar. */
+  gap: 1px;
+  /* Que no se encoge: el sidebar no scrollea, el menú es acordeón. */
   flex: 0 0 auto;
-}
-
-.sidebar-expand-all {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 10px;
-  margin-bottom: 8px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.sidebar-expand-all:hover {
-  color: var(--primary);
-  border-color: var(--primary);
 }
 
 .sidebar-module {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 4px 9px;
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   border-radius: 8px;
@@ -850,9 +827,9 @@ html, body {
 .sidebar-children {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-left: 18px;
-  padding-left: 14px;
+  gap: 1px;
+  margin-left: 10px;
+  padding-left: 8px;
   border-left: 2px solid var(--divider-weak);
 }
 
@@ -860,11 +837,11 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 3px 9px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.83rem;
+  font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
   border-radius: 8px;
@@ -894,20 +871,20 @@ html, body {
 
 .sidebar-footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 6px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .sidebar-nav + .sidebar-footer {
-  margin-top: 16px;
+  margin-top: 8px;
 }
 
 .user-box {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px;
+  gap: 8px;
+  padding: 5px;
   border-radius: 10px;
   background: var(--background);
   border: 1px solid var(--border);
@@ -917,12 +894,12 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--primary), var(--primary-light));
   color: white;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -948,8 +925,8 @@ html, body {
 }
 
 .logout-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -988,9 +965,19 @@ html, body {
 }
 
 /* ===== Responsive ===== */
+/* Ventana baja: el subtítulo cede espacio al menú (que así nunca
+   necesita scroll en el sidebar). */
+@media (max-height: 760px) {
+  .app-subtitle { display: none; }
+  .brand-logo { width: 32px; height: 32px; }
+}
+
 @media (max-width: 600px) {
   .app-subtitle { display: none; }
-  .app-title { font-size: 1.15rem; }
+  /* Con el switcher de empresa y los botones, al titulo solo le
+     quedan 46px y pisaba el resto del header: en movil manda el
+     logo (el nombre vive en la pestaña del navegador). */
+  .app-title { display: none; }
   .brand-logo { width: 36px; height: 36px; }
   .header-top { gap: 8px; }
   .content-area { padding-top: 12px; }

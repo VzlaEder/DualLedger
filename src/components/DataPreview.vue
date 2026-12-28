@@ -1326,6 +1326,10 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* En pantallas angostas los botones pasan a la linea siguiente
+     en vez de desbordar (antes "Limpiar" salia del viewport). */
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -1335,6 +1339,8 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .record-count {
@@ -1428,6 +1434,10 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* Los chips y los botones se reordenan en pantallas angostas
+     (los botones bajan a su propia linea) en vez de pisarse. */
+  flex-wrap: wrap;
+  gap: 6px 8px;
   padding: 10px 14px;
   background: rgba(var(--primary-rgb), 0.04);
   border-bottom: 1px solid var(--border);
