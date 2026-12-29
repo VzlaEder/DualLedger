@@ -1265,7 +1265,10 @@ export default {
         this.buscar()
         await this.cargar()
       } catch (e) {
-        await showAlert((e && e.message) || 'No se pudo guardar la factura', { type: 'error', title: 'Compras diarias' })
+        await showAlert((e && e.message) || 'No se pudo guardar la factura', {
+          type: 'error',
+          title: (e && e.duplicado) ? 'Factura ya registrada' : 'Compras diarias'
+        })
       } finally {
         this.guardando = false
       }

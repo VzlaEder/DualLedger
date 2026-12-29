@@ -513,7 +513,8 @@ import {
   etiquetaTipoDocumento,
   cambiosPorTipoDocumento,
   TIPOS_DOCUMENTO_LIBRO,
-  guardarDocumentos
+  guardarDocumentos,
+  buscarDuplicados
 } from '../services/compras.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
 
@@ -546,6 +547,10 @@ export default {
       proveedores: [],
       guardando: false,
       syncEstado: {},
+      // Duplicados detectados (uid -> mensaje): una factura que ya
+      // está en la base no se puede guardar otra vez.
+      duplicados: {},
+      dupTimer: null,
       // Acordeón: uid de la única factura con el detalle abierto.
       expandido: null,
       // Alto disponible para el bloque (lo fija el script en px para
@@ -558,6 +563,7 @@ export default {
     await this.cargarMaestroProveedores()
     await this.refrescarEstadoSync()
     this.autoLookupAll()
+    this.programarRevisionDuplicados()
     this.$nextTick(this.ajustarAltura)
     window.addEventListener('resize', this.ajustarAltura)
     // Si el contenedor cambia de alto (o su CSS llega después del
@@ -573,6 +579,7 @@ export default {
   },
   beforeUnmount() {
     if (this.autoLookupTimer) clearTimeout(this.autoLookupTimer)
+    if (this.dupTimer) clearTimeout(this.dupTimer)
     if (this.alturaObs) this.alturaObs.disconnect()
     window.removeEventListener('resize', this.ajustarAltura)
   },
@@ -580,6 +587,7 @@ export default {
     records: {
       handler(nuevos, viejos) {
         this.autoLookupAll()
+        this.programarRevisionDuplicados()
         // Acordeón: si entró un registro nuevo se abre él; si se
         // borró el que estaba abierto se pasa a otro; si no queda
         // ninguno se cierra.
@@ -794,8 +802,17 @@ export default {
       if (!record) return
       this.guardando = true
       try {
-        const res = await guardarDocumentos([record])
-        if (res.offline) {
+        const duplicados = await buscarDuplicados([record])
+        if (duplicados.length) {
+          this.marcarDuplicado(record.uid, duplicados[0].mensaje)
+          showToast(duplicados[0].mensaje, { type: 'error' })
+          return
+        }
+        const res = await guardarDocumentos([record], { revisarDuplicados: false })
+        if (res.duplicados && res.duplicados.length) {
+          this.marcarDuplicado(record.uid, res.duplicados[0].mensaje)
+          showToast(res.duplicados[0].mensaje, { type: 'error' })
+        } else if (res.offline) {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'pendiente' }
           showToast('Sin conexión con la API: se guardó localmente y se sincronizará luego', { type: 'warning' })
         } else if (res.errores && res.errores.length) {
@@ -814,35 +831,84 @@ export default {
       }
     },
 
+    // Deja el registro en rojo con el motivo para que no se vuelva a
+    // intentar guardar mientras el usuario lo corrige.
+    marcarDuplicado(uid, mensaje) {
+      this.duplicados = { ...this.duplicados, [uid]: mensaje }
+      this.syncEstado = { ...this.syncEstado, [uid]: 'error' }
+    },
+
     async guardarTodos() {
       if (!this.records.length) return
       // Nunca guardar registros con errores de validación (sin fecha, sin
-      // RIF, sin importes...): contaminarían el Libro, el Dashboard, CxP y
-      // la contabilidad. Se quedan en pantalla para que el usuario los
-      // corrija; el resto sí se guarda.
-      const conError = this.records.filter((r) =>
-        validarDocumento(r).some((a) => a.nivel === 'error'))
-      const listos = this.records.filter((r) =>
-        !validarDocumento(r).some((a) => a.nivel === 'error'))
+      // RIF, sin importes... ni repetidos): contaminarían el Libro, el
+      // Dashboard, CxP y la contabilidad. Se quedan en pantalla para que
+      // el usuario los corrija; el resto sí se guarda.
+      const conError = []
+      const listos = []
+      for (const r of this.records) {
+        (this.avisosDe(r).some((a) => a.nivel === 'error') ? conError : listos).push(r)
+      }
       if (!listos.length) {
-        showToast(`No se guardó nada: ${conError.length} registro(s) tienen errores (fecha, RIF o importes). Corrígelos primero.`, { type: 'error' })
+        showToast(`No se guardó nada: ${conError.length} registro(s) tienen errores (fecha, RIF, importes o repetidos). Corrígelos primero.`, { type: 'error' })
         return
       }
-      if (conError.length) {
-        showToast(`${conError.length} registro(s) con errores no se guardaron; se quedan para corregir.`, { type: 'warning' })
+
+      // Duplicados aparte: se dice cuáles son y no frenan el resto
+      // del lote (una factura repetida no arruina las demás).
+      const repetidos = new Map()
+      for (const r of conError) {
+        if (this.duplicados[r.uid]) repetidos.set(r.uid, this.duplicados[r.uid])
       }
+      const duplicados = await buscarDuplicados(listos)
+      const unicos = []
+      for (const r of listos) {
+        const dup = duplicados.find((d) => d.uid === r.uid)
+        if (dup) repetidos.set(r.uid, dup.mensaje)
+        else unicos.push(r)
+      }
+      if (repetidos.size) {
+        const mapa = { ...this.duplicados }
+        const estados = { ...this.syncEstado }
+        for (const [uid, mensaje] of repetidos) {
+          mapa[uid] = mensaje
+          estados[uid] = 'error'
+        }
+        this.duplicados = mapa
+        this.syncEstado = estados
+      }
+      const otrosError = conError.length - repetidos.size
+      if (!unicos.length) {
+        showToast(`No se guardó nada: ${repetidos.size} factura(s) ya están en la base de datos${otrosError ? ` y ${otrosError} registro(s) tienen otros errores` : ''}.`, { type: 'error' })
+        return
+      }
+      if (otrosError > 0) {
+        showToast(`${otrosError} registro(s) con errores no se guardaron; se quedan para corregir.`, { type: 'warning' })
+      }
+
       this.guardando = true
       try {
-        const res = await guardarDocumentos(listos)
+        const res = await guardarDocumentos(unicos, { revisarDuplicados: false })
         const estado = { ...this.syncEstado }
         if (res.offline) {
-          for (const r of listos) estado[r.uid] = 'pendiente'
-          showToast(`API no disponible: ${listos.length} registro(s) en cola local`, { type: 'warning' })
+          for (const r of unicos) estado[r.uid] = 'pendiente'
+          showToast(`API no disponible: ${unicos.length} registro(s) en cola local`, { type: 'warning' })
+        } else if (res.duplicados && res.duplicados.length) {
+          const mapa = { ...this.duplicados }
+          for (const d of res.duplicados) {
+            estado[d.uid] = 'error'
+            mapa[d.uid] = d.mensaje
+          }
+          this.duplicados = mapa
+          showToast(res.duplicados[0].mensaje, { type: 'error' })
+          if (res.guardados) this.$emit('saved')
         } else {
-          for (const r of listos) estado[r.uid] = 'guardado'
+          for (const r of unicos) estado[r.uid] = 'guardado'
           const err = res.errores ? res.errores.length : 0
           if (err) {
             showToast(`${res.guardados} guardados, ${err} con error`, { type: 'warning' })
+          } else if (repetidos.size) {
+            showToast(`${res.guardados} registro(s) guardados. ${repetidos.size} repetido(s) no entraron: ya estaban en la base.`, { type: 'warning' })
           } else {
             showToast(`${res.guardados} registro(s) guardados en la base de datos`)
           }
@@ -1252,7 +1318,31 @@ export default {
 
     // Avisos fiscales de un registro guardado (validación en vivo).
     avisosDe(record) {
-      return validarDocumento(record)
+      const avisos = validarDocumento(record)
+      // El duplicado va primero: es el único que impide guardar.
+      const dup = this.duplicados[record.uid]
+      if (dup) avisos.unshift({ nivel: 'error', campo: 'nroFactura', mensaje: dup })
+      return avisos
+    },
+
+    // Revisa contra la base (local + API) qué registros ya existen.
+    // Se ejecuta con debounce al editar y en seco antes de guardar.
+    async revisarDuplicados() {
+      try {
+        const lista = await buscarDuplicados(this.records)
+        this.duplicados = Object.fromEntries(lista.map((d) => [d.uid, d.mensaje]))
+      } catch {
+        this.duplicados = {}
+      }
+      return this.duplicados
+    },
+
+    programarRevisionDuplicados() {
+      if (this.dupTimer) clearTimeout(this.dupTimer)
+      this.dupTimer = setTimeout(() => {
+        this.dupTimer = null
+        this.revisarDuplicados()
+      }, 600)
     },
 
     totalRetenidoDe(record) {

@@ -62,12 +62,17 @@ async function request(path, { method = 'GET', body, signal, base } = {}) {
   }
   if (!res.ok) {
     let message = `El servidor respondió HTTP ${res.status}`
+    let duplicado = false
     try {
       const data = await res.json()
       if (data && data.error) message = data.error
+      // Rechazo por duplicado: la factura ya existe en la base. No es
+      // un fallo de red, no debe entrar en la cola de reintentos.
+      duplicado = !!(data && data.duplicado)
     } catch { /* respuesta sin cuerpo JSON */ }
     const err = new Error(message)
     err.status = res.status
+    err.duplicado = duplicado
     throw err
   }
   return res.json()

@@ -23,12 +23,19 @@ export const TIPO_SYNC_COMPRAS = 'compras_documento'
 // La API responde `documentos` (confirmados) y `errores` (rechazados
 // con uid). Todo local que no aparezca entre los confirmados debe
 // volver a la cola: si no, se queda guardado solo en este equipo
-// y nadie lo reintenta.
+// y nadie lo reintenta. Exception: un rechazo marcado `duplicado` es
+// definitivo (la factura ya existe en la base) — reencolarlo sería
+// un reintento cada dos minutos que nunca va a ser aceptado.
 export function documentosNoConfirmados(res, locales) {
   const confirmados = new Set(
     ((res && res.documentos) || []).map((d) => d && d.uid).filter(Boolean)
   )
-  return locales.filter((d) => d && d.uid && !confirmados.has(d.uid))
+  const duplicados = new Set(
+    ((res && res.errores) || [])
+      .filter((e) => e && e.duplicado && e.uid)
+      .map((e) => e.uid)
+  )
+  return locales.filter((d) => d && d.uid && !confirmados.has(d.uid) && !duplicados.has(d.uid))
 }
 
 export function normalizarRif(rif) {
@@ -343,6 +350,129 @@ export function autoCompletarProveedor(record, proveedor, opciones = {}) {
   return cambios
 }
 
+// ============================================================
+// Duplicados: una misma factura no puede cargarse dos veces
+// ============================================================
+// Regla del cliente (máxima prioridad): para un proveedor no pueden
+// existir dos facturas iguales. La llave es RIF + número de factura,
+// y también RIF + número de control cuando el control es real (el
+// comodín "00-0" no identifica a ningún documento). Las notas de
+// crédito y de débito referencian una factura: quedan fuera.
+
+// Número de factura/control en forma comparable: sin guiones, puntos
+// ni espacios, en mayúsculas y sin ceros a la izquierda — así
+// "00-0000001" (como lo pide el cliente) y "0000001" (como lo trae
+// el OCR) resuelven a la misma factura.
+export function normalizarNumeroDocumento(valor) {
+  return String(valor || '').toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .replace(/^0+(?=\d)/, '')
+}
+
+// RIF comparable con lo que guarda la base (la consulta SQL quita
+// todo lo que no sea letra o número): "J-500821484" y "J500821484"
+// tienen que resolverse igual en ambos lados.
+function rifComparable(rif) {
+  return String(rif || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+// Un control formado solo por ceros (p. ej. el comodín "00-0") no
+// sirve para comparar: lo tiene cualquier factura sin control.
+function controlRealDe(valor) {
+  const ctrl = normalizarNumeroDocumento(valor)
+  return ctrl && !/^0+$/.test(ctrl) ? ctrl : ''
+}
+
+// ¿Este documento entra en la regla de duplicados?
+export function esFacturaComparable(doc) {
+  if (!doc) return false
+  const tipo = doc.tipoDocumento || 'factura'
+  if (tipo === 'nota_credito' || tipo === 'nota_debito') return false
+  if (!rifComparable(doc.rif)) return false
+  return !!(normalizarNumeroDocumento(doc.nroFactura) || controlRealDe(doc.nroControl))
+}
+
+// Compras y ventas son libros distintos: una factura puede repetirse
+// entre ellos sin ser duplicado.
+function ambitoDe(doc) {
+  return (doc && (doc.ambito || (doc.payload && doc.payload.ambito))) || 'compras'
+}
+
+// Documento existente que choca con `nuevo` (o null). El propio
+// `nuevo.uid` nunca cuenta: editar un documento no es duplicarlo.
+export function duplicadoDe(nuevo, existentes) {
+  if (!esFacturaComparable(nuevo)) return null
+  const rif = rifComparable(nuevo.rif)
+  const ambito = ambitoDe(nuevo)
+  const factura = normalizarNumeroDocumento(nuevo.nroFactura)
+  const control = controlRealDe(nuevo.nroControl)
+  for (const doc of existentes || []) {
+    if (!doc || doc.uid === nuevo.uid) continue
+    if (ambitoDe(doc) !== ambito) continue
+    if (rifComparable(doc.rif) !== rif) continue
+    if (!esFacturaComparable(doc)) continue
+    if (factura && normalizarNumeroDocumento(doc.nroFactura) === factura) return doc
+    if (control && controlRealDe(doc.nroControl) === control) return doc
+  }
+  return null
+}
+
+// Mensaje en lenguaje llano para quien usa el sistema.
+export function mensajeDuplicado(nuevo, existente) {
+  const nombre = String((existente && existente.nombreRazon) || nuevo.nombreRazon || '').trim()
+  const facturaNueva = normalizarNumeroDocumento(nuevo.nroFactura)
+  const mismaFactura = facturaNueva &&
+    facturaNueva === normalizarNumeroDocumento(existente && existente.nroFactura)
+  const que = mismaFactura
+    ? `la factura ${nuevo.nroFactura}`
+    : `el número de control ${nuevo.nroControl}`
+  const de = nombre ? ` de ${nombre}` : ''
+  return `Ya está registrada ${que}${de}: no se puede guardar otra vez.`
+}
+
+// Base de comparación: lo que hay en este equipo (IndexedDB, que solo
+// guarda la empresa activa) más lo que haya en la API (cubierto desde
+// otra computadora). La API se consulta por RIF para no bajarse el
+// libro entero; si no responde, manda lo local.
+async function baseDeDuplicados(candidatos) {
+  const porUid = new Map()
+  try {
+    for (const doc of await getDocumentosLocales()) {
+      if (doc && doc.uid) porUid.set(doc.uid, doc)
+    }
+  } catch { /* sin IndexedDB: se compara solo con la API */ }
+  const rifs = [...new Set(candidatos.map((c) => normalizarRif(c.rif)).filter(Boolean))]
+  await Promise.all(rifs.map(async (rif) => {
+    try {
+      const res = await getJson('/compras/documentos?rif=' + encodeURIComponent(rif) + '&limit=500')
+      for (const doc of (res && res.documentos) || []) {
+        if (doc && doc.uid) porUid.set(doc.uid, doc)
+      }
+    } catch { /* sin API: manda lo local */ }
+  }))
+  return [...porUid.values()]
+}
+
+// Devuelve [{ uid, mensaje, existente }] por cada registro que ya
+// está en la base. También detecta repetidos dentro del mismo lote
+// (cargar la misma factura dos veces en una sola subida).
+export async function buscarDuplicados(records) {
+  const candidatos = (records || []).filter(esFacturaComparable)
+  if (!candidatos.length) return []
+  const existentes = await baseDeDuplicados(candidatos)
+  const enLote = []
+  const duplicados = []
+  for (const doc of candidatos) {
+    const choque = duplicadoDe(doc, existentes) || duplicadoDe(doc, enLote)
+    if (choque) {
+      duplicados.push({ uid: doc.uid, mensaje: mensajeDuplicado(doc, choque), existente: choque })
+    } else {
+      enLote.push(doc)
+    }
+  }
+  return duplicados
+}
+
 // --- Persistencia ---
 
 export function prepararDocumento(record) {
@@ -416,7 +546,21 @@ export function prepararDocumento(record) {
 // "cada vez que se registra una factura se crea un asiento"). El asiento
 // se persiste con uid estable, de modo que corregir la factura lo
 // actualiza en lugar de duplicarlo.
-export async function guardarDocumentos(records) {
+export async function guardarDocumentos(records, { revisarDuplicados = true } = {}) {
+  // Bloqueo de duplicados ANTES de tocar nada: la misma factura del
+  // mismo proveedor no entra ni en local ni en la API.
+  if (revisarDuplicados) {
+    const duplicados = await buscarDuplicados(records)
+    if (duplicados.length) {
+      return {
+        guardados: 0,
+        errores: duplicados.map((d) => ({ uid: d.uid, error: d.mensaje, duplicado: true })),
+        duplicados,
+        offline: false
+      }
+    }
+  }
+
   const docs = records.map(prepararDocumento)
   const locales = await guardarDocumentosLocal(docs)
 
@@ -424,8 +568,18 @@ export async function guardarDocumentos(records) {
   // ya quedó guardado; el asiento se regenerará en Contabilizar.
   for (const doc of locales) await regenerarAsientoDe(doc)
 
+  const duplicados = []
   try {
     const res = await postJson('/compras/documentos/sync', { documentos: locales })
+    // El servidor rechazó un duplicado (otra computadora lo guardó
+    // primero): el ejemplar local se retira junto con su asiento para
+    // no dejar una copia fantasma, y no se reencola.
+    for (const e of (res.errores || [])) {
+      if (!e || !e.duplicado || !e.uid) continue
+      await eliminarDocumentoLocal(e.uid)
+      await borrarAsientosDe(e.uid)
+      duplicados.push({ uid: e.uid, mensaje: String(e.error || 'Ya está registrada esa factura.'), existente: null })
+    }
     for (const d of res.documentos || []) {
       await marcarSincronizado(d.uid, d)
     }
@@ -436,12 +590,12 @@ export async function guardarDocumentos(records) {
         console.warn('[compras] no se pudo encolar un documento rechazado:', e)
       }
     }
-    return { guardados: res.guardados || 0, errores: res.errores || [], offline: false }
+    return { guardados: res.guardados || 0, errores: res.errores || [], duplicados, offline: false }
   } catch (e) {
     for (const d of locales) {
       await agregarPendiente(TIPO_SYNC_COMPRAS, d, { uid: d.uid })
     }
-    return { guardados: 0, errores: [], offline: true, error: e.message }
+    return { guardados: 0, errores: [], duplicados, offline: true, error: e.message }
   }
 }
 
@@ -555,6 +709,13 @@ export async function eliminarDocumento(uid) {
 }
 
 export async function guardarDocumento(documento) {
+  // Misma regla que en el lote: una factura repetida no se guarda.
+  const duplicados = await buscarDuplicados([documento])
+  if (duplicados.length) {
+    const err = new Error(duplicados[0].mensaje)
+    err.duplicado = true
+    throw err
+  }
   const doc = prepararDocumento(documento)
   const [local] = await guardarDocumentosLocal([doc])
   await regenerarAsientoDe(local)
@@ -563,6 +724,14 @@ export async function guardarDocumento(documento) {
     await marcarSincronizado(local.uid, res.documento || {})
     return { documento: res.documento, offline: false }
   } catch (e) {
+    // Rechazo por duplicado: la factura ya está en la base. El ejemplar
+    // local y su asiento se retiran y NO se encola (nunca sería
+    // aceptado); el error se propaga para que la vista lo muestre.
+    if (e && e.duplicado) {
+      await eliminarDocumentoLocal(local.uid)
+      await borrarAsientosDe(local.uid)
+      throw e
+    }
     await agregarPendiente(TIPO_SYNC_COMPRAS, local, { uid: local.uid })
     return { documento: local, offline: true, error: e.message }
   }

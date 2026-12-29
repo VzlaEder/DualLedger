@@ -19,7 +19,7 @@
 // ============================================================
 
 import { listPendientes, borrarPendiente } from '../stores/maestrosDb.js'
-import { marcarSincronizado } from '../stores/comprasDb.js'
+import { marcarSincronizado, eliminarDocumentoLocal } from '../stores/comprasDb.js'
 import { postJson, deleteJson } from '../utils/api.js'
 import { empresaActiva } from '../utils/empresa.js'
 
@@ -84,6 +84,21 @@ async function enviarComprasPorDefecto(documentos, opts = {}) {
 
 function mensajeDe(e) {
   return (e && e.message) || String(e)
+}
+
+// Descarta un documento que el servidor rechazó por duplicado: se
+// retira de la copia local junto con su asiento contable, para no
+// dejar en el Libro Diario un asiento de una factura que no existe
+// en la base. Se inyecta como dependencia para poder probarla sin
+// IndexedDB.
+export async function descartarDuplicado(uid) {
+  await eliminarDocumentoLocal(uid)
+  try {
+    const { eliminarAsientosDeDocumento } = await import('./asientos.js')
+    await eliminarAsientosDeDocumento(uid)
+  } catch (e) {
+    console.warn('[sync] no se pudieron borrar los asientos de', uid, e)
+  }
 }
 
 // Un fetch sin respuesta deja `corriendo` fijo en true y mata la
@@ -163,6 +178,23 @@ export async function sincronizarCola(deps = {}) {
         const uids = new Set(guardados.map((d) => d && d.uid))
         for (const d of guardados) {
           if (d && d.uid) await registrar(d.uid, d)
+        }
+        // Rechazo definitivo: esa factura ya existe en la base (otra
+        // computadora la guardó primero). Se descarta el ejemplar
+        // local y su asiento y se saca de la cola: reintentarlo sería
+        // rechazado siempre.
+        const descartar = deps.descartarDuplicado || descartarDuplicado
+        for (const e of (res && res.errores) || []) {
+          if (!e || !e.duplicado || !e.uid || uids.has(e.uid)) continue
+          for (const p of pendientes) {
+            if (p && p.payload && p.payload.uid === e.uid) await borrar(p.id)
+          }
+          try {
+            await descartar(e.uid)
+          } catch (err) {
+            console.warn('[sync] no se pudo descartar el duplicado', e.uid, err)
+          }
+          errores.push({ tipo, error: String(e.error || 'Ya está registrada esa factura.') })
         }
         for (const p of pendientes) {
           if (p && p.payload && uids.has(p.payload.uid)) {
