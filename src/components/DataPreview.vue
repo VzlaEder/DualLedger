@@ -741,7 +741,7 @@ export default {
       if (!record.proveedorRif) return true
       return vacio(record.nombreRazon) || vacio(record.condicion) ||
         vacio(record.diasCredito) || vacio(record.codigoCuenta) ||
-        vacio(record.porcentajeContribucion)
+        vacio(record.direccionFiscal) || vacio(record.porcentajeContribucion)
     },
 
     aplicarDatosProveedor(uid) {

@@ -262,7 +262,7 @@ function valorCampo(tipo, id, d, ctx) {
       case 'rifSujeto':
         return d.rifRetenido || vacio
       case 'dirFiscal':
-        return p.direccionFiscal || vacio
+        return d.direccionFiscal || p.direccionFiscal || vacio
       case 'telefono':
         return p.telefono || vacio
     }
@@ -284,7 +284,7 @@ function valorCampo(tipo, id, d, ctx) {
     case 'sujeto':
       return d.nombreRetenido || p.razonSocial || vacio
     case 'dirSujeto':
-      return p.direccionFiscal || vacio
+      return d.direccionFiscal || p.direccionFiscal || vacio
     case 'total':
       return d.montoRetenido === undefined || d.montoRetenido === null
         ? vacio

@@ -138,6 +138,16 @@ test('el comprobante de IVA trae los 9 campos numerados del formato oficial', ()
   assert.ok(html.includes(PROVEEDOR.telefono))
 })
 
+test('la dirección fiscal del documento manda sobre la del maestro del proveedor', () => {
+  const conDireccion = { ...datosIva(), direccionFiscal: 'AVENIDA DEL LIBERTADOR, TORRE SUR, PISO 12 - CARACAS' }
+  const html = htmlComprobanteIva(conDireccion, ctx())
+  assert.ok(plano(html).includes('AVENIDA DEL LIBERTADOR'), 'se imprime la dirección del documento')
+  assert.ok(!plano(html).includes(PROVEEDOR.direccionFiscal), 'no se mezcla con la del maestro')
+  // Sin dirección en el documento se sigue usando la del maestro.
+  const sinDireccion = htmlComprobanteIva(datosIva(), ctx())
+  assert.ok(plano(sinDireccion).includes(PROVEEDOR.direccionFiscal))
+})
+
 test('la tabla de compras del comprobante de IVA tiene las 15 columnas reales', () => {
   const html = htmlComprobanteIva(datosIva(), ctx())
   // Los rótulos vienen tal cual los imprime el PDF del cliente.

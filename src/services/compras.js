@@ -350,9 +350,15 @@ export function autoCompletarProveedor(record, proveedor, opciones = {}) {
   set('nombreRazon', proveedor.nombre)
   set('condicion', proveedor.condicion)
   set('proveedorRif', normalizarRif(proveedor.rif))
+  // El RIF del documento es el del proveedor: si el registro no lo
+  // trae (OCR no lo leyó), se completa desde el maestro.
+  set('rif', proveedor.rif)
   set('codigoCuenta', proveedor.codigoCuenta)
   set('diasCredito', proveedor.diasCredito)
   set('conceptoIslr', proveedor.conceptoIslr)
+  // La dirección fiscal: es lo que el cliente pedía que "cargara".
+  // En la ficha del proveedor puede estar en direccionFiscal o en direccion.
+  set('direccionFiscal', proveedor.direccionFiscal || proveedor.direccion)
 
   // El % de contribución del maestro rellena el campo vacío.
   const pct = Number(proveedor.porcentajeRetIva)

@@ -205,8 +205,8 @@
               <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
               <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
               <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
-              <tr v-if="proveedorComprobante && proveedorComprobante.direccionFiscal">
-                <th>Dirección fiscal</th><td>{{ proveedorComprobante.direccionFiscal }}</td>
+              <tr v-if="comprobante.datos.direccionFiscal || (proveedorComprobante && proveedorComprobante.direccionFiscal)">
+                <th>Dirección fiscal</th><td>{{ comprobante.datos.direccionFiscal || proveedorComprobante.direccionFiscal }}</td>
               </tr>
               <tr v-if="proveedorComprobante && proveedorComprobante.telefono">
                 <th>Teléfonos</th><td>{{ proveedorComprobante.telefono }}</td>
@@ -221,8 +221,8 @@
               <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
               <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
               <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
-              <tr v-if="proveedorComprobante && proveedorComprobante.direccionFiscal">
-                <th>Dirección fiscal</th><td>{{ proveedorComprobante.direccionFiscal }}</td>
+              <tr v-if="comprobante.datos.direccionFiscal || (proveedorComprobante && proveedorComprobante.direccionFiscal)">
+                <th>Dirección fiscal</th><td>{{ comprobante.datos.direccionFiscal || proveedorComprobante.direccionFiscal }}</td>
               </tr>
               <tr><th>N° de factura</th><td class="mono">{{ comprobante.datos.numeroFactura || '—' }}</td></tr>
               <tr><th>N° de control</th><td class="mono">{{ comprobante.datos.numeroControl || '—' }}</td></tr>

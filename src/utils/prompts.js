@@ -14,6 +14,7 @@ CAMPOS A EXTRAER (usa null si no se encuentra el campo):
   "tipoDocumento": "factura | nota_credito | nota_debito | reporte_z | otro",
   "rif": "RIF del emisor (formato: J-12345678-0, V-12345678, E-12345678, etc)",
   "nombreRazon": "Razón social o nombre completo del emisor",
+  "direccionFiscal": "Dirección fiscal del emisor/proveedor si aparece impresa en el documento (calle, ciudad, estado); null si no está visible",
   "fecha": "Fecha en formato DD/MM/AAAA",
   "nroFactura": "Número de factura (solo dígitos)",
   "nroControl": "Número de control. En tickets de máquina fiscal busca prefijos COO:, COD: o NRO CONTROL: (ej: COO:005367 -> 005367). Si no aparece ninguno, usa 00-0. NUNCA uses códigos tipo ZZP... o Z7C... aquí.",

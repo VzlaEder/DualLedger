@@ -147,6 +147,10 @@ export function retencionIvaDeDocumento(doc) {
     rifRetenido: rif,
     cedula: cedulaDeRif(rif),
     nombreRetenido: String((doc && doc.nombreRazon) || '').trim(),
+    // Dirección fiscal del proveedor: primero la del documento (si el
+    // OCR o la ficha la trajeron) y si no queda vacío para que el
+    // comprobante busque en el maestro.
+    direccionFiscal: String((doc && doc.direccionFiscal) || (payload && payload.direccionFiscal) || '').trim(),
     baseImponible,
     iva,
     retencion: retIva,

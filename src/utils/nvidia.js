@@ -216,6 +216,7 @@ function mapToRecord(json) {
   record.tipoDocumento = normalizeTipoDocumento(json.tipoDocumento)
   record.rif = json.rif || ''
   record.nombreRazon = json.nombreRazon || ''
+  record.direccionFiscal = String(json.direccionFiscal || '').trim()
   record.fecha = json.fecha || ''
   record.nroFactura = cleanDocNumber(json.nroFactura)
   record.nroControl = cleanControlNumber(json.nroControl)

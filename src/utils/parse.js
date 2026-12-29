@@ -257,6 +257,7 @@ export function createEmptyRecord() {
     fecha: '',
     rif: '',
     nombreRazon: '',
+    direccionFiscal: '',
     porcentajeContribucion: '',
     nroFactura: '',
     nroControl: '',

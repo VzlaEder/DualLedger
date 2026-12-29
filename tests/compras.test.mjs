@@ -15,7 +15,8 @@ import {
   etiquetaTipoDocumento,
   cambiosPorTipoDocumento,
   GRUPOS_IVA,
-  tipoTransaccionDel
+  tipoTransaccionDel,
+  autoCompletarProveedor
 } from '../src/services/compras.js'
 import { normalizarTipoTransaccionInicial } from '../src/utils/tipoTransaccion.js'
 
@@ -217,6 +218,30 @@ test('al cargar una nota del OCR el "01 - Reg" genérico se cambia por el suyo',
   assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'nota_credito', tipoTransaccion: '02 - Affect' }), '02 - Affect')
   // Las facturas quedan como están (se fuerzan al guardar).
   assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'factura', tipoTransaccion: 'CONTADO' }), 'CONTADO')
+})
+
+// === Dirección del proveedor (pedido del cliente: "no carga la dirección") ===
+
+test('al elegir proveedor la dirección fiscal se carga desde su ficha', () => {
+  const prov = { rif: 'J500821484', nombre: 'GRUPO HIERROCA, C.A.', direccionFiscal: 'Av 2 San Juan, Carache' }
+  const cambios = autoCompletarProveedor({ rif: 'J500821484' }, prov)
+  assert.equal(cambios.direccionFiscal, 'Av 2 San Juan, Carache')
+  // Si la ficha solo trae "direccion", se usa esa.
+  const soloDireccion = autoCompletarProveedor({}, { nombre: 'X', direccion: 'Calle 5, Valencia' })
+  assert.equal(soloDireccion.direccionFiscal, 'Calle 5, Valencia')
+  // El RIF del documento también se completa si el registro no lo trae.
+  assert.equal(autoCompletarProveedor({}, prov).rif, 'J500821484')
+  assert.equal(autoCompletarProveedor({ rif: 'J-11111111-2' }, prov).rif, undefined, 'no pisa el RIF que ya trae el documento')
+})
+
+test('la dirección del documento no se pisa salvo que el usuario elija el proveedor', () => {
+  const prov = { rif: 'J1', nombre: 'X', direccionFiscal: 'Del maestro' }
+  // Sin forzar: solo completa lo vacío.
+  const cambios = autoCompletarProveedor({ direccionFiscal: 'Traída por el OCR' }, prov)
+  assert.equal(cambios.direccionFiscal, undefined)
+  // Con forzar (selección explícita) gana el maestro.
+  const forzado = autoCompletarProveedor({ direccionFiscal: 'Traída por el OCR' }, prov, { forzar: true })
+  assert.equal(forzado.direccionFiscal, 'Del maestro')
 })
 
 test('clasificar una nota de crédito niega todos los montos (incluida Ret IVA)', () => {
