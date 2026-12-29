@@ -9,6 +9,7 @@ import {
 import { agregarPendiente, getProveedores, hayDatosEnOtraEmpresa } from '../stores/maestrosDb.js'
 import { empresaActiva } from '../utils/empresa.js'
 import { filtrarPorEmpresa } from './aislamientoServidor.js'
+import { tipoTransaccionPorDefecto, tipoTransaccionDel } from '../utils/tipoTransaccion.js'
 
 // ============================================================
 // Servicio del Libro de Compras (front <-> API)
@@ -91,6 +92,14 @@ export function calcularTotalCompras(record) {
 export function esNotaCredito(record) {
   return (record && record.tipoDocumento) === 'nota_credito'
 }
+
+// Tipo de transacción (columna del SENIAT): ver utils/tipoTransaccion.js.
+export {
+  TIPOS_TRANSACCION,
+  esTipoNota,
+  tipoTransaccionPorDefecto,
+  tipoTransaccionDel
+} from '../utils/tipoTransaccion.js'
 
 export function signoDocumento(record) {
   return esNotaCredito(record) ? -1 : 1
@@ -228,20 +237,23 @@ export function montosConSigno(record, signo) {
 //   - nota de crédito: TODOS los montos se vuelven negativos (resta);
 //   - nota de débito / factura: los montos quedan positivos (suman).
 export function cambiosPorTipoDocumento(tipo, record = {}) {
+  // El tipo de transacción lo fija el tipo de documento: la compra
+  // siempre "01 - Reg" y la nota su código (ver utils/tipoTransaccion.js).
+  const transaccion = tipoTransaccionPorDefecto(tipo)
   if (tipo === 'factura_exportacion') {
-    return { tipoDocumento: tipo, alicuotaNac: 0, creditoFiscalNac: 0 }
+    return { tipoDocumento: tipo, alicuotaNac: 0, creditoFiscalNac: 0, tipoTransaccion: transaccion }
   }
   if (tipo === 'nota_credito') {
-    return { tipoDocumento: tipo, ...montosConSigno(record, -1) }
+    return { tipoDocumento: tipo, tipoTransaccion: transaccion, ...montosConSigno(record, -1) }
   }
   if (tipo === 'nota_debito') {
-    return { tipoDocumento: tipo, ...montosConSigno(record, 1) }
+    return { tipoDocumento: tipo, tipoTransaccion: transaccion, ...montosConSigno(record, 1) }
   }
   if (tipo === 'factura') {
     const alicuota = Number(record.alicuotaNac) || 16
-    return { tipoDocumento: tipo, alicuotaNac: alicuota, ...montosConSigno(record, 1) }
+    return { tipoDocumento: tipo, alicuotaNac: alicuota, tipoTransaccion: transaccion, ...montosConSigno(record, 1) }
   }
-  return { tipoDocumento: tipo }
+  return { tipoDocumento: tipo, tipoTransaccion: transaccion }
 }
 
 // Retención de IVA sugerida (base × alícuota × % contribución).
@@ -492,7 +504,7 @@ export function prepararDocumento(record) {
     numeroMaquinaFiscal: record.numeroMaquinaFiscal || '',
     nroNotaDebito: record.nroNotaDebito || '',
     nroNotaCredito: record.nroNotaCredito || '',
-    tipoTransaccion: record.tipoTransaccion || '01 -Reg',
+    tipoTransaccion: tipoTransaccionDel(record),
     nroFacturaAfectada: record.nroFacturaAfectada || '',
     totalComprasIVA: Number(record.totalComprasIVA) || 0,
     noGravadas: Number(record.noGravadas) || 0,

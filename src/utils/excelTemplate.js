@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { tipoTransaccionDel } from './tipoTransaccion.js'
 
 // Cabecera por defecto del Libro de Compras. La fuente de verdad
 // es PARAMETROS_DEFECTO.empresa (services/parametros.js); aquí
@@ -83,7 +84,7 @@ export function generateExcel(records, dateRange = {}, empresa = null) {
       r.nroControl || '',
       r.nroNotaDebito || '',
       r.nroNotaCredito || '',
-      r.tipoTransaccion || '01 -Reg',
+      tipoTransaccionDel(r),
       r.nroFacturaAfectada || '',
       r.totalComprasIVA || 0,
       r.noGravadas || 0,

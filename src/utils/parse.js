@@ -1,3 +1,5 @@
+import { normalizarTipoTransaccionInicial } from './tipoTransaccion.js'
+
 export function parseReportData(lines, fullText) {
   const records = []
   const blocks = splitIntoBlocks(lines)
@@ -227,6 +229,10 @@ export function applyNotaAdjustments(record) {
   if (record.tipoDocumento !== 'nota_credito' && record.tipoDocumento !== 'nota_debito') {
     return record
   }
+
+  // El tipo de transacción no puede quedar en el "01 - Reg" genérico
+  // de las facturas: a la nota le corresponde su propio código.
+  record.tipoTransaccion = normalizarTipoTransaccionInicial(record)
 
   if (!record.nroFacturaAfectada && record.nroFactura) {
     record.nroFacturaAfectada = record.nroFactura

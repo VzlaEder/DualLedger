@@ -81,6 +81,7 @@ test('applyNotaAdjustments: nota de crédito niega montos y reubica la factura a
   assert.equal(rec.nroFacturaAfectada, '00000456')
   assert.equal(rec.totalComprasIVA, -116, 'monto negativo')
   assert.equal(rec.creditoFiscalNac, -16)
+  assert.equal(rec.tipoTransaccion, '03 -Ajus', 'la nota no se queda con el "01 -Reg" de las facturas')
 })
 
 test('createEmptyRecord: valores por defecto del Libro de Compras', () => {

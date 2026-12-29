@@ -14,8 +14,10 @@ import {
   TIPOS_DOCUMENTO_LIBRO,
   etiquetaTipoDocumento,
   cambiosPorTipoDocumento,
-  GRUPOS_IVA
+  GRUPOS_IVA,
+  tipoTransaccionDel
 } from '../src/services/compras.js'
+import { normalizarTipoTransaccionInicial } from '../src/utils/tipoTransaccion.js'
 
 // Los documentos rechazados por la API (o no incluidos en la
 // respuesta) deben volver a la cola; si no, se pierden en local.
@@ -177,8 +179,44 @@ test('clasificar como exportación deja la alícuota nacional en 0', () => {
   assert.equal(r.creditoFiscalNac, 0)
   // Volver a factura restablece el 16 %.
   assert.equal(cambiosPorTipoDocumento('factura').alicuotaNac, 16)
-  // Las notas solo cambian el tipo cuando no hay montos.
-  assert.deepEqual(cambiosPorTipoDocumento('nota_credito'), { tipoDocumento: 'nota_credito' })
+  // Las notas solo cambian el tipo cuando no hay montos (y fijan su
+  // código de transacción, nunca el "01 - Reg" de las facturas).
+  assert.deepEqual(cambiosPorTipoDocumento('nota_credito'), { tipoDocumento: 'nota_credito', tipoTransaccion: '03 -Ajus' })
+  assert.equal(cambiosPorTipoDocumento('factura').tipoTransaccion, '01 -Reg')
+  assert.equal(cambiosPorTipoDocumento('nota_debito').tipoTransaccion, '03 -Ajus')
+  assert.equal(cambiosPorTipoDocumento('factura_exportacion').tipoTransaccion, '01 -Reg')
+})
+
+// === Tipo de transacción automático (columna del SENIAT) ===
+// El cliente pide: una compra SIEMPRE "01 - Reg"; otro valor solo en
+// notas de crédito/débito.
+
+test('una factura siempre guarda "01 - Reg" aunque el origen traiga otra cosa', () => {
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'factura', tipoTransaccion: 'CONTADO' }), '01 -Reg')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'factura', tipoTransaccion: 'Crédito' }), '01 -Reg')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'factura' }), '01 -Reg')
+  assert.equal(tipoTransaccionDel({}), '01 -Reg')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'factura_exportacion' }), '01 -Reg')
+})
+
+test('una nota de crédito/débito usa su propio código', () => {
+  // Sin valor o con algo que no es un código -> su código.
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_credito' }), '03 -Ajus')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_debito', tipoTransaccion: '' }), '03 -Ajus')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_credito', tipoTransaccion: 'EFECTIVO' }), '03 -Ajus')
+  // Un código elegido a mano se respeta (el "01 -Reg" genérico ya se
+  // cambió antes, al cargar el documento: ver applyNotaAdjustments).
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_credito', tipoTransaccion: '02 - Affect' }), '02 - Affect')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_debito', tipoTransaccion: '03 -Ajus' }), '03 -Ajus')
+  assert.equal(tipoTransaccionDel({ tipoDocumento: 'nota_debito', tipoTransaccion: '01 -Reg' }), '01 -Reg')
+})
+
+test('al cargar una nota del OCR el "01 - Reg" genérico se cambia por el suyo', () => {
+  assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'nota_credito', tipoTransaccion: '01 -Reg' }), '03 -Ajus')
+  assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'nota_debito', tipoTransaccion: '' }), '03 -Ajus')
+  assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'nota_credito', tipoTransaccion: '02 - Affect' }), '02 - Affect')
+  // Las facturas quedan como están (se fuerzan al guardar).
+  assert.equal(normalizarTipoTransaccionInicial({ tipoDocumento: 'factura', tipoTransaccion: 'CONTADO' }), 'CONTADO')
 })
 
 test('clasificar una nota de crédito niega todos los montos (incluida Ret IVA)', () => {
@@ -219,13 +257,13 @@ test('totalRetenido: sin retenciones es 0 y el total a pagar es el total', () =>
   assert.equal(totalRetenido({ retIVA: 10, islr1: 99, islr2: 99 }), 10)
 })
 
-// === �mbito (destino Compra / Venta) ===
+// === Ámbito (destino Compra / Venta) ===
 
-// prepararDocumento es el que decide qu� viaja al back: el �mbito va
+// prepararDocumento es el que decide qué viaja al back: el ámbito va
 // en el campo propio y replicado dentro de payload (JSONB), para que
 // al regenerar asientos desde el servidor la venta no se reclassify
 // como compra.
-test('prepararDocumento: el �mbito de destino viaja en ambito y payload', () => {
+test('prepararDocumento: el ámbito de destino viaja en ambito y payload', () => {
   const venta = prepararDocumento({ uid: 'V1', ambito: 'ventas' })
   assert.equal(venta.ambito, 'ventas')
   assert.equal(venta.payload.ambito, 'ventas')
@@ -234,21 +272,21 @@ test('prepararDocumento: el �mbito de destino viaja en ambito y payload', () => 
   assert.equal(compra.ambito, 'compras')
   assert.equal(compra.payload.ambito, 'compras')
 
-  // Un registro con el �mbito solo dentro del payload tambi�n se lee.
+  // Un registro con el ámbito solo dentro del payload también se lee.
   const porPayload = prepararDocumento({ uid: 'V2', payload: { ambito: 'ventas' } })
   assert.equal(porPayload.ambito, 'ventas')
 })
 
-// La validaci�n fiscal se muestra en vivo mientras se edita: en ventas
+// La validación fiscal se muestra en vivo mientras se edita: en ventas
 // el RIF faltante es del cliente, no del proveedor.
 test('validarDocumento: el RIF faltante nombra al cliente en ventas y al proveedor en compras', () => {
   const enVenta = validarDocumento({ ambito: 'ventas' })
   const msgVenta = enVenta.find((a) => a.campo === 'rif' && a.nivel === 'error')
-  assert.ok(msgVenta, 'ventas sin RIF debe se�alar el campo rif')
+  assert.ok(msgVenta, 'ventas sin RIF debe señalar el campo rif')
   assert.equal(msgVenta.mensaje, 'Falta el RIF del cliente')
 
   const enCompra = validarDocumento({ ambito: 'compras' })
   const msgCompra = enCompra.find((a) => a.campo === 'rif' && a.nivel === 'error')
-  assert.ok(msgCompra, 'compras sin RIF debe se�alar el campo rif')
+  assert.ok(msgCompra, 'compras sin RIF debe señalar el campo rif')
   assert.equal(msgCompra.mensaje, 'Falta el RIF del proveedor')
 })

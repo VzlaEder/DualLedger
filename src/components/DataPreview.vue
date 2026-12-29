@@ -208,9 +208,8 @@
               </div>
               <div class="field-row">
                 <span class="field-label">Tipo Transacción:</span>
-                <select class="campo-inline" :value="record.tipoTransaccion || '01 -Reg'" @change="asignarTexto(record, 'tipoTransaccion', $event.target.value)">
-                  <option value="01 -Reg">01 - Reg</option>
-                  <option value="02 - Affect">02 - Affect</option>
+                <select class="campo-inline" :value="tipoTransaccionVista(record)" :disabled="!esNotaTransaccion(record)" @change="asignarTexto(record, 'tipoTransaccion', $event.target.value)">
+                  <option v-for="t in tiposTransaccion" :key="t.value" :value="t.value">{{ t.label }}</option>
                 </select>
               </div>
               <div class="field-row full" :class="{ doubtful: isDoubtful(record, 'nombreRazon') }">
@@ -516,6 +515,7 @@ import {
   guardarDocumentos,
   buscarDuplicados
 } from '../services/compras.js'
+import { TIPOS_TRANSACCION, tipoTransaccionDel, esTipoNota } from '../utils/tipoTransaccion.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
 
 export default {
@@ -632,6 +632,10 @@ export default {
     },
     tiposDocumento() {
       return TIPOS_DOCUMENTO_LIBRO
+    },
+    // Códigos de la columna "Tipo de Transacción" del libro.
+    tiposTransaccion() {
+      return TIPOS_TRANSACCION
     }
   },
   methods: {
@@ -1358,6 +1362,16 @@ export default {
     // de los montos (nota de crédito: todos negativos; resto: positivos).
     onTipoDocumentoChange(record, tipo) {
       this.emitirCambio(record, cambiosPorTipoDocumento(tipo, record))
+    },
+
+    // La compra siempre "01 - Reg" (campo bloqueado); solo las notas
+    // de crédito/débito pueden elegir su código.
+    tipoTransaccionVista(record) {
+      return tipoTransaccionDel(record)
+    },
+
+    esNotaTransaccion(record) {
+      return esTipoNota(record.tipoDocumento || 'factura')
     },
 
     docTypeLabel(type) {
