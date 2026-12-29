@@ -358,6 +358,10 @@ export default {
   },
   mounted() {
     this.cargar()
+      // Enlace "ver comprobante" desde Procesar (punto 5): llega con
+      // ?comprobante=AAAAMM00000001 y se abre el comprobante directo.
+      .then(() => this.abrirPorComprobante())
+      .catch(() => {})
   },
   methods: {
     dinero,
@@ -440,6 +444,16 @@ export default {
     cerrarComprobante() {
       this.comprobante = { visible: false, tipo: 'iva', datos: {} }
       this.proveedorComprobante = null
+    },
+
+    // Abre el comprobante que vino en la ruta (?comprobante=...).
+    async abrirPorComprobante() {
+      const query = (this.$route && this.$route.query) || {}
+      const comp = String(query.comprobante || '').trim()
+      if (!comp) return
+      await this.$nextTick()
+      const fila = this.lineas.find((r) => String(r.comprobante || '').trim() === comp)
+      if (fila) this.abrirComprobante(fila, fila.tipo)
     },
     // Contexto compartido por los dos comprobantes: datos fiscales de
     // Parámetros + logo/firma/sello de la empresa activa + maestro del

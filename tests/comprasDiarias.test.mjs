@@ -5,9 +5,12 @@ import {
   calcularLinea,
   calcularRetenciones,
   calcularTotales,
+  facturaDeRegistroLibro,
   facturaVacia,
   generarComprobantes,
+  isoDeFecha,
   lineaVacia,
+  siguienteSecuenciaRetenciones,
   validarFacturaDiaria
 } from '../src/services/comprasDiarias.js'
 
@@ -134,4 +137,72 @@ test('aDocumentoLibro mapea la ficha a las columnas del Libro', () => {
 
   f.creditoFiscalNoDeducible = true
   assert.equal(aDocumentoLibro(f, { totales, retenciones }).creditoFiscalNac, 0)
+})
+
+// ---- Punto 5 del plan: la retención también se genera desde Procesar ----
+
+test('siguienteSecuenciaRetenciones continúa el último comprobante usado', () => {
+  assert.equal(siguienteSecuenciaRetenciones([]), 1)
+  assert.equal(siguienteSecuenciaRetenciones(null), 1)
+  assert.equal(
+    siguienteSecuenciaRetenciones([
+      { comprobanteIVA: '20261200000007' },
+      { comprobanteIVA: '20261200000015' },
+      { comprobanteIVA: '20261100000099' },
+      { comprobanteIVA: '' },
+      { comprobanteIVA: 'no-numerico' }
+    ]),
+    100
+  )
+})
+
+test('isoDeFecha entiende dd/mm/aaaa y aaaa-mm-dd', () => {
+  assert.equal(isoDeFecha('29/12/2026'), '2026-12-29')
+  assert.equal(isoDeFecha('2026-12-29'), '2026-12-29')
+  assert.equal(isoDeFecha('29-12-2026'), '2026-12-29')
+  // Sin fecha reconocible cae al día de hoy (formato ISO).
+  assert.match(isoDeFecha(''), /^\d{4}-\d{2}-\d{2}$/)
+})
+
+test('facturaDeRegistroLibro reconstruye las líneas desde los totales planos', () => {
+  const ficha = facturaDeRegistroLibro({
+    fecha: '29/12/2026',
+    tipoDocumento: 'factura',
+    baseNacional: 40000,
+    noGravadas: 5000,
+    alicuotaNac: 16,
+    porcentajeContribucion: 75
+  })
+  assert.equal(ficha.fechaComprobante, '2026-12-29')
+  assert.equal(ficha.detalles.length, 2)
+
+  const totales = calcularTotales(ficha)
+  assert.equal(totales.baseImponible, 40000)
+  assert.equal(totales.exento, 5000)
+  assert.equal(totales.iva, 6400)
+})
+
+test('un registro del OCR genera su retención con comprobante SENIAT', () => {
+  const ficha = facturaDeRegistroLibro({
+    fecha: '2026-12-29',
+    baseNacional: 40000,
+    alicuotaNac: 16,
+    porcentajeContribucion: 75,
+    conceptoIslr: 'HON-PRO'
+  })
+  const totales = calcularTotales(ficha)
+  const ret = calcularRetenciones(ficha, { totales, unidadTributaria: 100, conceptos, secuencia: 16 })
+
+  assert.equal(ret.retIva, 4800)                       // 40.000 × 16% × 75%
+  assert.equal(ret.comprobanteIVA, '20261200000016')   // AAAAMM + secuencia
+  assert.equal(ret.retIslr, 2000)                      // 40.000 × 5%
+  assert.equal(ret.detalleIslr.codigo, 'HON-PRO')
+})
+
+test('sin % de contribución no se genera retención de IVA', () => {
+  const ficha = facturaDeRegistroLibro({ fecha: '2026-12-29', baseNacional: 40000, alicuotaNac: 16 })
+  const totales = calcularTotales(ficha)
+  const ret = calcularRetenciones(ficha, { totales, secuencia: 1 })
+  assert.equal(ret.retIva, 0)
+  assert.equal(ficha.porcentajeContribucion, 0)
 })

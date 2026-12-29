@@ -169,6 +169,58 @@ export function generarComprobantes(fechaDeclaracion, secuencia = 1) {
   }
 }
 
+// dd/mm/aaaa o aaaa-mm-dd -> aaaa-mm-dd (lo que pide generarComprobantes).
+export function isoDeFecha(fecha) {
+  const s = texto(fecha)
+  const c = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/)
+  if (c) return `${c[3]}-${c[2].padStart(2, '0')}-${c[1].padStart(2, '0')}`
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  return new Date().toISOString().slice(0, 10)
+}
+
+/**
+ * Número de comprobante que sigue: continúa la última secuencia ya
+ * usada en el Libro (AAAAMM00000001) para que Procesar y Compras
+ * diarias no repitan números de comprobante.
+ */
+export function siguienteSecuenciaRetenciones(documentos) {
+  let max = 0
+  for (const d of Array.isArray(documentos) ? documentos : []) {
+    const c = texto(d && d.comprobanteIVA)
+    if (!/^\d{14}$/.test(c)) continue
+    const n = Number(c.slice(6))
+    if (Number.isFinite(n)) max = Math.max(max, n)
+  }
+  return max + 1
+}
+
+/**
+ * Registro del Libro (OCR o edición manual) -> ficha con la forma que
+ * espera calcularRetenciones. Los documentos de Procesar guardan los
+ * totales "planos" (baseNacional, noGravadas, alicuotaNac) y no traen
+ * `detalles`, así que las líneas se reconstruyen desde esos totales.
+ */
+export function facturaDeRegistroLibro(record) {
+  const r = record || {}
+  const base = Math.max(0, num(r.baseNacional))
+  const exento = Math.max(0, num(r.noGravadas))
+  const alicuota = num(r.alicuotaNac, 16) > 0 ? num(r.alicuotaNac, 16) : 16
+  const detalles = []
+  if (base > 0) detalles.push({ descripcion: '', cantidad: 1, precio: base, alicuotaIVA: alicuota })
+  if (exento > 0) detalles.push({ descripcion: '', cantidad: 1, precio: exento, alicuotaIVA: 0 })
+  const fecha = isoDeFecha(r.fecha)
+  return {
+    tipoDocumento: r.tipoDocumento || 'factura',
+    fechaEmision: fecha,
+    fechaDeclaracion: fecha,
+    fechaComprobante: fecha,
+    porcentajeContribucion: num(r.porcentajeContribucion, 0),
+    conceptoIslr: texto(r.conceptoIslr),
+    retencionesIslrManual: Array.isArray(r.retencionesIslrManual) ? r.retencionesIslrManual : [],
+    detalles
+  }
+}
+
 /**
  * Calcula retenciones IVA e ISLR.
  * NUEVO: Soporta Ret ISLR 1 y 2 (múltiples retenciones ISLR en una factura).

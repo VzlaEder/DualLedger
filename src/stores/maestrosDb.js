@@ -345,7 +345,7 @@ export async function hayDatosEnOtraEmpresa() {
 // Cualquier registro leído de una lista reactiva y vuelto a guardar
 // (spread, reparación de referencias, reapadronar…) viaja como proxy:
 // aquí se devuelve a datos planos antes del `put`.
-function aPlano(v) {
+export function aPlano(v) {
   if (Array.isArray(v)) return v.map(aPlano)
   if (v && typeof v === 'object') {
     if (Object.prototype.toString.call(v) === '[object Date]') return v

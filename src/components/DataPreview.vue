@@ -495,10 +495,18 @@
 <script>
 import { verificarRifEnSeniat, lookupSharedCache } from '../utils/seniat.js'
 import CaptchaModal from './CaptchaModal.vue'
-import { showConfirm, showToast } from '../utils/dialog.js'
+import { showConfirm, showChoice, showToast } from '../utils/dialog.js'
 import { playErrorSound } from '../utils/sound.js'
 import { canModulo } from '../utils/auth.js'
-import { calcularLinea, calcularTotales } from '../services/comprasDiarias.js'
+import {
+  calcularLinea,
+  calcularTotales,
+  calcularRetenciones,
+  facturaDeRegistroLibro,
+  siguienteSecuenciaRetenciones
+} from '../services/comprasDiarias.js'
+import { cargarParametros } from '../services/parametros.js'
+import { cargarConceptos } from '../services/conceptosIslr.js'
 import {
   cargarProveedores,
   buscarProveedorEnLista,
@@ -513,11 +521,13 @@ import {
   cambiosPorTipoDocumento,
   TIPOS_DOCUMENTO_LIBRO,
   guardarDocumentos,
-  buscarDuplicados
+  buscarDuplicados,
+  listarDocumentos
 } from '../services/compras.js'
 import { TIPOS_TRANSACCION, tipoTransaccionDel, esTipoNota } from '../utils/tipoTransaccion.js'
 import { normalizeControlNumber } from '../utils/parse.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
+import { aPlano } from '../stores/maestrosDb.js'
 
 export default {
   name: 'DataPreview',
@@ -813,7 +823,8 @@ export default {
           showToast(duplicados[0].mensaje, { type: 'error' })
           return
         }
-        const res = await guardarDocumentos([record], { revisarDuplicados: false })
+        const generados = await this.generarRetencionesDe([record])
+        const res = await guardarDocumentos([aPlano(record)], { revisarDuplicados: false })
         if (res.duplicados && res.duplicados.length) {
           this.marcarDuplicado(record.uid, res.duplicados[0].mensaje)
           showToast(res.duplicados[0].mensaje, { type: 'error' })
@@ -827,6 +838,7 @@ export default {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'guardado' }
           showToast('Registro guardado en la base de datos')
           this.$emit('saved')
+          if (generados.length) this.avisarRetenciones(generados)
         }
       } catch (e) {
         this.syncEstado = { ...this.syncEstado, [record.uid]: 'error' }
@@ -893,7 +905,12 @@ export default {
 
       this.guardando = true
       try {
-        const res = await guardarDocumentos(unicos, { revisarDuplicados: false })
+        const generados = await this.generarRetencionesDe(unicos)
+        // IndexedDB hace "structured clone" y no acepta los objetos
+        // reactivos de Vue (payload.retenciones, payload.totales): se
+        // pasan en copia plana o el guardado falla con DataCloneError.
+        const planos = unicos.map((r) => aPlano(r))
+        const res = await guardarDocumentos(planos, { revisarDuplicados: false })
         const estado = { ...this.syncEstado }
         if (res.offline) {
           for (const r of unicos) estado[r.uid] = 'pendiente'
@@ -919,11 +936,106 @@ export default {
           }
           this.$emit('saved')
         }
+        if (generados.length && res.guardados > 0) this.avisarRetenciones(generados)
         this.syncEstado = estado
       } catch (e) {
         showToast('Error al guardar: ' + (e.message || e), { type: 'error' })
       } finally {
         this.guardando = false
+      }
+    },
+
+    // ---- Punto 5 del plan: la retención se genera al guardar ----
+    // Antes solo Compras diarias calculaba la retención; desde
+    // Procesar el documento se guardaba sin comprobante y por eso el
+    // cliente "no encontraba el módulo". Aquí se calcula con las
+    // mismas reglas (alícuota, % de contribución, concepto ISLR) y se
+    // guarda el comprobante en el propio documento.
+    async generarRetencionesDe(registros) {
+      const porGenerar = (registros || []).filter((r) => {
+        // Ya tiene comprobante: no se le asigna otro.
+        if (String(r.comprobanteIVA || '').trim()) return false
+        const conMonto = Number(r.retIVA) > 0
+        const porCalcular = Number(r.baseNacional) > 0 && Number(r.porcentajeContribucion) > 0
+        return conMonto || porCalcular
+      })
+      if (!porGenerar.length) return []
+      try {
+        const [parametros, conceptos, docs] = await Promise.all([
+          cargarParametros(),
+          cargarConceptos().catch(() => []),
+          listarDocumentos().catch(() => ({ documentos: [] }))
+        ])
+        const listaConceptos = (parametros.conceptos && parametros.conceptos.length)
+          ? parametros.conceptos
+          : conceptos
+        let secuencia = siguienteSecuenciaRetenciones((docs && docs.documentos) || [])
+        const generados = []
+        for (const r of porGenerar) {
+          const ficha = facturaDeRegistroLibro(r)
+          const totales = calcularTotales(ficha, parametros.tasaIGTF)
+          const ret = calcularRetenciones(ficha, {
+            totales,
+            unidadTributaria: parametros.unidadTributaria,
+            conceptos: listaConceptos,
+            secuencia
+          })
+          // El monto lo manda el documento: si la lectura (o el usuario)
+          // ya trajeron la retención, se respeta y solo se le asigna el
+          // número de comprobante; si no, se calcula con el % de
+          // contribución, igual que en Compras diarias.
+          const retIva = Number(r.retIVA) > 0 ? Number(r.retIVA) : ret.retIva
+          if (!(retIva > 0) && !(ret.retIslr > 0)) continue
+          r.retIVA = retIva
+          r.comprobanteIVA = ret.comprobanteIVA
+          r.fechaIVA = ret.fechaRetencion
+          r.payload = {
+            ...(r.payload || {}),
+            retenciones: { ...ret, retIva },
+            totales,
+            origenModulo: 'procesar'
+          }
+          if (ret.retIslr > 0) {
+            r.retIslr1 = ret.retIslrPrincipal
+            r.islr1 = (ret.detalleIslr && (ret.detalleIslr.codigoSeniat || ret.detalleIslr.codigo)) || ''
+          }
+          secuencia += 1
+          generados.push({
+            comprobante: ret.comprobanteIVA,
+            iva: retIva,
+            islr: ret.retIslr
+          })
+        }
+        return generados
+      } catch (e) {
+        // Sin parámetros o sin conceptos no se calcula: el documento
+        // se guarda igual (sin retención) y se avisa en consola.
+        console.warn('No se pudieron generar las retenciones:', e)
+        return []
+      }
+    },
+
+    // Aviso visible al guardar (punto 5b): dice qué comprobantes se
+    // emitieron y ofrece ir al módulo de Retenciones a verlos/imprimirlos.
+    async avisarRetenciones(generados) {
+      if (!generados || !generados.length) return
+      const partes = generados.slice(0, 4).map((g) =>
+        `IVA ${g.comprobante} — ${this.formatAmount(g.iva)}${g.islr > 0 ? ` (ISLR ${this.formatAmount(g.islr)})` : ''}`
+      )
+      const resto = generados.length > 4 ? ` …y ${generados.length - 4} más` : ''
+      const opcion = await showChoice(
+        `Se generó la retención de ${generados.length} factura(s): ${partes.join(' · ')}${resto}. ` +
+        'Ya está en Operaciones → Retenciones: allí ves el comprobante o bajas el TXT/XML del SENIAT.',
+        {
+          title: 'Retención generada',
+          options: [
+            { value: 'retenciones', label: 'Ver retenciones', primary: true },
+            { value: 'quedarse', label: 'Quedarme aquí' }
+          ]
+        }
+      )
+      if (opcion === 'retenciones' && generados[0]) {
+        this.$router.push({ name: 'compras-retenciones', query: { comprobante: generados[0].comprobante } })
       }
     },
 
