@@ -248,7 +248,7 @@
                 </div>
                 <div class="field">
                   <label>Nro. Control</label>
-                  <input v-model="factura.nroControl" class="input mono" />
+                  <input v-model="factura.nroControl" class="input mono" @change="normalizarControlFactura" />
                 </div>
                 <div class="field">
                   <label>Obras / Centro de Costo</label>
@@ -710,6 +710,7 @@ import { canModulo } from '../utils/auth.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
 import { getArticulos } from '../stores/articulosDb.js'
 import { generarUid } from '../stores/comprasDb.js'
+import { normalizeControlNumber } from '../utils/parse.js'
 import { getReglas, guardarRegla, sembrarReglas } from '../stores/reglasCuentasDb.js'
 import {
   aprenderDeRegistro,
@@ -965,6 +966,10 @@ export default {
     this.cargar()
   },
   methods: {
+    // Número de control: al salir del campo queda con el prefijo 00-.
+    normalizarControlFactura() {
+      if (this.factura) this.factura.nroControl = normalizeControlNumber(this.factura.nroControl)
+    },
     dinero(v) {
       const n = Number(v)
       if (!isFinite(n)) return '0,00'

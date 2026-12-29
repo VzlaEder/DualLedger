@@ -10,6 +10,7 @@ import { agregarPendiente, getProveedores, hayDatosEnOtraEmpresa } from '../stor
 import { empresaActiva } from '../utils/empresa.js'
 import { filtrarPorEmpresa } from './aislamientoServidor.js'
 import { tipoTransaccionPorDefecto, tipoTransaccionDel } from '../utils/tipoTransaccion.js'
+import { normalizeControlNumber } from '../utils/parse.js'
 
 // ============================================================
 // Servicio del Libro de Compras (front <-> API)
@@ -506,7 +507,9 @@ export function prepararDocumento(record) {
       : Number(record.porcentajeContribucion),
     condicion: record.condicion || '',
     nroFactura: record.nroFactura || '',
-    nroControl: record.nroControl || '',
+    // Siempre con el prefijo 00- (aunque el registro venga de un
+    // Excel o de la edición manual sin formato).
+    nroControl: normalizeControlNumber(record.nroControl),
     numeroMaquinaFiscal: record.numeroMaquinaFiscal || '',
     nroNotaDebito: record.nroNotaDebito || '',
     nroNotaCredito: record.nroNotaCredito || '',

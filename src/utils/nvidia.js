@@ -1,5 +1,5 @@
 ﻿import { getApiKey } from './apiKey'
-import { createEmptyRecord, sanitizeControlNumber, parseAmount, normalizeTipoDocumento, applyNotaAdjustments } from './parse'
+import { createEmptyRecord, sanitizeControlNumber, parseAmount, normalizeTipoDocumento, applyNotaAdjustments, normalizeControlNumber } from './parse'
 import { PRINT_EXTRACTION_PROMPT, INVOICE_EXTRACTION_PROMPT } from './prompts'
 
 const NVIDIA_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
@@ -219,7 +219,7 @@ function mapToRecord(json) {
   record.direccionFiscal = String(json.direccionFiscal || '').trim()
   record.fecha = json.fecha || ''
   record.nroFactura = cleanDocNumber(json.nroFactura)
-  record.nroControl = cleanControlNumber(json.nroControl)
+  record.nroControl = normalizeControlNumber(json.nroControl)
   record.numeroMaquinaFiscal = json.numeroMaquinaFiscal || ''
   record.nroNotaCredito = cleanDocNumber(json.nroNotaCredito)
   record.nroNotaDebito = cleanDocNumber(json.nroNotaDebito)
@@ -251,13 +251,6 @@ function cleanDocNumber(value) {
     if (/[0-9]/.test(ch)) out += ch
   }
   return out
-}
-
-function cleanControlNumber(value) {
-  if (!value) return ''
-  const raw = String(value).trim()
-  if (/^00[-.]?0$/.test(raw)) return '00-0'
-  return raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 }
 
 function parseNumber(value) {

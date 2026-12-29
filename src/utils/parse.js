@@ -335,11 +335,20 @@ function normalizeDocNumber(value) {
 
 const CONTROL_SENTINEL = '00-0'
 
-function normalizeControlNumber(value) {
+// Número de control con el prefijo fijo "00-" (pedido del cliente:
+// "en el número de control no está colocando 00- al inicio").
+//   005367 -> 00-005367 · 5367 -> 00-005367 · 00-005367 -> 00-005367
+// El comodín 00-0 (sin control) se respeta y un valor con letras se
+// deja tal cual. Es idempotente: ya formateado no cambia.
+export function normalizeControlNumber(value) {
   if (!value) return ''
   const raw = String(value).trim()
   if (/^00[-.]?0$/.test(raw)) return CONTROL_SENTINEL
-  return raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  const sinPrefijo = raw.replace(/^00[-.\s]+/i, '')
+  const limpio = (sinPrefijo || raw).replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  if (!limpio) return ''
+  if (/^\d+$/.test(limpio)) return `00-${limpio.padStart(6, '0')}`
+  return limpio
 }
 
 const REPORTE_Z_RE = /REPORTE\s*Z|CIERRE\s*Z|COMPROBANTE\s*Z/i
@@ -368,7 +377,7 @@ export function sanitizeControlNumber(record, text, serialCandidate) {
 
   const controlMatch = source.match(CONTROL_PREFIX_RE)
   if (controlMatch && controlMatch[1]) {
-    record.nroControl = controlMatch[1].replace(/[^0-9]/g, '')
+    record.nroControl = normalizeControlNumber(controlMatch[1])
   }
 
   const serialLabelMatch = source.match(SERIAL_MAQUINA_LABEL_RE)

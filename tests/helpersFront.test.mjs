@@ -6,7 +6,8 @@ import {
   applyNotaAdjustments,
   createEmptyRecord,
   sanitizeControlNumber,
-  parseReportData
+  parseReportData,
+  normalizeControlNumber
 } from '../src/utils/parse.js'
 import { labelComponents, countHolesForTest, deslashZeros } from '../src/utils/deslash.js'
 import { guardarSesion, leerSesion, leerToken, limpiarSesion } from '../src/utils/session.js'
@@ -107,6 +108,29 @@ test('sanitizeControlNumber: en documento no fiscal se limpia el número de máq
   sanitizeControlNumber(rec, 'FACTURA 00-00000123')
   assert.equal(rec.numeroMaquinaFiscal, '')
   assert.notEqual(rec.nroControl, '00-0')
+})
+
+test('normalizeControlNumber: el número de control siempre lleva 00- al inicio', () => {
+  assert.equal(normalizeControlNumber('005367'), '00-005367')
+  assert.equal(normalizeControlNumber('5367'), '00-005367')
+  assert.equal(normalizeControlNumber('00-005367'), '00-005367', 'idempotente: ya formateado no cambia')
+  assert.equal(normalizeControlNumber('00.5367'), '00-005367')
+  assert.equal(normalizeControlNumber('00 5367'), '00-005367')
+  assert.equal(normalizeControlNumber('00-0'), '00-0', 'el comodín "sin control" se respeta')
+  assert.equal(normalizeControlNumber(''), '')
+  assert.equal(normalizeControlNumber(null), '')
+  // Un valor con letras no es un número de control común: se deja tal cual.
+  assert.equal(normalizeControlNumber('AB-123'), 'AB123')
+})
+
+test('sanitizeControlNumber: el control leído del texto queda con el prefijo 00-', () => {
+  const rec = createEmptyRecord()
+  sanitizeControlNumber(rec, 'NRO CONTROL: 5367')
+  assert.equal(rec.nroControl, '00-005367')
+  // Con el prefijo completo también funciona y no lo duplica.
+  const rec2 = createEmptyRecord()
+  sanitizeControlNumber(rec2, 'CONTROL: 00-005367')
+  assert.equal(rec2.nroControl, '00-005367')
 })
 
 test('parseReportData: factura simple con issuer heredado', () => {

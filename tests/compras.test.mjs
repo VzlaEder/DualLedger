@@ -302,6 +302,16 @@ test('prepararDocumento: el ámbito de destino viaja en ambito y payload', () =>
   assert.equal(porPayload.ambito, 'ventas')
 })
 
+// El cliente pidió que el número de control lleve siempre 00- al
+// inicio, sin importar de dónde venga el registro (OCR, Excel o
+// edición manual).
+test('prepararDocumento: el número de control se guarda con el prefijo 00-', () => {
+  assert.equal(prepararDocumento({ uid: 'C1', nroControl: '005367' }).nroControl, '00-005367')
+  assert.equal(prepararDocumento({ uid: 'C2', nroControl: '00-005367' }).nroControl, '00-005367')
+  assert.equal(prepararDocumento({ uid: 'C3', nroControl: '00-0' }).nroControl, '00-0', 'el comodín se respeta')
+  assert.equal(prepararDocumento({ uid: 'C4' }).nroControl, '')
+})
+
 // La validación fiscal se muestra en vivo mientras se edita: en ventas
 // el RIF faltante es del cliente, no del proveedor.
 test('validarDocumento: el RIF faltante nombra al cliente en ventas y al proveedor en compras', () => {

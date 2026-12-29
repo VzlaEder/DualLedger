@@ -1,6 +1,6 @@
 ﻿import { PRINT_EXTRACTION_PROMPT, INVOICE_EXTRACTION_PROMPT } from './prompts'
 import { getApiKey } from './apiKey'
-import { createEmptyRecord, sanitizeControlNumber, parseAmount, normalizeTipoDocumento, applyNotaAdjustments } from './parse'
+import { createEmptyRecord, sanitizeControlNumber, parseAmount, normalizeTipoDocumento, applyNotaAdjustments, normalizeControlNumber } from './parse'
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_CAPTCHA_MODEL = 'gemini-3.5-flash-lite'
@@ -269,7 +269,7 @@ function mapToRecord(json) {
   record.direccionFiscal = String(json.direccionFiscal || '').trim()
   record.fecha = json.fecha || ''
   record.nroFactura = cleanDocNumber(json.nroFactura)
-  record.nroControl = cleanControlNumber(json.nroControl)
+  record.nroControl = normalizeControlNumber(json.nroControl)
   record.numeroMaquinaFiscal = json.numeroMaquinaFiscal || ''
   record.nroNotaCredito = cleanDocNumber(json.nroNotaCredito)
   record.nroNotaDebito = cleanDocNumber(json.nroNotaDebito)
@@ -307,13 +307,6 @@ function cleanDocNumber(value) {
     }
   }
   return out
-}
-
-function cleanControlNumber(value) {
-  if (!value) return ''
-  const raw = String(value).trim()
-  if (/^00[-.]?0$/.test(raw)) return '00-0'
-  return raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 }
 
 function parseNumber(value) {

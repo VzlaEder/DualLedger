@@ -230,7 +230,7 @@
               </div>
               <div class="field-row" :class="{ doubtful: isDoubtful(record, 'nroControl') }">
                 <span class="field-label">Nro. Control:</span>
-                <input class="campo-inline" type="text" :value="record.nroControl || ''" @input="asignarTexto(record, 'nroControl', $event.target.value)" />
+                <input class="campo-inline" type="text" :value="record.nroControl || ''" @input="asignarTexto(record, 'nroControl', $event.target.value)" @change="normalizarControl(record)" />
               </div>
               <div class="field-row" v-if="record.numeroMaquinaFiscal || record.tipoDocumento === 'reporte_z'">
                 <span class="field-label">Nro. Máquina Fiscal:</span>
@@ -516,6 +516,7 @@ import {
   buscarDuplicados
 } from '../services/compras.js'
 import { TIPOS_TRANSACCION, tipoTransaccionDel, esTipoNota } from '../utils/tipoTransaccion.js'
+import { normalizeControlNumber } from '../utils/parse.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
 
 export default {
@@ -1162,6 +1163,13 @@ export default {
 
     asignarTexto(record, campo, valor) {
       this.emitirCambio(record, { [campo]: valor })
+    },
+
+    // Número de control: al salir del campo queda siempre con el
+    // prefijo 00- (pedido del cliente).
+    normalizarControl(record) {
+      const valor = normalizeControlNumber(record.nroControl)
+      if (valor !== record.nroControl) this.emitirCambio(record, { nroControl: valor })
     },
 
     // Número sin signo (%, días, alícuotas): vacío -> '' para no
