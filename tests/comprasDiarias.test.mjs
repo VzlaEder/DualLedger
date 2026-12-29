@@ -206,3 +206,20 @@ test('sin % de contribución no se genera retención de IVA', () => {
   assert.equal(ret.retIva, 0)
   assert.equal(ficha.porcentajeContribucion, 0)
 })
+
+test('5c: el monto retenido lo calcula el sistema, no el que trae el documento', () => {
+  // El error que vio el cliente: una retención de 75,00 escrita a mano
+  // sobre un IVA de 68.289,12. El cálculo no toma ese 75,00: devuelve
+  // base × alícuota × % de contribución.
+  const ficha = facturaDeRegistroLibro({
+    fecha: '2026-12-29',
+    baseNacional: 68289.12,
+    alicuotaNac: 16,
+    porcentajeContribucion: 75
+  })
+  const totales = calcularTotales(ficha)
+  const ret = calcularRetenciones(ficha, { totales, secuencia: 1 })
+
+  assert.equal(ret.retIva, 8194.69)   // 68.289,12 × 16% × 75%
+  assert.notEqual(ret.retIva, 75)
+})

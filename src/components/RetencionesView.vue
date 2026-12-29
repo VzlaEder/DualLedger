@@ -452,7 +452,10 @@ export default {
       const comp = String(query.comprobante || '').trim()
       if (!comp) return
       await this.$nextTick()
-      const fila = this.lineas.find((r) => String(r.comprobante || '').trim() === comp)
+      const fila = this.lineas.find((r) => {
+        const num = String(r.comprobante || r.numeroComprobante || '').trim()
+        return num === comp
+      })
       if (fila) this.abrirComprobante(fila, fila.tipo)
     },
     // Contexto compartido por los dos comprobantes: datos fiscales de

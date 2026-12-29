@@ -360,24 +360,54 @@
                 <span class="seccion-hint">IVA, ISLR e IGTF</span>
               </div>
               <div class="ret-campos">
-                <div class="field-row ret-iva" v-if="retIvaSugerido(record) !== null">
-                  <span class="field-label">Ret IVA sugerida ({{ record.porcentajeContribucion }}%):</span>
+                <!-- 5c: el monto retenido lo fija el sistema; el campo se
+                     bloquea cuando hay cálculo y, si el documento trae otro
+                     monto, el guardado pregunta cuál manda. -->
+                <div class="field-row ret-iva" :class="{ discreta: retDiscrepa(record) }">
+                  <span class="field-label">Ret IVA ({{ retIvaSugerido(record) !== null ? 'la fija el sistema' : 'IVA' }}):</span>
                   <span class="field-value">
-                    {{ formatAmount(retIvaSugerido(record)) }}
+                    <input
+                      class="campo-inline num"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0,00"
+                      :readonly="retIvaSugerido(record) !== null"
+                      :title="retIvaSugerido(record) !== null ? 'Lo calcula el sistema: ' + formatAmount(retIvaSugerido(record)) + ' (' + record.baseNacional + ' × ' + record.porcentajeContribucion + '%)' : ''"
+                      :value="montoVista(record, 'retIVA')"
+                      @change="asignarMonto(record, 'retIVA', $event.target.value)"
+                    />
                     <button
-                      v-if="!Number(record.retIVA)"
+                      v-if="retDiscrepa(record)"
                       class="mini-btn"
                       type="button"
+                      title="Reemplazar el monto del documento por el que calcula el sistema"
                       @click="aplicarRetIva(record.uid)"
-                      title="Usar el importe calculado como retención de IVA"
                     >
-                      Aplicar
+                      Usar el del sistema
                     </button>
                   </span>
                 </div>
-                <div class="field-row">
-                  <span class="field-label">Ret IVA:</span>
-                  <input class="campo-inline num" type="number" min="0" step="0.01" placeholder="0,00" :value="montoVista(record, 'retIVA')" @change="asignarMonto(record, 'retIVA', $event.target.value)" />
+                <!-- 5b: generar e imprimir la retención desde la factura -->
+                <div class="field-row ret-acciones">
+                  <button
+                    class="mini-btn"
+                    type="button"
+                    :disabled="guardando"
+                    title="Calcula la retención de IVA, la guarda en el documento y abre el comprobante para imprimirlo"
+                    @click="generarRetencionYVer(record, 'iva')"
+                  >
+                    🧾 Generar y ver retención IVA
+                  </button>
+                  <button
+                    class="mini-btn"
+                    type="button"
+                    :disabled="guardando"
+                    title="Calcula la retención de ISLR, la guarda en el documento y abre el comprobante para imprimirlo"
+                    @click="generarRetencionYVer(record, 'islr')"
+                  >
+                    🧾 Generar y ver retención ISLR
+                  </button>
                 </div>
                 <div class="field-row">
                   <span class="field-label">Comprobante Ret IVA:</span>
@@ -792,6 +822,40 @@ export default {
       showToast('Retención de IVA aplicada')
     },
 
+    // 5c: el monto del documento no cuadra con el que calcula el sistema.
+    retDiscrepa(record) {
+      const calc = this.retIvaSugerido(record)
+      if (calc === null) return false
+      return Math.abs((Number(record.retIVA) || 0) - calc) > 0.01
+    },
+
+    // 5b: genera la retención desde la factura y abre el comprobante
+    // para imprimirlo o bajarlo en PDF, sin salir de la pantalla.
+    async generarRetencionYVer(record, tipo = 'iva') {
+      if (!record || this.guardando) return
+      if (tipo === 'iva' && this.retIvaSugerido(record) === null) {
+        await showChoice('Esta factura no tiene base imponible ni porcentaje de contribución, así que no se puede calcular la retención de IVA.', {
+          title: 'Retención de IVA',
+          options: [{ value: 'ok', label: 'Entendido' }]
+        })
+        return
+      }
+      if (tipo === 'islr' && !String(record.conceptoIslr || '').trim()) {
+        await showChoice('Esta factura no trae concepto de I.S.L.R. Elige el concepto en el campo «Concepto» y vuelve a pulsar el botón.', {
+          title: 'Retención de I.S.L.R.',
+          options: [{ value: 'ok', label: 'Entendido' }]
+        })
+        return
+      }
+      const estado = await this.guardarRegistro(record.uid, { avisar: false, tipo })
+      if (estado !== 'ok') return
+      const numero = tipo === 'iva'
+        ? record.comprobanteIVA
+        : (record.comprobanteISLR || record.comprobanteIVA)
+      if (!numero) return
+      this.$router.push({ name: 'compras-retenciones', query: { comprobante: numero } })
+    },
+
     // === Persistencia en base de datos ===
 
     async refrescarEstadoSync() {
@@ -812,7 +876,8 @@ export default {
       return this.syncEstado[record.uid] || ''
     },
 
-    async guardarRegistro(uid) {
+    async guardarRegistro(uid, opciones = {}) {
+      const { avisar = true, tipo = 'ambas' } = opciones
       const record = this.records.find(r => r.uid === uid)
       if (!record) return
       this.guardando = true
@@ -821,28 +886,38 @@ export default {
         if (duplicados.length) {
           this.marcarDuplicado(record.uid, duplicados[0].mensaje)
           showToast(duplicados[0].mensaje, { type: 'error' })
-          return
+          return 'error'
         }
-        const generados = await this.generarRetencionesDe([record])
+        const { generados, cancelados } = await this.generarRetencionesDe([record], tipo)
+        if (cancelados.includes(record.uid)) {
+          showToast('Guardado cancelado: no se modificó el monto retenido.', { type: 'warning' })
+          return 'cancelado'
+        }
         const res = await guardarDocumentos([aPlano(record)], { revisarDuplicados: false })
         if (res.duplicados && res.duplicados.length) {
           this.marcarDuplicado(record.uid, res.duplicados[0].mensaje)
           showToast(res.duplicados[0].mensaje, { type: 'error' })
-        } else if (res.offline) {
+          return 'error'
+        }
+        if (res.offline) {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'pendiente' }
           showToast('Sin conexión con la API: se guardó localmente y se sincronizará luego', { type: 'warning' })
-        } else if (res.errores && res.errores.length) {
+          return 'offline'
+        }
+        if (res.errores && res.errores.length) {
           this.syncEstado = { ...this.syncEstado, [record.uid]: 'error' }
           showToast('No se pudo guardar el registro', { type: 'error' })
-        } else {
-          this.syncEstado = { ...this.syncEstado, [record.uid]: 'guardado' }
-          showToast('Registro guardado en la base de datos')
-          this.$emit('saved')
-          if (generados.length) this.avisarRetenciones(generados)
+          return 'error'
         }
+        this.syncEstado = { ...this.syncEstado, [record.uid]: 'guardado' }
+        showToast('Registro guardado en la base de datos')
+        this.$emit('saved')
+        if (avisar && generados.length) this.avisarRetenciones(generados)
+        return 'ok'
       } catch (e) {
         this.syncEstado = { ...this.syncEstado, [record.uid]: 'error' }
         showToast('Error al guardar: ' + (e.message || e), { type: 'error' })
+        return 'error'
       } finally {
         this.guardando = false
       }
@@ -905,16 +980,25 @@ export default {
 
       this.guardando = true
       try {
-        const generados = await this.generarRetencionesDe(unicos)
+        const { generados, cancelados } = await this.generarRetencionesDe(unicos)
+        // 5c: registros cuyo monto retenido no cuadra y que el usuario
+        // decidió no corregir: no entran a la base.
+        const guardables = cancelados.length
+          ? unicos.filter((r) => !cancelados.includes(r.uid))
+          : unicos
+        if (cancelados.length) {
+          showToast(`${cancelados.length} registro(s) no se guardaron: se canceló la corrección del monto retenido.`, { type: 'warning' })
+        }
+        if (!guardables.length) return
         // IndexedDB hace "structured clone" y no acepta los objetos
         // reactivos de Vue (payload.retenciones, payload.totales): se
         // pasan en copia plana o el guardado falla con DataCloneError.
-        const planos = unicos.map((r) => aPlano(r))
+        const planos = guardables.map((r) => aPlano(r))
         const res = await guardarDocumentos(planos, { revisarDuplicados: false })
         const estado = { ...this.syncEstado }
         if (res.offline) {
-          for (const r of unicos) estado[r.uid] = 'pendiente'
-          showToast(`API no disponible: ${unicos.length} registro(s) en cola local`, { type: 'warning' })
+          for (const r of guardables) estado[r.uid] = 'pendiente'
+          showToast(`API no disponible: ${guardables.length} registro(s) en cola local`, { type: 'warning' })
         } else if (res.duplicados && res.duplicados.length) {
           const mapa = { ...this.duplicados }
           for (const d of res.duplicados) {
@@ -925,7 +1009,7 @@ export default {
           showToast(res.duplicados[0].mensaje, { type: 'error' })
           if (res.guardados) this.$emit('saved')
         } else {
-          for (const r of unicos) estado[r.uid] = 'guardado'
+          for (const r of guardables) estado[r.uid] = 'guardado'
           const err = res.errores ? res.errores.length : 0
           if (err) {
             showToast(`${res.guardados} guardados, ${err} con error`, { type: 'warning' })
@@ -951,15 +1035,21 @@ export default {
     // cliente "no encontraba el módulo". Aquí se calcula con las
     // mismas reglas (alícuota, % de contribución, concepto ISLR) y se
     // guarda el comprobante en el propio documento.
-    async generarRetencionesDe(registros) {
+    async generarRetencionesDe(registros, tipo = 'ambas') {
+      // 5c: si el usuario cancela la corrección del monto, el registro
+      // no se guarda (el uid se devuelve en `cancelados`).
+      const cancelados = []
       const porGenerar = (registros || []).filter((r) => {
-        // Ya tiene comprobante: no se le asigna otro.
-        if (String(r.comprobanteIVA || '').trim()) return false
+        // Ya tiene comprobante del tipo pedido: no se le asigna otro.
+        if (tipo !== 'islr' && String(r.comprobanteIVA || '').trim()) return false
+        if (tipo === 'islr' && String(r.comprobanteISLR || '').trim()) return false
         const conMonto = Number(r.retIVA) > 0
         const porCalcular = Number(r.baseNacional) > 0 && Number(r.porcentajeContribucion) > 0
-        return conMonto || porCalcular
+        // 5b: factura con concepto de ISLR (aunque no tenga % de contribución).
+        const conConcepto = Number(r.baseNacional) > 0 && String(r.conceptoIslr || '').trim()
+        return conMonto || porCalcular || conConcepto
       })
-      if (!porGenerar.length) return []
+      if (!porGenerar.length) return { generados: [], cancelados }
       try {
         const [parametros, conceptos, docs] = await Promise.all([
           cargarParametros(),
@@ -980,15 +1070,41 @@ export default {
             conceptos: listaConceptos,
             secuencia
           })
-          // El monto lo manda el documento: si la lectura (o el usuario)
-          // ya trajeron la retención, se respeta y solo se le asigna el
-          // número de comprobante; si no, se calcula con el % de
-          // contribución, igual que en Compras diarias.
-          const retIva = Number(r.retIVA) > 0 ? Number(r.retIVA) : ret.retIva
+          // 5c: el monto retenido lo calcula el sistema. Si el documento
+          // trae uno distinto (el caso del cliente: 75,00 de retención
+          // sobre un IVA de 68.289,12) no se guarda en silencio: se
+          // pregunta cuál manda. Sin monto en el papel, gana el cálculo.
+          const venido = Number(r.retIVA) || 0
+          let retIva = venido > 0 ? venido : ret.retIva
+          // Solo se cuestiona el monto cuando el sistema pudo calcular
+          // (sin % de contribución no hay con qué comparar).
+          if (tipo !== 'islr' && venido > 0 && ret.retIva > 0 && Math.abs(venido - ret.retIva) > 0.01) {
+            const rta = await showChoice(
+              `El monto retenido de este documento (${this.formatAmount(venido)}) no coincide con el que calcula el sistema (${this.formatAmount(ret.retIva)}). ¿Cuál guardamos?`,
+              {
+                title: 'Monto retenido',
+                options: [
+                  { value: 'sistema', label: 'El del sistema', primary: true },
+                  { value: 'documento', label: 'El del documento' },
+                  { value: 'cancelar', label: 'Cancelar el guardado' }
+                ]
+              }
+            )
+            if (rta === 'cancelar') {
+              cancelados.push(r.uid)
+              continue
+            }
+            retIva = rta === 'sistema' ? ret.retIva : venido
+          }
           if (!(retIva > 0) && !(ret.retIslr > 0)) continue
-          r.retIVA = retIva
-          r.comprobanteIVA = ret.comprobanteIVA
-          r.fechaIVA = ret.fechaRetencion
+          // Al generar solo el ISLR no se toca el comprobante de IVA que
+          // el documento ya tenga (no se le asigna otro número).
+          const conservarIva = tipo === 'islr' && String(r.comprobanteIVA || '').trim()
+          if (!conservarIva) {
+            r.retIVA = retIva
+            r.comprobanteIVA = ret.comprobanteIVA
+            r.fechaIVA = ret.fechaRetencion
+          }
           r.payload = {
             ...(r.payload || {}),
             retenciones: { ...ret, retIva },
@@ -998,20 +1114,23 @@ export default {
           if (ret.retIslr > 0) {
             r.retIslr1 = ret.retIslrPrincipal
             r.islr1 = (ret.detalleIslr && (ret.detalleIslr.codigoSeniat || ret.detalleIslr.codigo)) || ''
+            r.comprobanteISLR = ret.comprobanteISLR
           }
           secuencia += 1
+          const ivaEmitido = conservarIva ? (Number(r.retIVA) || 0) : retIva
           generados.push({
-            comprobante: ret.comprobanteIVA,
-            iva: retIva,
+            comprobante: ivaEmitido > 0 ? (conservarIva ? r.comprobanteIVA : ret.comprobanteIVA) : (ret.comprobanteISLR || ret.comprobanteIVA),
+            comprobanteISLR: ret.comprobanteISLR,
+            iva: ivaEmitido,
             islr: ret.retIslr
           })
         }
-        return generados
+        return { generados, cancelados }
       } catch (e) {
         // Sin parámetros o sin conceptos no se calcula: el documento
         // se guarda igual (sin retención) y se avisa en consola.
         console.warn('No se pudieron generar las retenciones:', e)
-        return []
+        return { generados: [], cancelados: [] }
       }
     },
 
@@ -2030,6 +2149,34 @@ export default {
 .field-label { color: var(--text-secondary); font-weight: 500; }
 .field-value { color: var(--text); font-weight: 400; text-align: right; max-width: 60%; }
 .field-value.amount { color: var(--primary); font-weight: 700; font-size: 0.9rem; }
+
+/* 5b: botones para generar la retención desde la propia factura */
+.field-row.ret-acciones {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-bottom: none;
+}
+.field-row.ret-acciones .mini-btn { white-space: nowrap; }
+
+/* 5c: monto retenido que no cuadra con el cálculo del sistema */
+.field-row.ret-iva .field-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  max-width: 68%;
+}
+.field-row.ret-iva .campo-inline[readonly] {
+  background: rgba(var(--primary-rgb), 0.06);
+  font-weight: 700;
+  color: var(--primary);
+}
+.field-row.ret-iva.discreta .campo-inline {
+  color: #b3261e;
+  background: rgba(179, 38, 30, 0.08);
+}
 
 .field-row.highlight { background: rgba(var(--primary-rgb), 0.03); border-radius: 4px; padding: 8px 4px; }
 
