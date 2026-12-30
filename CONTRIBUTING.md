@@ -19,9 +19,10 @@ npm install        # dependencias
 npm run dev        # frontend en http://127.0.0.1:3000
 ```
 
-- La API local corre en el **puerto 8888** y se conecta a la misma base
-  de datos que producción (Neon). El apuntador vive en
-  `.env.development.local` (no se commitea: está en `.gitignore`).
+- La API local corre en el **puerto 8787** (`npm run dev`; el 8888
+  quedó retirado) y se conecta a la misma base de datos que producción
+  (Neon). El apuntador vive en `.env` (no se commitea: está en
+  `.gitignore`).
 - **Credenciales**: se piden por el canal del equipo. Nunca se escriben
   en el repo, en commits ni en informes.
 
