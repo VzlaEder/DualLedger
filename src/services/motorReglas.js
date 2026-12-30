@@ -408,3 +408,25 @@ export function contextoDesdeFactura(factura = {}, articulos = []) {
 
   return contexto
 }
+
+// ------------------------------------------------------------
+// Cuenta inicial para clasificar (punto 6 del plan)
+// ------------------------------------------------------------
+
+/**
+ * Cuenta con la que se abre "Clasificar en cuenta" en la revisión
+ * del documento: la que sugiere la mejor regla aplicable al
+ * proveedor/artículos de la factura.
+ *
+ * Si no hay reglas (o todas están descartadas) devuelve '' y la
+ * fila queda sin cuenta: el usuario la elige a mano.
+ *
+ * @param {Array}  reglas    reglas de la empresa (store `reglasCuentas`)
+ * @param {object} factura   `{ proveedorRif, tipoDocumento, detalles: [{ codigo }] }`
+ * @param {Array}  articulos maestro de artículos (para `grupoArticulos`)
+ * @returns {string} código de cuenta o ''
+ */
+export function cuentaInicial(reglas, factura, articulos = []) {
+  const r = evaluarReglas(reglas, contextoDesdeFactura(factura, articulos))
+  return r && r.codigo ? r.codigo : ''
+}

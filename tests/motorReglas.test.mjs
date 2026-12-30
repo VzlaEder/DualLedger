@@ -8,6 +8,7 @@ import {
   confianza,
   condicionPara,
   contextoDesdeFactura,
+  cuentaInicial,
   descartarRegla,
   evaluarReglas,
   idRegla,
@@ -218,6 +219,25 @@ test('el id de la regla es estable entre dispositivos', () => {
   const b = idRegla('articulo', { rif: '', codigoArticulo: 'M' })
   assert.equal(a, b)
   assert.equal(a, 'articulo:{"codigoArticulo":"M"}')
+})
+
+test('cuentaInicial: la regla sugiere la cuenta y sin reglas queda vacía', () => {
+  const reglas = [
+    {
+      id: 'p', ambito: 'proveedor', origen: 'aprendida', prioridad: 30,
+      condicion: { rif: 'J-1' }, cuentaCodigo: '5.1.1.01.001', peso: 4, activa: true
+    }
+  ]
+  const factura = { proveedorRif: 'J-1', detalles: [{ codigo: 'M' }] }
+
+  // La regla del proveedor es el valor inicial de "Clasificar en cuenta".
+  assert.equal(cuentaInicial(reglas, factura, []), '5.1.1.01.001')
+  // Sin reglas no se inventa nada: el usuario elige a mano.
+  assert.equal(cuentaInicial([], factura, []), '')
+
+  // Una regla descartada (activa=false) no se ofrece.
+  const descartada = descartarRegla(reglas, reglas[0]).reglas
+  assert.equal(cuentaInicial(descartada, factura, []), '')
 })
 
 // ------------------------------------------------------------

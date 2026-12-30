@@ -260,9 +260,18 @@
                 <span class="field-label">Nro. Planilla Imp.:</span>
                 <input class="campo-inline" type="text" :value="record.numPlanilla || ''" @input="asignarTexto(record, 'numPlanilla', $event.target.value)" />
               </div>
-              <div class="field-row" v-if="cuentaVisible(record)">
-                <span class="field-label">Cuenta Contable:</span>
-                <input class="campo-inline" type="text" placeholder="5.1.1.01.001" :value="record.codigoCuenta || ''" @input="asignarTexto(record, 'codigoCuenta', $event.target.value)" />
+              <!-- Punto 6: siempre visible; el valor inicial lo sugiere el motor de reglas -->
+              <div class="field-row full">
+                <span class="field-label">Clasificar en cuenta:</span>
+                <span class="cuenta-wrap">
+                  <AccountSelector
+                    :model-value="record.codigoCuenta || ''"
+                    :cuentas="cuentasPlan"
+                    placeholder="Compra, gasto, activo…"
+                    @update:model-value="asignarTexto(record, 'codigoCuenta', $event)"
+                  />
+                  <small class="cuenta-hint">La sugiere el sistema (proveedor y artículos); cámbiala si corresponde.</small>
+                </span>
               </div>
               <div class="field-row" v-if="cuentaVisible(record)">
                 <span class="field-label">Días de Crédito:</span>
@@ -557,11 +566,15 @@ import {
 import { TIPOS_TRANSACCION, tipoTransaccionDel, esTipoNota } from '../utils/tipoTransaccion.js'
 import { normalizeControlNumber } from '../utils/parse.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
-import { aPlano } from '../stores/maestrosDb.js'
+import { aPlano, getCuentas } from '../stores/maestrosDb.js'
+import { getArticulos } from '../stores/articulosDb.js'
+import { getReglas, guardarRegla } from '../stores/reglasCuentasDb.js'
+import { aprenderDeRegistro, contextoDesdeFactura, cuentaInicial } from '../services/motorReglas.js'
+import AccountSelector from './AccountSelector.vue'
 
 export default {
   name: 'DataPreview',
-  components: { CaptchaModal },
+  components: { CaptchaModal, AccountSelector },
   props: {
     records: { type: Array, default: () => [] },
     rawTexts: { type: Array, default: () => [] }
@@ -592,6 +605,14 @@ export default {
       // está en la base no se puede guardar otra vez.
       duplicados: {},
       dupTimer: null,
+      // Punto 6: catálogo para "Clasificar en cuenta" (selector del
+      // plan) + reglas del motor para el valor inicial.
+      cuentasPlan: [],
+      reglasCuentas: [],
+      articulosMaestro: [],
+      // UIDs a los que ya se les puso la cuenta inicial: si el
+      // usuario la borra a mano no se vuelve a rellenar sola.
+      cuentasAuto: {},
       // Acordeón: uid de la única factura con el detalle abierto.
       expandido: null,
       // Alto disponible para el bloque (lo fija el script en px para
@@ -601,6 +622,7 @@ export default {
   },
   async mounted() {
     this.expandido = this.ultimoUid()
+    this.cargarCatalogoCuentas()
     await this.cargarMaestroProveedores()
     await this.refrescarEstadoSync()
     this.autoLookupAll()
@@ -629,6 +651,7 @@ export default {
       handler(nuevos, viejos) {
         this.autoLookupAll()
         this.programarRevisionDuplicados()
+        this.aplicarCuentaInicial()
         // Acordeón: si entró un registro nuevo se abre él; si se
         // borró el que estaba abierto se pasa a otro; si no queda
         // ninguno se cierra.
@@ -910,6 +933,7 @@ export default {
           return 'error'
         }
         this.syncEstado = { ...this.syncEstado, [record.uid]: 'guardado' }
+        await this.aprenderCuenta(record)
         showToast('Registro guardado en la base de datos')
         this.$emit('saved')
         if (avisar && generados.length) this.avisarRetenciones(generados)
@@ -1018,6 +1042,7 @@ export default {
           } else {
             showToast(`${res.guardados} registro(s) guardados en la base de datos`)
           }
+          if (!err) await Promise.all(guardables.map((r) => this.aprenderCuenta(r)))
           this.$emit('saved')
         }
         if (generados.length && res.guardados > 0) this.avisarRetenciones(generados)
@@ -1383,6 +1408,70 @@ export default {
       if (c) c.abort()
     },
 
+    // === Punto 6: clasificar el documento en una cuenta ===
+
+    // Plan de cuentas (selector), reglas del motor y maestro de
+    // artículos (para evaluar la categoría al sugerir).
+    async cargarCatalogoCuentas() {
+      try {
+        const [cuentas, reglas, articulos] = await Promise.all([
+          getCuentas().catch(() => []),
+          getReglas().catch(() => []),
+          getArticulos().catch(() => [])
+        ])
+        this.cuentasPlan = aPlano(cuentas) || []
+        this.reglasCuentas = reglas || []
+        this.articulosMaestro = articulos || []
+      } catch {
+        this.cuentasPlan = []
+        this.reglasCuentas = []
+        this.articulosMaestro = []
+      }
+      this.aplicarCuentaInicial()
+    },
+
+    // Contexto del documento para el motor: el registro del OCR
+    // trae el RIF en `rif` (`proveedorRif` solo si hay maestro
+    // asignado); sin este mapeo no se reconoce el proveedor y no
+    // se aprende ni se sugiere nada.
+    contextoDelDocumento(record) {
+      return {
+        ...record,
+        proveedorRif: record.proveedorRif || record.rif,
+        detalles: this.lineasDe(record)
+      }
+    },
+
+    // Valor inicial: la cuenta que sugiere la regla para este
+    // proveedor/artículos, solo si el registro no tiene cuenta y
+    // solo una vez por registro (no se rellena lo que el usuario
+    // borró a mano).
+    aplicarCuentaInicial() {
+      if (!this.reglasCuentas.length) return
+      for (const r of this.records || []) {
+        if (!r || !r.uid || r.codigoCuenta || this.cuentasAuto[r.uid]) continue
+        const cod = cuentaInicial(this.reglasCuentas, this.contextoDelDocumento(r), this.articulosMaestro)
+        if (cod) {
+          this.cuentasAuto[r.uid] = true
+          this.emitirCambio(r, { codigoCuenta: cod })
+        }
+      }
+    },
+
+    // Punto 6 (§8.4): la cuenta que el usuario eligió al clasificar
+    // enseña la regla, para que la próxima factura del mismo proveedor
+    // abra con esa cuenta ya sugerida.
+    async aprenderCuenta(record) {
+      if (!record || !record.codigoCuenta) return
+      try {
+        const ctx = contextoDesdeFactura(this.contextoDelDocumento(record), this.articulosMaestro)
+        const { reglas, aprendio } = aprenderDeRegistro(this.reglasCuentas, ctx, record.codigoCuenta)
+        if (!aprendio) return
+        this.reglasCuentas = reglas
+        await guardarRegla(aprendio)
+      } catch { /* sin IndexedDB la regla vive solo en esta sesión */ }
+    },
+
     // === Edición en línea ===
     // La tarjeta no tiene modo "formulario": cada valor se edita
     // dentro de la propia estructura y el cambio se emite al padre
@@ -1535,10 +1624,11 @@ export default {
       this.emitirCambio(record, { nombreRazon: '', porcentajeContribucion: null, condicion: '' })
     },
 
-    // Campos contables/ISLR: se muestran si ya tienen valor o si el
-    // registro tiene proveedor maestro (de ahí salen).
+    // Días de crédito y concepto ISLR: se muestran si ya tienen
+    // valor o si el registro tiene proveedor maestro (de ahí salen).
+    // La cuenta no depende de esto: su fila siempre está visible.
     cuentaVisible(record) {
-      return !!(record.codigoCuenta || record.diasCredito || record.conceptoIslr || record.proveedorRif)
+      return !!(record.diasCredito || record.conceptoIslr || record.proveedorRif)
     },
 
     async handleDelete(uid) {
@@ -2308,6 +2398,17 @@ export default {
 
 .ret-campos .field-row:last-child,
 .tot-campos .field-row:last-child { border-bottom: none; }
+
+/* Punto 6: fila "Clasificar en cuenta" con selector del plan */
+.cuenta-wrap {
+  flex: 1;
+  max-width: 62%;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cuenta-hint { color: var(--text-secondary); font-size: 0.68rem; line-height: 1.35; }
 
 /* === Edición en línea: el valor se edita dentro de la propia fila
        (sin formulario aparte: borde solo al pasar el cursor/foco). === */
