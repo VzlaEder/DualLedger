@@ -91,7 +91,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in filtrados" :key="a.uid">
+            <tr v-for="a in filasPagina" :key="a.uid">
               <td class="mono">
                 <button class="codigo-btn" :title="'Ver la rama de ' + a.codigo" @click="filtrarPorCodigo(a.codigo)">{{ a.codigo }}</button>
               </td>
@@ -118,6 +118,54 @@
           «Importar cuentas» para traer las cuentas de servicio del plan de cuentas
           (Contabilidad → Plan de Cuentas).
         </p>
+      </div>
+
+      <!-- Paginación: la tabla pinta solo la página actual (sin scroll eterno) -->
+      <div v-if="filtrados.length" class="paginacion">
+        <span class="pag-info">
+          Mostrando {{ rangoFilas.desde }}–{{ rangoFilas.hasta }} de {{ rangoFilas.total }}
+        </span>
+
+        <div class="pag-botones" role="navigation" aria-label="Páginas">
+          <button
+            type="button"
+            class="pag-btn"
+            :disabled="paginaActual <= 1"
+            aria-label="Página anterior"
+            @click="pagina = paginaActual - 1"
+          >
+            ‹
+          </button>
+          <template v-for="(n, i) in paginasVisibles" :key="`pag-${i}`">
+            <span v-if="n === '…'" class="pag-puntos" aria-hidden="true">…</span>
+            <button
+              v-else
+              type="button"
+              class="pag-btn"
+              :class="{ activo: n === paginaActual }"
+              :aria-current="n === paginaActual ? 'page' : null"
+              @click="pagina = n"
+            >
+              {{ n }}
+            </button>
+          </template>
+          <button
+            type="button"
+            class="pag-btn"
+            :disabled="paginaActual >= totalPaginas"
+            aria-label="Página siguiente"
+            @click="pagina = paginaActual + 1"
+          >
+            ›
+          </button>
+        </div>
+
+        <label class="pag-por">
+          Por página
+          <select v-model.number="porPagina" class="input pag-select">
+            <option v-for="n in opcionesPagina" :key="n" :value="n">{{ n }}</option>
+          </select>
+        </label>
       </div>
     </div>
 
@@ -342,6 +390,14 @@ import {
   validarArticulo
 } from '../services/articulos.js'
 import { cargarAlicuotas, opcionesIvaTexto } from '../services/alicuotasIva.js'
+import {
+  OPCIONES_PAGINA,
+  filasDePagina,
+  paginaSegura,
+  rangoMostrado,
+  rangoPaginas,
+  totalPaginas as calcularTotalPaginas
+} from '../services/paginacion.js'
 
 function hoyIso() {
   return new Date().toISOString().slice(0, 10)
@@ -359,6 +415,9 @@ export default {
       guardando: false,
       importando: false,
       filtros: { articulo: '', grupoArticulos: '', presentacionModelo: '', almacenInicial: '', medida: '', busqueda: '', prefijo: '' },
+      // Paginación del listado: solo se pinta la página actual.
+      pagina: 1,
+      porPagina: 25,
       editando: null,
       esNuevo: false,
       herencia: null,
@@ -390,6 +449,27 @@ export default {
     },
     filtrados() {
       return filtrarArticulos(this.articulos, this.filtros)
+    },
+    // --- Paginación del listado (servicio puro: services/paginacion.js) ---
+    totalPaginas() {
+      return calcularTotalPaginas(this.filtrados.length, this.porPagina)
+    },
+    // Recorta la página pedida al rango válido (tras borrar o filtrar
+    // puede dejar de existir y no debe romper la tabla).
+    paginaActual() {
+      return paginaSegura(this.pagina, this.totalPaginas)
+    },
+    filasPagina() {
+      return filasDePagina(this.filtrados, this.paginaActual, this.porPagina)
+    },
+    paginasVisibles() {
+      return rangoPaginas(this.paginaActual, this.totalPaginas)
+    },
+    rangoFilas() {
+      return rangoMostrado(this.filtrados.length, this.paginaActual, this.porPagina)
+    },
+    opcionesPagina() {
+      return OPCIONES_PAGINA
     },
     // Migas de pan de la rama abierta: 1.1.1 -> [1, 1.1, 1.1.1] con su nombre.
     segmentosRama() {
@@ -433,6 +513,18 @@ export default {
     }
   },
   watch: {
+    // Cualquier cambio de filtro reordena la tabla: se vuelve a la
+    // primera página para no dejar al usuario en una página que ya
+    // no contiene lo que busca.
+    filtros: {
+      deep: true,
+      handler() {
+        this.pagina = 1
+      }
+    },
+    porPagina() {
+      this.pagina = 1
+    },
     // Elegir C.C Compra / C.C Venta hace que la ficha herede la
     // configuración de esa cuenta (DEC-2). Solo se rellenan
     // campos en fichas NUEVAS: al editar no se pisan los datos
@@ -707,6 +799,48 @@ export default {
 .toolbar { display: flex; justify-content: flex-end; margin: 12px 0 8px; }
 .count { color: var(--text-secondary); font-size: 0.8rem; }
 
+/* Paginación del listado (solo la página actual se pinta en la tabla) */
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-weak);
+}
+.pag-info { color: var(--text-secondary); font-size: 0.8rem; }
+.pag-botones { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pag-btn {
+  min-width: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+.pag-btn:hover:not(:disabled):not(.activo) { border-color: var(--primary); }
+.pag-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pag-btn.activo {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+.pag-puntos { color: var(--text-secondary); padding: 0 2px; }
+.pag-por {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.pag-select { width: auto; padding: 5px 8px; font-size: 0.8rem; }
+
 /* Código clicable: filtra la rama del plan (1 -> 1.1 ... 1.2). */
 .codigo-btn {
   background: none;
@@ -874,5 +1008,6 @@ export default {
 }
 @media (max-width: 620px) {
   .filtros, .grid { grid-template-columns: 1fr; }
+  .paginacion { justify-content: center; }
 }
 </style>
