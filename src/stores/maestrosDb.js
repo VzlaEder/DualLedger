@@ -661,6 +661,10 @@ function aPlanoAsiento(a) {
     totalHaber: Number(a.totalHaber) || 0,
     cuadrado: !!a.cuadrado,
     estado: a.estado || 'generado',
+    // Marca de asiento editado a mano: la regeneración desde el
+    // documento lo respeta y ya no lo sobrescribe.
+    modificado: !!a.modificado,
+    modificadoEn: a.modificadoEn || '',
     creadoEn: a.creadoEn || new Date().toISOString(),
     actualizadoEn: new Date().toISOString()
   }

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import {
   validarAsientoManual,
   crearAsientoManual,
+  editarAsiento,
   ambitoDeAsiento,
   libroDiario
 } from '../src/services/contabilizar.js'
@@ -232,5 +233,77 @@ describe('ambitoDeAsiento con asientos manuales', () => {
     const soloCompras = libroDiario([manual, compra], { ambito: 'compras' })
     assert.equal(soloCompras[0].asientos.length, 1)
     assert.equal(soloCompras[0].asientos[0].uid, 'compras:doc-1')
+  })
+})
+
+// ============================================================
+// Edición de un asiento existente (punto 8)
+// ============================================================
+describe('editarAsiento', () => {
+  const original = {
+    uid: 'compras:doc-9',
+    tipo: 'compras',
+    ambito: 'compras',
+    fecha: '2026-12-01',
+    numeroDocumento: 'FC-000123',
+    proveedor: 'Proveedor C.A.',
+    rif: 'J-12345678-9',
+    descripcion: 'Compra de materiales',
+    origen: 'compras',
+    uidOrigen: 'doc-9',
+    lineas: [
+      { cuenta: '1.1.1.01.001', debe: 100, haber: 0, concepto: 'Compra de materiales' },
+      { cuenta: '2.1.1.01.001', debe: 0, haber: 100, concepto: 'Compra de materiales' }
+    ],
+    totalDebe: 100,
+    totalHaber: 100,
+    cuadrado: true,
+    estado: 'contabilizado',
+    creadoEn: '2026-12-01T10:00:00.000Z'
+  }
+
+  test('cambia fecha, concepto e importes conservando identidad', () => {
+    const e = editarAsiento(original, {
+      fecha: '2026-12-15',
+      concepto: 'Corregido',
+      lineas: [
+        linea('1.1.1.01.001', 250, 0),
+        linea('2.1.1.01.001', 0, 250)
+      ]
+    })
+    // Identidad intacta
+    assert.equal(e.uid, 'compras:doc-9')
+    assert.equal(e.numeroDocumento, 'FC-000123')
+    assert.equal(e.origen, 'compras')
+    assert.equal(e.estado, 'contabilizado')
+    // Cambios aplicados
+    assert.equal(e.fecha, '2026-12-15')
+    assert.equal(e.descripcion, 'Corregido')
+    assert.equal(e.totalDebe, 250)
+    assert.equal(e.totalHaber, 250)
+    assert.equal(e.lineas[0].concepto, 'Corregido')
+  })
+
+  test('queda marcado como modificado (la regeneración lo respeta)', () => {
+    const e = editarAsiento(original, VALIDA)
+    assert.equal(e.modificado, true)
+    assert.ok(e.modificadoEn)
+  })
+
+  test('el asiento debe seguir cuadrando', () => {
+    assert.throws(
+      () => editarAsiento(original, {
+        fecha: '2026-12-15',
+        concepto: 'Mal',
+        lineas: [linea('1.1.1.01.001', 100, 0), linea('2.1.1.01.001', 0, 50)]
+      }),
+      /cuadrar/
+    )
+  })
+
+  test('rechaza entrada inválida sin tocar el original', () => {
+    assert.throws(() => editarAsiento(original, { fecha: '', concepto: '', lineas: [] }))
+    assert.equal(original.modificado, undefined)
+    assert.equal(original.fecha, '2026-12-01')
   })
 })

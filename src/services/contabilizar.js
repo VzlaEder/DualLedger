@@ -898,6 +898,42 @@ export function crearAsientoManual(entrada = {}) {
 }
 
 /**
+ * Aplica una edición manual sobre un asiento ya existente.
+ * Conserva la identidad (uid, tipo, ámbito, documento, origen y
+ * estado) y solo cambia fecha, concepto e importes. Queda marcado
+ * como `modificado`: así la regeneración desde el documento ya no
+ * lo sobrescribe. Lanza Error si la entrada no valida.
+ *
+ * @param {object} original asiento persistido
+ * @param {{fecha: string, concepto: string, lineas: Array}} entrada
+ * @returns {object} asiento listo para guardarAsiento()
+ */
+export function editarAsiento(original = {}, entrada = {}) {
+  const { valido, errores, totalDebe, totalHaber } = validarAsientoManual(entrada)
+  if (!valido) throw new Error(errores[0])
+
+  const concepto = String(entrada.concepto).trim()
+  const lineas = (entrada.lineas || []).map((l) => ({
+    cuenta: String(l.cuenta || '').trim(),
+    debe: red(num(l.debe)),
+    haber: red(num(l.haber)),
+    concepto
+  }))
+
+  return {
+    ...original,
+    fecha: String(entrada.fecha),
+    descripcion: concepto,
+    lineas,
+    totalDebe,
+    totalHaber,
+    cuadrado: true,
+    modificado: true,
+    modificadoEn: new Date().toISOString()
+  }
+}
+
+/**
  * Deriva el Libro Diario desde los asientos.
  * Es una VISTA: ordena por fecha, acumulaDebe/Haber por día y no
  * guarda nada propio. Así el diario nunca puede divergir del asiento.

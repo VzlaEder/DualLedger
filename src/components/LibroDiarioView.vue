@@ -100,6 +100,22 @@
                   <td :rowspan="a.lineas.length" class="tipo">
                     <span class="chip" :class="'chip-' + ambitoDe(a)">{{ tipoLabel(a.tipo) }}</span>
                     <span class="doc">{{ a.numeroDocumento }}</span>
+                    <button
+                      v-if="puedeEditar"
+                      type="button"
+                      class="btn btn-editar"
+                      title="Editar este asiento"
+                      @click="abrirEdicion(a)"
+                    >
+                      ✎ Editar
+                    </button>
+                    <span
+                      v-if="a.modificado"
+                      class="tag-editado"
+                      :title="a.modificadoEn ? 'Editado el ' + fechaLarga(a.modificadoEn.slice(0, 10)) : 'Editado manualmente'"
+                    >
+                      Editado
+                    </span>
                   </td>
                   <td :rowspan="a.lineas.length" class="doc-tercero">
                     {{ a.proveedor || '—' }}
@@ -120,7 +136,7 @@
     <!-- ===== Asiento manual (sin factura) ===== -->
     <div v-if="modalManual" class="modal-backdrop" @click.self="cerrarManual">
       <div class="modal modal-wide">
-        <h3>Asiento manual</h3>
+        <h3>{{ editandoUid ? 'Editar asiento' : 'Asiento manual' }}</h3>
         <p class="modal-hint">
           Para movimientos que no tienen factura (nómina, gasto suelto, ajuste).
           Al guardarlo entra al Libro Diario y a sus exportaciones.
@@ -232,12 +248,17 @@
 import ReportHeader from './ReportHeader.vue'
 import AccountSelector from './AccountSelector.vue'
 import { canModulo } from '../utils/auth.js'
-import { showToast } from '../utils/dialog.js'
-import { ambitoDeAsiento, validarAsientoManual, crearAsientoManual } from '../services/contabilizar.js'
+import { showToast, showConfirm } from '../utils/dialog.js'
+import {
+  ambitoDeAsiento,
+  validarAsientoManual,
+  crearAsientoManual,
+  editarAsiento
+} from '../services/contabilizar.js'
 import { sincronizarAsientos } from '../services/asientos.js'
 import { refrescarJerarquia } from '../services/planCuentas.js'
 import { listarDocumentos } from '../services/compras.js'
-import { getNominas, getNominaLineas, getCuentas, guardarAsiento } from '../stores/maestrosDb.js'
+import { getNominas, getNominaLineas, getCuentas, getAsiento, guardarAsiento } from '../stores/maestrosDb.js'
 
 const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -279,6 +300,8 @@ export default {
       // Tras el primer intento de guardar se pinta en rojo lo que falta
       // (sin párrafo de advertencias).
       intentoManual: false,
+      // uid del asiento que se está editando ('' = alta nueva)
+      editandoUid: '',
       cuentas: [],
       manual: { fecha: '', concepto: '', lineas: [nuevaLinea(), nuevaLinea()] }
     }
@@ -289,6 +312,9 @@ export default {
     },
     puedeCrear() {
       return canModulo('contabilidad', 'crear')
+    },
+    puedeEditar() {
+      return canModulo('contabilidad', 'editar')
     },
     totManualDebe() {
       return red(this.manual.lineas.reduce((s, l) => s + numv(l.debe), 0))
@@ -425,6 +451,7 @@ export default {
     abrirManual() {
       this.errorManual = ''
       this.intentoManual = false
+      this.editandoUid = ''
       this.manual = {
         fecha: new Date().toISOString().slice(0, 10),
         concepto: '',
@@ -440,6 +467,30 @@ export default {
           .catch(() => { this.cuentas = [] })
       }
     },
+    /**
+     * Abre el mismo modal en modo edición con las líneas del asiento.
+     * Si ya está contabilizado pide confirmación antes de tocarlo.
+     */
+    async abrirEdicion(a) {
+      if (a.estado === 'contabilizado') {
+        const ok = await showConfirm(
+          'Este asiento ya está contabilizado. ¿Quieres editarlo de todos modos?',
+          { title: 'Editar asiento', confirmText: 'Sí, editar' }
+        )
+        if (!ok) return
+      }
+      this.abrirManual()
+      this.editandoUid = a.uid
+      this.manual = {
+        fecha: a.fecha || '',
+        concepto: a.descripcion || '',
+        lineas: (a.lineas || []).map((l) => ({
+          cuenta: l.cuenta || '',
+          debe: l.debe || 0,
+          haber: l.haber || 0
+        }))
+      }
+    },
     agregarLinea() {
       this.manual.lineas.push(nuevaLinea())
     },
@@ -450,6 +501,7 @@ export default {
       this.modalManual = false
       this.errorManual = ''
       this.intentoManual = false
+      this.editandoUid = ''
     },
     // Pinta la línea en rojo si le falta la cuenta o el importe.
     lineaConError(i) {
@@ -472,10 +524,18 @@ export default {
       this.errorManual = ''
       let asiento
       try {
-        asiento = crearAsientoManual({
-          ...this.manual,
-          numeroDocumento: this.siguienteNumeroManual()
-        })
+        if (this.editandoUid) {
+          // Edición: parte del asiento guardado y conserva su
+          // identidad (uid, documento, origen y estado).
+          const original = await getAsiento(this.editandoUid)
+          if (!original) throw new Error('Este asiento ya no existe en la base.')
+          asiento = editarAsiento(original, this.manual)
+        } else {
+          asiento = crearAsientoManual({
+            ...this.manual,
+            numeroDocumento: this.siguienteNumeroManual()
+          })
+        }
       } catch (e) {
         this.errorManual = e.message || 'Revisa el formulario del asiento.'
         return
@@ -484,8 +544,13 @@ export default {
       this.guardandoManual = true
       try {
         await guardarAsiento(asiento)
-        showToast('Asiento manual guardado en el Libro Diario')
+        showToast(
+          this.editandoUid
+            ? 'Asiento actualizado en el Libro Diario'
+            : 'Asiento manual guardado en el Libro Diario'
+        )
         this.modalManual = false
+        this.editandoUid = ''
         await this.cargar()
       } catch (e) {
         this.errorManual = 'No se pudo guardar: ' + (e.message || e)
@@ -677,6 +742,31 @@ export default {
 .chip-ventas { background: rgba(15, 157, 88, 0.14); color: var(--success); }
 .chip-manual { background: rgba(180, 83, 9, 0.14); color: #b45309; }
 .doc { font-size: 0.74rem; color: var(--text-secondary); word-break: break-all; }
+/* Botón de edición por asiento (punto 8) */
+.btn-editar {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s;
+}
+.btn-editar:hover { border-color: var(--primary); color: var(--primary); }
+/* Marca de asiento editado a mano */
+.tag-editado {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #b45309;
+  background: rgba(180, 83, 9, 0.12);
+  border-radius: 999px;
+  padding: 1px 7px;
+  letter-spacing: 0.02em;
+}
 .cuenta { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 0.8rem; }
 .doc-tercero { font-size: 0.8rem; }
 .doc-tercero .rif {

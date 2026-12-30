@@ -23,6 +23,7 @@ import {
   ambitoDeAsiento
 } from './contabilizar.js'
 import {
+  getAsiento,
   getAsientos,
   getAsientosPorOrigen,
   guardarAsientos,
@@ -36,6 +37,8 @@ import {
  *
  * - Un documento ya guardado con asiento se SOBRESCRIBE (mismo uid),
  *   conservando su estado 'contabilizado'/'anulado' si lo tenía.
+ * - Un asiento EDITADO a mano no se toca: queda tal como lo dejó el
+ *   usuario (va marcado con `modificado` y esto lo respeta).
  * - Un documento nuevo añade su asiento.
  * - Si al corregir una factura desaparece una retención, su asiento
  *   se elimina: no quedan filas huérfanas en el Libro Diario.
@@ -48,7 +51,17 @@ import {
  */
 export async function generarYGuardarAsientos(documentos, nominas, opciones = {}) {
   const { asientos, errores } = generarAsientosPeriodo(documentos, nominas, opciones)
-  await guardarAsientos(asientos)
+
+  // Los asientos que el usuario editó a mano quedan como están: ya
+  // no se regeneran desde el documento (él lo confirmó al editarlos).
+  const editados = new Set()
+  for (const a of asientos) {
+    try {
+      const previo = await getAsiento(a.uid)
+      if (previo && previo.modificado) editados.add(a.uid)
+    } catch { /* sin IndexedDB no hay nada que preservar */ }
+  }
+  await guardarAsientos(asientos.filter((a) => !editados.has(a.uid)))
 
   // Limpieza de huérfanos por origen: lo que existía para un documento
   // y ya no se genera (p. ej. se quitó la retención) se borra.
