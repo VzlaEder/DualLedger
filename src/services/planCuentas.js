@@ -384,6 +384,11 @@ function aplicarMovimiento(lista, codigo, nuevoCodigo, posicion) {
     }
   }
 
+  // Cuentas cabecera inmutables: no se mueven ni se reordenan. Va
+  // después de las comprobaciones estructurales para que ciclo y
+  // niveles sigan respondiendo con su mensaje propio.
+  if (tieneHijos(lista, codigo)) return rechazoCabecera(lista, codigo)
+
   let nuevas = lista
   if (cambios.length) {
     const mapa = new Map(cambios.map((x) => [x.desde, x.hasta]))
@@ -440,15 +445,46 @@ export function crearCuenta(cuentas, form = {}) {
 }
 
 /**
+ * ¿Tiene subcuentas? (La cuenta es cabecera / "madre" del grupo.)
+ */
+function tieneHijos(lista, codigo) {
+  const cod = texto(codigo)
+  return lista.some((c) => c.codigoPadre === cod)
+}
+
+// Las cuentas cabecera son inmutables: solo se crean y se les
+// agregan subcuentas. Protección aplicada en editar, mover,
+// reordenar y eliminar (decisión del equipo).
+function errorCabecera(cod) {
+  return (
+    `${cod} es una cuenta cabecera (tiene subcuentas): es inmutable. ` +
+    'Solo se puede crear y agregarle subcuentas.'
+  )
+}
+
+function rechazoCabecera(lista, codigo, extra = {}) {
+  return {
+    ok: false,
+    motivo: 'cabecera_protegida',
+    error: errorCabecera(codigo),
+    cuentas: lista,
+    ...extra
+  }
+}
+
+/**
  * Edita los datos de una cuenta SIN tocar su código (DEC-1: el
  * código es la identidad). Si llega un `codigo` distinto, se trata
  * como reapadronar y se delega en la misma máquina que "Mover a…".
+ *
+ * Las cuentas cabecera no se editan (ni siquiera para reapadronar).
  */
 export function editarCuenta(cuentas, codigo, cambios = {}) {
   const lista = cuentas || []
   const cod = texto(codigo)
   const idx = lista.findIndex((c) => c.codigo === cod)
   if (idx < 0) return { ok: false, error: `No existe la cuenta ${cod}.`, cuentas: lista }
+  if (tieneHijos(lista, cod)) return rechazoCabecera(lista, cod)
 
   const destino = texto(cambios.codigo)
   if (destino && destino !== cod) {
@@ -597,17 +633,19 @@ export function eliminarCuenta(cuentas, codigos, { referencias = {}, reasignarA 
 
   const set = new Set(objetivos)
 
-  // Guarda 1: subcuentas que quedarían huérfanas.
-  const colgando = lista.filter((c) => c.codigoPadre && set.has(c.codigoPadre) && !set.has(c.codigo))
-  if (colgando.length) {
-    return {
-      ok: false,
-      motivo: 'con_hijos',
-      error: `La cuenta tiene ${colgando.length} subcuenta(s); inclúyelas en el mismo borrado.`,
-      hijos: colgando.map((c) => c.codigo),
-      cuentas: lista,
-      referencias
-    }
+  // Guarda 1: las cuentas cabecera son inmutables: no se eliminan
+  // (ni siquiera en cascada explícita con sus subcuentas).
+  const protegidas = objetivos.filter((cod) => tieneHijos(lista, cod))
+  if (protegidas.length) {
+    const hijos = lista.filter((c) => protegidas.includes(c.codigoPadre)).map((c) => c.codigo)
+    return rechazoCabecera(lista, protegidas.join(', '), {
+      hijos,
+      referencias,
+      error:
+        protegidas.length === 1
+          ? `${protegidas[0]} es una cuenta cabecera (tiene subcuentas): es inmutable y no se puede eliminar.`
+          : `${protegidas.join(', ')} son cuentas cabecera: inmutables, no se pueden eliminar.`
+    })
   }
 
   // Guarda 2: referencias vivas en otros maestros.
@@ -669,21 +707,108 @@ function reescribirUsos(referencias, set, destino) {
 // Filtro de la vista
 // ------------------------------------------------------------
 
-export function filtrarCuentas(cuentas, filtros = {}) {
+// ¿Pasa una cuenta los filtros de la vista? Compartido por
+// `filtrarCuentas` (tabla plana) y `filasVisiblesArbol` (árbol).
+export function coincideFiltro(c, filtros = {}) {
   const f = filtros || {}
-  const q = texto(f.busqueda).toLowerCase()
+  const q = texto(f.busqueda).toLowerCase().trim()
+  if (q && !texto(c.codigo).toLowerCase().includes(q) && !texto(c.nombre).toLowerCase().includes(q)) {
+    return false
+  }
+  if (f.nivel != null && f.nivel !== '' && Number(c.nivel) !== Number(f.nivel)) return false
+  if (f.grupo && texto(c.grupo) !== texto(f.grupo)) return false
+  if (f.soloMovimiento && !c.esMovimiento) return false
+  if (f.soloInactivas && c.activa !== false) return false
+  if (f.ocultarInactivas && c.activa === false) return false
+  return true
+}
 
-  return (cuentas || []).filter((c) => {
-    if (q && !texto(c.codigo).toLowerCase().includes(q) && !texto(c.nombre).toLowerCase().includes(q)) {
-      return false
+// ¿Hay algún filtro activo? Decide entre el modo árbol manual
+// (ramas `expandidos`) y el modo búsqueda (ruta automática).
+export function hayFiltroActivo(filtros = {}) {
+  const f = filtros || {}
+  return Boolean(
+    texto(f.busqueda).trim() ||
+      (f.nivel != null && f.nivel !== '') ||
+      f.grupo ||
+      f.soloMovimiento ||
+      f.soloInactivas ||
+      f.ocultarInactivas
+  )
+}
+
+export function filtrarCuentas(cuentas, filtros = {}) {
+  return (cuentas || []).filter((c) => coincideFiltro(c, filtros))
+}
+
+/**
+ * Filas visibles de la vista con árbol colapsable (§6.2):
+ *
+ * · Sin filtros: solo se desciende por las ramas en `expandidos`
+ *   (colapsado por defecto → se ven las raíces del plan).
+ * · Con filtros: se muestra una cuenta si coincide o si algún
+ *   descendiente coincide (los padres quedan como contexto de la
+ *   ruta) y NO depende del estado de expansión.
+ *
+ * Cada fila sale con `profundidad` (para la sangría) y `coincide`
+ * (false = es contexto de ruta, no pasó el filtro).
+ */
+export function filasVisiblesArbol(cuentas, { expandidos = null, filtros = {} } = {}) {
+  const lista = cuentas || []
+  const nodos = new Map()
+  for (const c of lista) nodos.set(c.codigo, c)
+
+  // Hijos por padre (con el mismo orden que la tabla: `orden` y
+  // luego código natural).
+  const hijos = new Map()
+  for (const c of lista) {
+    const k = c.codigoPadre || ''
+    if (!hijos.has(k)) hijos.set(k, [])
+    hijos.get(k).push(c)
+  }
+  const ordenar = (arr) => arr.sort((a, b) => (a.orden - b.orden) || compararCodigos(a.codigo, b.codigo))
+  for (const arr of hijos.values()) ordenar(arr)
+
+  // Raíces: nivel 1 o cuyo padre no exista en el plan (huérfana
+  // de una importación incompleta) — mismo criterio que planAJerarquia.
+  const raices = lista.filter((c) => !c.codigoPadre || !nodos.has(c.codigoPadre))
+  ordenar(raices)
+
+  const hayFiltro = hayFiltroActivo(filtros)
+  const abiertos = expandidos instanceof Set ? expandidos : new Set(expandidos || [])
+
+  // Coincide la rama: la cuenta o algún descendiente (memoizado).
+  const rama = new Set()
+  const propias = new Set()
+  const calcular = (c) => {
+    const propia = coincideFiltro(c, filtros)
+    if (propia) propias.add(c.codigo)
+    let hay = propia
+    for (const h of hijos.get(c.codigo) || []) {
+      if (calcular(h)) hay = true
     }
-    if (f.nivel != null && f.nivel !== '' && Number(c.nivel) !== Number(f.nivel)) return false
-    if (f.grupo && texto(c.grupo) !== texto(f.grupo)) return false
-    if (f.soloMovimiento && !c.esMovimiento) return false
-    if (f.soloInactivas && c.activa !== false) return false
-    if (f.ocultarInactivas && c.activa === false) return false
-    return true
-  })
+    if (hay) rama.add(c.codigo)
+    return hay
+  }
+  for (const r of raices) calcular(r)
+
+  const salida = []
+  const visitar = (codigo, profundidad) => {
+    for (const h of hijos.get(codigo) || []) {
+      if (hayFiltro && !rama.has(h.codigo)) continue
+      salida.push({ ...h, profundidad, coincide: hayFiltro ? propias.has(h.codigo) : true })
+      // Con filtro se desciende siempre (los hijos ya se encargan
+      // de filtrarse); a mano, solo si la rama está abierta.
+      if (hayFiltro || abiertos.has(h.codigo)) visitar(h.codigo, profundidad + 1)
+    }
+  }
+
+  for (const r of raices) {
+    if (hayFiltro && !rama.has(r.codigo)) continue
+    salida.push({ ...r, profundidad: 1, coincide: hayFiltro ? propias.has(r.codigo) : true })
+    if (hayFiltro || abiertos.has(r.codigo)) visitar(r.codigo, 2)
+  }
+  return salida
 }
 
 // ------------------------------------------------------------

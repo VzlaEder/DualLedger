@@ -17,6 +17,8 @@ import {
   repararReferencias,
   eliminarCuenta,
   filtrarCuentas,
+  filasVisiblesArbol,
+  hayFiltroActivo,
   exportarCsv,
   exportarXlsx,
   corregirPlan,
@@ -291,6 +293,29 @@ test('editarCuenta sobre una cuenta inexistente falla sin romper', () => {
   assert.equal(r.cuentas.length, plan.length)
 })
 
+test('editarCuenta rechaza editar una cuenta cabecera (inmutable)', () => {
+  const plan = planBase()
+  const r = editarCuenta(plan, '6.1.1.05', { nombre: 'NOMBRE NUEVO' })
+
+  assert.equal(r.ok, false)
+  assert.equal(r.motivo, 'cabecera_protegida')
+  assert.match(r.error, /inmutable/)
+  assert.equal(
+    r.cuentas.find((c) => c.codigo === '6.1.1.05').nombre,
+    'GASTOS ADMINISTRATIVOS',
+    'el nombre original no cambia'
+  )
+})
+
+test('editarCuenta rechaza reapadronar una cuenta cabecera', () => {
+  const plan = planBase()
+  const r = editarCuenta(plan, '6.1.1.05', { codigo: '1.1.1.05' })
+
+  assert.equal(r.ok, false)
+  assert.equal(r.motivo, 'cabecera_protegida')
+  assert.deepEqual(codigos(r.cuentas), codigos(plan))
+})
+
 // ---------------------------------------------------------------------
 // moverCuenta — cascada de códigos
 // ---------------------------------------------------------------------
@@ -312,33 +337,30 @@ test('moverCuenta recoloca la cuenta bajo el nuevo padre conservando su segmento
   assert.deepEqual(r.cambios, [{ desde: '6.1.1.05.008', hasta: '1.1.1.01.008' }])
 })
 
-test('moverCuenta arrastra toda la rama en cascada', () => {
+test('moverCuenta rechaza mover una cuenta cabecera (inmutable)', () => {
   const plan = planBase()
   const r = moverCuenta(plan, { codigo: '6.1.1.05', nuevoPadre: '1.1.1' })
 
-  assert.equal(r.ok, true, r.error)
-  const lista = codigos(r.cuentas)
-
-  assert.ok(lista.includes('1.1.1.05'), 'la cabecera se reapadrona')
-  assert.ok(lista.includes('1.1.1.05.008'), 'hijo reapadronado')
-  assert.ok(lista.includes('1.1.1.05.009'), 'hijo reapadronado')
-  assert.ok(!lista.includes('6.1.1.05'))
-  assert.ok(!lista.includes('6.1.1.05.008'))
-  assert.equal(r.cambios.length, 3, 'cabecera + 2 hijos')
-
-  const hijo = r.cuentas.find((c) => c.codigo === '1.1.1.05.008')
-  assert.equal(hijo.codigoPadre, '1.1.1.05', 'la jerarquía interna de la rama se conserva')
-  assert.equal(hijo.nivel, 5)
+  assert.equal(r.ok, false)
+  assert.equal(r.motivo, 'cabecera_protegida')
+  assert.match(r.error, /inmutable/)
+  assert.deepEqual(codigos(r.cuentas), codigos(plan), 'no cambia nada')
 })
 
 test('moverCuenta actualiza esMovimiento de los padres de origen y destino', () => {
-  const plan = planBase()
-  const r = moverCuenta(plan, { codigo: '6.1.1.05', nuevoPadre: '1.1.1' })
+  const plan = refrescarJerarquia([
+    ...planBase().map(({ codigo, nombre }) => ({ codigo, nombre })),
+    { codigo: '1.2', nombre: 'OTROS ACTIVOS' }
+  ])
+  // Se mueve una HOJA (las cabeceras son inmutables): 1.1.1.01
+  // pierde su única subcuenta y 1.2 gana una.
+  const r = moverCuenta(plan, { codigo: '1.1.1.01.001', nuevoPadre: '1.2' })
 
-  // El origen (6.1.1) queda sin hijos → pasa a hoja.
-  assert.equal(r.cuentas.find((c) => c.codigo === '6.1.1').esMovimiento, true)
-  // El destino (1.1.1) gana hijos → sigue siendo cabecera.
-  assert.equal(r.cuentas.find((c) => c.codigo === '1.1.1').esMovimiento, false)
+  assert.equal(r.ok, true, r.error)
+  // El origen (1.1.1.01) queda sin hijos → pasa a hoja.
+  assert.equal(r.cuentas.find((c) => c.codigo === '1.1.1.01').esMovimiento, true)
+  // El destino (1.2) gana subcuenta → pasa a cabecera.
+  assert.equal(r.cuentas.find((c) => c.codigo === '1.2').esMovimiento, false)
 })
 
 test('moverCuenta rechaza colgarse de un descendiente (ciclo)', () => {
@@ -414,6 +436,15 @@ test('reordenarCuentas respeta los límites de la posición', () => {
     .filter((c) => c.codigoPadre === '6.1.1.05')
     .sort((a, b) => a.orden - b.orden)
   assert.deepEqual(hermanos.map((c) => c.codigo), ['6.1.1.05.009', '6.1.1.05.008'], 'va al final')
+})
+
+test('reordenarCuentas rechaza reordenar una cuenta cabecera (inmutable)', () => {
+  const plan = planBase()
+  const r = reordenarCuentas(plan, '6.1.1.05', 0)
+
+  assert.equal(r.ok, false)
+  assert.equal(r.motivo, 'cabecera_protegida')
+  assert.deepEqual(codigos(r.cuentas), codigos(plan), 'no cambia nada')
 })
 
 // ---------------------------------------------------------------------
@@ -493,25 +524,23 @@ test('CAMPOS_REFERENCIA cubre las 4 tablas del §4', () => {
 // eliminarCuenta — guardas del §4
 // ---------------------------------------------------------------------
 
-test('eliminarCuenta rechaza si tiene subcuentas fuera del lote', () => {
+test('eliminarCuenta rechaza eliminar una cuenta cabecera (inmutable)', () => {
   const plan = planBase()
   const r = eliminarCuenta(plan, ['6.1.1.05'])
 
   assert.equal(r.ok, false)
-  assert.equal(r.motivo, 'con_hijos')
-  assert.deepEqual(r.hijos, ['6.1.1.05.008', '6.1.1.05.009'])
+  assert.equal(r.motivo, 'cabecera_protegida')
+  assert.match(r.error, /inmutable/)
   assert.equal(r.cuentas.length, plan.length)
 })
 
-test('eliminarCuenta admite el borrado en cascada explícito', () => {
+test('eliminarCuenta rechaza el borrado en cascada de una cabecera', () => {
   const plan = planBase()
   const r = eliminarCuenta(plan, ['6.1.1.05', '6.1.1.05.008', '6.1.1.05.009'])
 
-  assert.equal(r.ok, true, r.error)
-  assert.ok(!codigos(r.cuentas).includes('6.1.1.05'))
-  assert.equal(r.cuentas.length, plan.length - 3)
-  // 6.1.1 queda sin hijos → ahora es hoja.
-  assert.equal(r.cuentas.find((c) => c.codigo === '6.1.1').esMovimiento, true)
+  assert.equal(r.ok, false)
+  assert.equal(r.motivo, 'cabecera_protegida', 'ni siquiera con las subcuentas en el lote')
+  assert.equal(r.cuentas.length, plan.length, 'no borra nada')
 })
 
 test('eliminarCuenta rechaza si está referenciada y no se indica qué hacer', () => {
@@ -598,6 +627,92 @@ test('filtrarCuentas distingue inactivas', () => {
   assert.equal(filtrarCuentas(plan, { soloInactivas: true }).length, 1)
   assert.equal(filtrarCuentas(plan, { ocultarInactivas: true }).length, plan.length - 1)
   assert.equal(filtrarCuentas(plan, {}).length, plan.length, 'por defecto se ven todas (auditoría)')
+})
+
+// ---------------------------------------------------------------------
+// filasVisiblesArbol — árbol colapsable de la vista
+// ---------------------------------------------------------------------
+
+test('filasVisiblesArbol sin filtros y sin expandir muestra solo las raíces', () => {
+  const filas = filasVisiblesArbol(planBase())
+  assert.deepEqual(filas.map((f) => f.codigo), ['1', '6'])
+  assert.ok(filas.every((f) => f.coincide && f.profundidad === 1))
+})
+
+test('filasVisiblesArbol desciende solo por las ramas abiertas', () => {
+  const plan = planBase()
+
+  // Las raíces siempre se ven; solo desciende la rama abierta.
+  const una = filasVisiblesArbol(plan, { expandidos: new Set(['1']) })
+  assert.deepEqual(una.map((f) => f.codigo), ['1', '1.1', '6'])
+
+  const dos = filasVisiblesArbol(plan, { expandidos: new Set(['1', '1.1']) })
+  assert.deepEqual(dos.map((f) => f.codigo), ['1', '1.1', '1.1.1', '6'])
+
+  // Abrir 6.1 sin abrir 6 no muestra nada de esa rama.
+  const cerrada = filasVisiblesArbol(plan, { expandidos: new Set(['6.1']) })
+  assert.deepEqual(cerrada.map((f) => f.codigo), ['1', '6'])
+})
+
+test('filasVisiblesArbol con búsqueda arma la ruta hasta las coincidencias', () => {
+  const plan = planBase()
+  const filas = filasVisiblesArbol(plan, { filtros: { busqueda: 'publicidad' } })
+
+  assert.deepEqual(filas.map((f) => f.codigo), ['6', '6.1', '6.1.1', '6.1.1.05', '6.1.1.05.008'])
+  const contexto = filas.filter((f) => !f.coincide).map((f) => f.codigo)
+  assert.deepEqual(contexto, ['6', '6.1', '6.1.1', '6.1.1.05'], 'los padres son contexto')
+  assert.ok(filas.find((f) => f.codigo === '6.1.1.05.008').coincide)
+  // El hermano .009 (Transporte) no coincide y no tiene hijos → fuera.
+  assert.ok(!filas.some((f) => f.codigo === '6.1.1.05.009'))
+})
+
+test('filasVisiblesArbol con búsqueda no despliega hijos de una coincidencia', () => {
+  const plan = planBase()
+  const filas = filasVisiblesArbol(plan, { filtros: { busqueda: 'efectivo' } })
+
+  // Coinciden 1.1.1 y 1.1.1.01 (nombre); su hijo .001 "Cajas Y
+  // Bancos" no y la raíz queda como contexto.
+  assert.deepEqual(filas.map((f) => f.codigo), ['1', '1.1', '1.1.1', '1.1.1.01'])
+  assert.ok(filas.find((f) => f.codigo === '1.1.1.01').coincide)
+  assert.ok(!filas.find((f) => f.codigo === '1').coincide, 'la raíz es contexto')
+  assert.ok(!filas.some((f) => f.codigo === '1.1.1.01.001'), 'el hijo no coincide')
+})
+
+test('filasVisiblesArbol con filtro de nivel deja los padres como contexto', () => {
+  const plan = planBase()
+  const filas = filasVisiblesArbol(plan, { filtros: { nivel: '5' } })
+
+  // El planBase completo: todas las hojas + su ruta (11 cuentas),
+  // sin depender del estado de expansión.
+  assert.equal(filas.length, plan.length)
+  assert.ok(filas.every((f) => !f.coincide || f.nivel === 5))
+  assert.ok(filas.filter((f) => !f.coincide).every((f) => f.nivel < 5))
+})
+
+test('filasVisiblesArbol ignora la expansión cuando hay filtros', () => {
+  const plan = planBase()
+  const sinAbrir = filasVisiblesArbol(plan, { filtros: { busqueda: 'publicidad' } })
+  const conAbiertas = filasVisiblesArbol(plan, {
+    expandidos: new Set(['1']),
+    filtros: { busqueda: 'publicidad' }
+  })
+  assert.deepEqual(conAbiertas.map((f) => f.codigo), sinAbrir.map((f) => f.codigo))
+})
+
+test('filasVisiblesArbol sin coincidencias devuelve vacío', () => {
+  const filas = filasVisiblesArbol(planBase(), { filtros: { busqueda: 'zzz-no-existe' } })
+  assert.deepEqual(filas, [])
+})
+
+test('hayFiltroActivo detecta si hay algún filtro de la vista', () => {
+  assert.equal(hayFiltroActivo({}), false)
+  assert.equal(hayFiltroActivo({ busqueda: '  ' }), false, 'espacios no son filtro')
+  assert.equal(hayFiltroActivo({ busqueda: 'x' }), true)
+  assert.equal(hayFiltroActivo({ nivel: '' }), false)
+  assert.equal(hayFiltroActivo({ nivel: '3' }), true)
+  assert.equal(hayFiltroActivo({ grupo: '6' }), true)
+  assert.equal(hayFiltroActivo({ soloMovimiento: true }), true)
+  assert.equal(hayFiltroActivo({ soloInactivas: true }), true)
 })
 
 // ---------------------------------------------------------------------

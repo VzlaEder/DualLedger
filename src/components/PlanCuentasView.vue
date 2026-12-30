@@ -46,6 +46,20 @@
           Solo inactivas
         </label>
         <span class="count">{{ filas.length }} de {{ cuentas.length }}</span>
+        <span class="tree-btns">
+          <button
+            type="button"
+            class="btn btn-ghost"
+            :disabled="hayFiltro"
+            :title="hayFiltro ? 'Disponible al limpiar los filtros' : ''"
+            @click="expandirTodo"
+          >
+            Expandir todo
+          </button>
+          <button type="button" class="btn btn-ghost" :disabled="hayFiltro" @click="colapsarTodo">
+            Colapsar todo
+          </button>
+        </span>
       </div>
 
       <div class="stats">
@@ -64,10 +78,10 @@
             <tr>
               <th>Código</th>
               <th>Cuenta</th>
-              <th>Nivel</th>
+              <th class="col-nivel">Nivel</th>
               <th>Naturaleza</th>
               <th>Mov.</th>
-              <th>Orden</th>
+              <th class="col-orden">Orden</th>
               <th>Estado</th>
               <th></th>
             </tr>
@@ -76,36 +90,84 @@
             <tr
               v-for="c in filas"
               :key="c.codigo"
-              :class="{ 'is-parent': !c.esMovimiento, 'is-off': c.activa === false, dragging: arrastrando === c.codigo }"
-              draggable="true"
+              :class="{
+                'is-parent': !c.esMovimiento,
+                'is-off': c.activa === false,
+                'is-contexto': !c.coincide,
+                dragging: arrastrando === c.codigo
+              }"
+              :draggable="c.esMovimiento"
               @dragstart="arrastrar($event, c)"
               @dragover.prevent
               @drop="soltar($event, c)"
             >
-              <td class="mono">{{ c.codigo }}</td>
-              <td :style="{ paddingLeft: ((c.nivel - 1) * 16) + 'px' }">{{ c.nombre }}</td>
-              <td>{{ c.nivel }}</td>
+              <td class="mono">
+                <template v-for="(p, i) in partesResaltado(c.codigo)" :key="'c' + i">
+                  <mark v-if="p.hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template>
+                </template>
+              </td>
+              <td class="col-cuenta">
+                <span class="celda-cuenta" :style="{ '--n': c.nivel }">
+                  <!-- Rama: con filtro todo lo visible ya está "abierto". -->
+                  <span v-if="!c.esMovimiento && hayFiltro" class="tree-toggle is-static" aria-hidden="true">▾</span>
+                  <button
+                    v-else-if="!c.esMovimiento"
+                    type="button"
+                    class="tree-toggle"
+                    :aria-expanded="expandidos.has(c.codigo)"
+                    :aria-label="(expandidos.has(c.codigo) ? 'Colapsar ' : 'Expandir ') + c.codigo"
+                    @click="alternarRama(c)"
+                  >
+                    {{ expandidos.has(c.codigo) ? '▾' : '▸' }}
+                  </button>
+                  <span v-else class="tree-leaf" aria-hidden="true"></span>
+                  <span class="cuenta-texto">
+                    <span class="cuenta-nombre">
+                      <template v-for="(p, i) in partesResaltado(c.nombre)" :key="'n' + i">
+                        <mark v-if="p.hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template>
+                      </template>
+                    </span>
+                    <span
+                      v-if="!c.esMovimiento"
+                      class="tag tag-sub"
+                      :title="(conteoHijos.get(c.codigo) || 0) + ' subcuenta(s)'"
+                    >
+                      {{ conteoHijos.get(c.codigo) || 0 }} sub
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td class="col-nivel">{{ c.nivel }}</td>
               <td><span class="tag" :class="'nat-' + (c.naturaleza || 'A').toLowerCase()">{{ c.naturaleza || '—' }}</span></td>
               <td>{{ c.esMovimiento ? 'Sí' : '—' }}</td>
-              <td class="num">{{ c.orden }}</td>
+              <td class="num col-orden">{{ c.orden }}</td>
               <td>
                 <span class="tag" :class="c.activa === false ? 'tag-off' : 'tag-on'">
                   {{ c.activa === false ? 'Inactiva' : 'Activa' }}
                 </span>
               </td>
               <td class="row-actions">
-                <button class="btn" @click="editarCuenta(c)">Editar</button>
                 <button class="btn" @click="nuevaCuenta(c)">+ Sub</button>
-                <button class="btn btn-ghost" title="Más acciones" @click.stop="menuAbierto = menuAbierto === c.codigo ? null : c.codigo">
+                <button v-if="c.esMovimiento" class="btn" @click="editarCuenta(c)">Editar</button>
+                <button
+                  class="btn btn-ghost"
+                  title="Más acciones"
+                  @click.stop="menuAbierto = menuAbierto === c.codigo ? null : c.codigo"
+                >
                   &#8942;
                 </button>
                 <div v-if="menuAbierto === c.codigo" class="row-menu" @click.stop>
-                  <button @click="abrirMover(c)">Mover a…</button>
+                  <span v-if="!c.esMovimiento" class="menu-nota">
+                    Cabecera: solo se le agregan subcuentas
+                  </span>
+                  <button v-if="c.esMovimiento" @click="abrirMover(c)">Mover a…</button>
                   <button @click="nuevaCuenta(c)">Nueva subcuenta</button>
-                  <button @click="duplicar(c)">Duplicar</button>
+                  <button v-if="c.esMovimiento" @click="duplicar(c)">Duplicar</button>
                   <button v-if="puedeExportar" @click="exportar('csv', c)">Exportar rama</button>
-                  <button @click="alternarEstado(c)">{{ c.activa === false ? 'Activar' : 'Desactivar' }}</button>
-                  <button class="danger" @click="eliminarCuenta(c)">Eliminar</button>
+                  <button v-if="c.esMovimiento" @click="alternarEstado(c)">
+                    {{ c.activa === false ? 'Activar' : 'Desactivar' }}
+                  </button>
+                  <button v-if="c.esMovimiento" class="danger" @click="eliminarCuenta(c)">Eliminar</button>
                 </div>
               </td>
             </tr>
@@ -301,9 +363,11 @@ import {
   eliminarCuenta as eliminarCuentaSvc,
   exportarCsv,
   exportarXlsx,
-  filtrarCuentas,
+  filasVisiblesArbol,
   gruposDelPlan,
+  hayFiltroActivo,
   moverCuenta,
+  refrescarJerarquia,
   reordenarCuentas,
   repararReferencias,
   validarCuenta
@@ -362,6 +426,9 @@ export default {
       filtroGrupo: '',
       soloMovimiento: false,
       soloInactivas: false,
+      // Árbol colapsable: códigos de las cabeceras abiertas
+      // (vacío = solo las raíces del plan).
+      expandidos: new Set(),
       // Ficha
       form: null,
       config: { tipo: 'Servicio', iva: 'No aplica', paraVenta: false, grupoArticulos: '' },
@@ -388,14 +455,34 @@ export default {
     grupos() {
       return gruposDelPlan(this.cuentas)
     },
-    filas() {
-      return filtrarCuentas(this.cuentas, {
+    filtrosVista() {
+      return {
         busqueda: this.busqueda,
         nivel: this.filtroNivel,
         grupo: this.filtroGrupo,
         soloMovimiento: this.soloMovimiento,
         soloInactivas: this.soloInactivas
+      }
+    },
+    hayFiltro() {
+      return hayFiltroActivo(this.filtrosVista)
+    },
+    filas() {
+      // Árbol colapsable: a mano según `expandidos`; con filtros,
+      // ruta automática hasta las coincidencias (services/planCuentas.js).
+      return filasVisiblesArbol(this.cuentas, {
+        expandidos: this.expandidos,
+        filtros: this.filtrosVista
       })
+    },
+    // Cuántas subcuentas directas tiene cada cabecera (badge "N sub").
+    conteoHijos() {
+      const m = new Map()
+      for (const c of this.cuentas) {
+        if (!c.codigoPadre) continue
+        m.set(c.codigoPadre, (m.get(c.codigoPadre) || 0) + 1)
+      }
+      return m
     },
     stats() {
       return {
@@ -439,7 +526,10 @@ export default {
         // plan de la API de ESTA empresa, guardarlo y mostrarlo. Es la
         // misma configuración que la matriz escribe en cada empresa.
         if (!cuentas.length) cuentas = await this.descargarDelServidor()
-        this.cuentas = cuentas
+        // La API guarda en snake_case (codigo_padre, es_movimiento);
+        // el servicio y el árbol trabajan con la forma normalizada
+        // (codigoPadre, esMovimiento, nivel, grupo… derivados del código).
+        this.cuentas = refrescarJerarquia(cuentas)
       } finally {
         this.cargando = false
       }
@@ -478,6 +568,45 @@ export default {
       this.filtroGrupo = ''
       this.soloMovimiento = false
       this.soloInactivas = false
+    },
+
+    // ---------------- Árbol colapsable ----------------
+
+    // Partes de un texto para resaltar la búsqueda (sin v-html:
+    // se renderiza como nodos, sin interpretar HTML del dato).
+    partesResaltado(texto) {
+      const t = String(texto ?? '')
+      const q = this.busqueda.trim().toLowerCase()
+      if (!q) return [{ t, hit: false }]
+      const partes = []
+      const lower = t.toLowerCase()
+      let i = 0
+      for (;;) {
+        const j = lower.indexOf(q, i)
+        if (j < 0) {
+          if (i < t.length) partes.push({ t: t.slice(i), hit: false })
+          break
+        }
+        if (j > i) partes.push({ t: t.slice(i, j), hit: false })
+        partes.push({ t: t.slice(j, j + q.length), hit: true })
+        i = j + q.length
+      }
+      return partes
+    },
+
+    alternarRama(c) {
+      if (this.hayFiltro || c.esMovimiento) return
+      if (this.expandidos.has(c.codigo)) this.expandidos.delete(c.codigo)
+      else this.expandidos.add(c.codigo)
+    },
+    expandirTodo() {
+      if (this.hayFiltro) return
+      for (const c of this.cuentas) {
+        if (!c.esMovimiento) this.expandidos.add(c.codigo)
+      }
+    },
+    colapsarTodo() {
+      this.expandidos.clear()
     },
 
     // ---------------- Persistencia ----------------
@@ -704,19 +833,10 @@ export default {
       this.menuAbierto = null
       const referencias = await this.cargarReferencias()
 
-      // Guarda 1: subcuentas fuera del lote → se ofrecen en el mismo borrado.
-      let codigos = [c.codigo]
-      let r = eliminarCuentaSvc(this.cuentas, codigos, { referencias })
-      if (!r.ok && r.motivo === 'con_hijos') {
-        const ok = await showConfirm(
-          `«${c.nombre}» tiene ${r.hijos.length} subcuenta(s): ${r.hijos.join(', ')}. ` +
-            'Se eliminarán también (cascada explícita). ¿Continuar?',
-          { title: 'Eliminar rama', confirmText: 'Eliminar rama', danger: true }
-        )
-        if (!ok) return
-        codigos = [c.codigo, ...r.hijos]
-        r = eliminarCuentaSvc(this.cuentas, codigos, { referencias })
-      }
+      // Las cabeceras no llegan aquí (el menú no ofrece Eliminar) y
+      // el servicio además las rechaza (motivo `cabecera_protegida`).
+      const codigos = [c.codigo]
+      const r = eliminarCuentaSvc(this.cuentas, codigos, { referencias })
       if (!r.ok && r.motivo === 'referenciada') {
         this.borrando = { codigos, usos: r.usos, referencias, reasignarA: '' }
         return
@@ -977,6 +1097,8 @@ export default {
 }
 .check-line { display: flex; align-items: center; gap: 6px; font-size: 0.84rem; color: var(--text-secondary); }
 .count { margin-left: auto; font-size: 0.8rem; color: var(--text-secondary); }
+.tree-btns { display: inline-flex; gap: 4px; }
+.tree-btns .btn { padding: 5px 10px; font-size: 0.76rem; }
 
 .stats { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .stat {
@@ -987,7 +1109,7 @@ export default {
 .stat span { font-size: 0.74rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
 
 .table-scroll { overflow-x: auto; }
-.pc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.pc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; --sangria: 16px; }
 .pc-table th {
   text-align: left; font-size: 0.72rem; text-transform: uppercase;
   letter-spacing: 0.04em; color: var(--text-secondary);
@@ -995,8 +1117,60 @@ export default {
 }
 .pc-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .pc-table tr.is-parent td { font-weight: 600; background: rgba(15, 118, 110, 0.04); }
+/* La columna Cuenta necesita sitio para la sangría del árbol sin
+   partir los nombres cortos en dos líneas. */
+.pc-table .col-cuenta { min-width: 240px; }
 .pc-table tr.is-off td { opacity: 0.55; font-style: italic; }
 .pc-table tr.dragging { opacity: 0.4; }
+/* Fila de contexto: es la ruta hasta una coincidencia, no pasó
+   el filtro; queda atenuada para distinguirla. */
+.pc-table tr.is-contexto td { color: var(--text-secondary); font-weight: 400; }
+
+/* Árbol colapsable: chevron, sangría acotada y badge de subcuentas. */
+.tree-toggle {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.tree-toggle:hover { background: rgba(15, 118, 110, 0.12); color: #0f766e; }
+.tree-toggle.is-static { cursor: default; }
+.tree-toggle.is-static:hover { background: transparent; color: var(--text-secondary); }
+.tree-leaf { display: inline-block; min-width: 26px; vertical-align: middle; }
+/* La sangría vive en el contenedor flex de la celda para que el
+   chevron, el nombre y el badge viajen juntos al envolver. */
+.celda-cuenta {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  /* Sangría por nivel con tope: en pantallas angostas se reduce
+     vía --sangria (ver media query) para no asfixiar el nombre. */
+  padding-left: min(calc((var(--n, 1) - 1) * var(--sangria)), 72px);
+}
+.cuenta-texto { min-width: 0; }
+.cuenta-nombre { vertical-align: middle; }
+.tag-sub { margin-left: 6px; background: rgba(15, 118, 110, 0.12); color: #0f766e; }
+/* Resaltado de la búsqueda (nodos <mark> renderizados por
+   partesResaltado, nunca v-html). */
+.pc-table mark {
+  background: rgba(245, 158, 11, 0.35);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.menu-nota {
+  display: block;
+  padding: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .row-actions { position: relative; white-space: nowrap; text-align: right; }
@@ -1074,5 +1248,11 @@ export default {
   .stats { gap: 6px; }
   .stat { min-width: calc(50% - 6px); }
   .count { margin-left: 0; width: 100%; }
+  /* Árbol en móvil: sangría más fina, columnas derivadas ocultas
+     (Nivel/Orden ya se leen en el código) y targets táctiles. */
+  .pc-table { --sangria: 10px; }
+  .pc-table .col-nivel, .pc-table .col-orden { display: none; }
+  .tree-toggle { min-width: 32px; min-height: 32px; }
+  .tree-leaf { min-width: 32px; }
 }
 </style>
