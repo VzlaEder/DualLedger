@@ -79,13 +79,9 @@
         <p class="muted">Configúralas en <b>Contabilidad → Plan de Cuentas</b> antes de contabilizar.</p>
       </div>
 
-      <!-- Cuentas que el cliente aún no definió: no bloquean, solo avisan -->
-      <div v-if="cuentasPendientes.length" class="alerta-pendientes">
-        <strong>ℹ Por definir con el cliente:</strong>
-        <ul>
-          <li v-for="c in cuentasPendientes" :key="c.clave">{{ c.etiqueta }} (ej. <code>{{ c.ejemplo }}</code>) — no está en el plan de cuentas actual.</li>
-        </ul>
-      </div>
+      <!-- Aviso "Por definir con el cliente" (Nómina por pagar):
+           retirado de la vista hasta que se trabaje el módulo de nómina;
+           el cálculo sigue en validarCuentasRequeridas(). -->
 
       <div v-if="filtrados.length" class="table-scroll">
         <table class="cont-table">
@@ -258,9 +254,6 @@ export default {
     },
     cuentasFaltantes() {
       return this.validacionCuentas?.faltantes ?? []
-    },
-    cuentasPendientes() {
-      return this.validacionCuentas?.pendientes ?? []
     }
   },
   mounted() {
@@ -448,9 +441,8 @@ export default {
 .alerta-faltantes { background: rgba(234,88,12,0.1); border: 1px solid rgba(234,88,12,0.3); border-radius: 8px; padding: 12px; margin-bottom: 12px; color: #ea580c; }
 .alerta-faltantes ul { margin: 8px 0 0 18px; }
 .alerta-faltantes code { background: var(--surface); padding: 2px 4px; border-radius: 4px; font-size: 0.8em; }
-.alerta-pendientes { background: rgba(37,99,235,0.08); border: 1px solid rgba(37,99,235,0.25); border-radius: 8px; padding: 12px; margin-bottom: 12px; color: #2563eb; }
-.alerta-pendientes ul { margin: 8px 0 0 18px; }
-.alerta-pendientes code { background: var(--surface); padding: 2px 4px; border-radius: 4px; font-size: 0.8em; }
+/* Estilos del aviso "Por definir con el cliente" (nómina por pagar):
+   se re-muestran junto con ese bloque cuando toque el módulo de nómina. */
 .table-scroll { overflow-x: auto; }
 .cont-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .cont-table th, .cont-table td { text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--divider-weak); white-space: nowrap; }
