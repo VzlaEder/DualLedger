@@ -32,13 +32,14 @@
           placeholder="Nº documento, tercero, cuenta…"
         />
       </label>
-      <div class="spacer"></div>
-      <button v-if="puedeCrear" class="btn btn-primary" @click="abrirManual">
-        + Asiento manual
-      </button>
-      <button v-if="puedeExportar" class="btn btn-outline" :disabled="!filas.length" @click="exportarCSV">
-        Exportar CSV
-      </button>
+      <div class="acciones">
+        <button v-if="puedeCrear" class="btn btn-primary" @click="abrirManual">
+          + Asiento manual
+        </button>
+        <button v-if="puedeExportar" class="btn btn-outline" :disabled="!filas.length" @click="exportarCSV">
+          Exportar CSV
+        </button>
+      </div>
     </div>
 
     <div class="totales">
@@ -529,7 +530,7 @@ export default {
 <style scoped>
 .barra {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: flex-end;
   flex-wrap: wrap;
   background: var(--surface);
@@ -546,8 +547,19 @@ export default {
   color: var(--text-secondary);
   font-weight: 600;
 }
-.barra .buscar { flex: 1; min-width: 200px; }
-.barra .spacer { flex: 1; }
+.barra .input { min-width: 0; width: 100%; box-sizing: border-box; }
+.barra input[type="date"] { width: 122px; }
+.barra select.input { width: 106px; }
+.barra .buscar { flex: 1 1 120px; min-width: 110px; }
+/* Los dos botones van juntos: en una sola línea quedan junto al
+   buscador; si la línea se parte, caen a la izquierda de la
+   segunda fila (junto a los filtros, no al final). */
+.acciones {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
 .input {
   padding: 8px 10px;
   border: 1px solid var(--border);
@@ -556,6 +568,27 @@ export default {
   color: var(--text);
   font-size: 0.86rem;
 }
+
+/* Estándar de botones de la app (mismo estilo que Artículos,
+   Plan de Cuentas y el resto de módulos). */
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, filter 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--primary); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--primary); }
+.btn-outline { background: transparent; color: var(--text); }
 
 .totales {
   display: grid;
