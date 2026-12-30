@@ -649,7 +649,7 @@ function aPlanoAsiento(a) {
     uid: a.uid,
     fecha: a.fecha || '',
     tipo: a.tipo || '',
-    ambito: a.ambito === 'ventas' ? 'ventas' : 'compras',
+    ambito: a.ambito === 'ventas' || a.ambito === 'manual' ? a.ambito : 'compras',
     numeroDocumento: a.numeroDocumento || '',
     proveedor: a.proveedor || '',
     rif: a.rif || '',

@@ -20,6 +20,7 @@
           <option value="">Todos</option>
           <option value="compras">Compras</option>
           <option value="ventas">Ventas</option>
+          <option value="manual">Manual</option>
         </select>
       </label>
       <label class="buscar">
@@ -32,6 +33,9 @@
         />
       </label>
       <div class="spacer"></div>
+      <button v-if="puedeCrear" class="btn btn-primary" @click="abrirManual">
+        + Asiento manual
+      </button>
       <button v-if="puedeExportar" class="btn btn-outline" :disabled="!filas.length" @click="exportarCSV">
         Exportar CSV
       </button>
@@ -58,8 +62,8 @@
 
     <p v-if="cargando" class="muted">Cargando asientos…</p>
     <p v-else-if="!dias.length" class="muted">
-      No hay asientos para los filtros seleccionados. Registra una factura o pulsa
-      «Generar» en Contabilizar.
+      No hay asientos para los filtros seleccionados. Registra una factura, pulsa
+      «Generar» en Contabilizar o carga un asiento manual.
     </p>
 
     <div v-else class="dias">
@@ -111,17 +115,128 @@
         </table>
       </section>
     </div>
+
+    <!-- ===== Asiento manual (sin factura) ===== -->
+    <div v-if="modalManual" class="modal-backdrop" @click.self="cerrarManual">
+      <div class="modal modal-wide">
+        <h3>Asiento manual</h3>
+        <p class="modal-hint">
+          Para movimientos que no tienen factura (nómina, gasto suelto, ajuste).
+          Al guardarlo entra al Libro Diario y a sus exportaciones.
+        </p>
+
+        <div class="campos">
+          <div class="campo">
+            <label>Fecha *</label>
+            <input
+              v-model="manual.fecha"
+              type="date"
+              class="input"
+              :class="{ rojo: marcasManual && marcasManual.fecha }"
+            />
+          </div>
+          <div class="campo campo-concepto">
+            <label>Concepto *</label>
+            <input
+              v-model="manual.concepto"
+              class="input"
+              :class="{ rojo: marcasManual && marcasManual.concepto }"
+              placeholder="Ej. Nómina de diciembre, gastos de oficina…"
+            />
+          </div>
+        </div>
+
+        <div class="lineas">
+          <div class="lineas-head">
+            <span>Cuenta contable</span>
+            <span class="num">Debe</span>
+            <span class="num">Haber</span>
+            <span class="acc"></span>
+          </div>
+          <div
+            v-for="(l, i) in manual.lineas"
+            :key="i"
+            class="linea-row"
+            :class="{ roja: lineaConError(i) }"
+          >
+            <AccountSelector
+              v-model="l.cuenta"
+              :cuentas="cuentas"
+              :solo-movimiento="true"
+              placeholder="Buscar cuenta…"
+            />
+            <input
+              v-model.number="l.debe"
+              type="number"
+              min="0"
+              step="0.01"
+              class="input num"
+              placeholder="0,00"
+            />
+            <input
+              v-model.number="l.haber"
+              type="number"
+              min="0"
+              step="0.01"
+              class="input num"
+              placeholder="0,00"
+            />
+            <button
+              type="button"
+              class="btn-icon"
+              :disabled="manual.lineas.length <= 2"
+              title="Quitar línea"
+              @click="quitarLinea(i)"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div class="lineas-pie">
+          <button type="button" class="btn btn-outline" @click="agregarLinea">
+            + Agregar línea
+          </button>
+          <div class="sumas">
+            <span>Debe <strong>{{ dinero(totManualDebe) }}</strong></span>
+            <span>Haber <strong>{{ dinero(totManualHaber) }}</strong></span>
+            <span
+              class="cuadre"
+              :class="{ ok: cuadraManual, mal: !cuadraManual }"
+            >
+              {{ cuadraManual ? '✓ Cuadra' : '✗ Falta ' + dinero(Math.abs(totManualDebe - totManualHaber)) }}
+            </span>
+          </div>
+        </div>
+
+        <p v-if="errorManual" class="modal-error" role="alert">{{ errorManual }}</p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn" @click="cerrarManual">Cancelar</button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="guardandoManual"
+            @click="guardarManual"
+          >
+            {{ guardandoManual ? 'Guardando…' : 'Guardar asiento' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script>
 import ReportHeader from './ReportHeader.vue'
+import AccountSelector from './AccountSelector.vue'
 import { canModulo } from '../utils/auth.js'
 import { showToast } from '../utils/dialog.js'
-import { ambitoDeAsiento } from '../services/contabilizar.js'
+import { ambitoDeAsiento, validarAsientoManual, crearAsientoManual } from '../services/contabilizar.js'
 import { sincronizarAsientos } from '../services/asientos.js'
+import { refrescarJerarquia } from '../services/planCuentas.js'
 import { listarDocumentos } from '../services/compras.js'
-import { getNominas, getNominaLineas } from '../stores/maestrosDb.js'
+import { getNominas, getNominaLineas, getCuentas, guardarAsiento } from '../stores/maestrosDb.js'
 
 const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -136,19 +251,59 @@ function red(v, d = 2) {
   return Math.round(n * f) / f
 }
 
+// Los campos numéricos del formulario llegan como '' o texto: aquí
+// se normalizan a 0 sin romper el cálculo de los totales.
+function numv(v) {
+  const n = Number(v)
+  return isFinite(n) ? n : 0
+}
+
+// Línea vacía del formulario de asiento manual.
+function nuevaLinea() {
+  return { cuenta: '', debe: '', haber: '' }
+}
+
 export default {
   name: 'LibroDiarioView',
-  components: { ReportHeader },
+  components: { ReportHeader, AccountSelector },
   data() {
     return {
       asientos: [],
       cargando: false,
-      filtros: { desde: '', hasta: '', ambito: '', busqueda: '' }
+      filtros: { desde: '', hasta: '', ambito: '', busqueda: '' },
+      // Asiento manual (sin factura)
+      modalManual: false,
+      guardandoManual: false,
+      errorManual: '',
+      // Tras el primer intento de guardar se pinta en rojo lo que falta
+      // (sin párrafo de advertencias).
+      intentoManual: false,
+      cuentas: [],
+      manual: { fecha: '', concepto: '', lineas: [nuevaLinea(), nuevaLinea()] }
     }
   },
   computed: {
     puedeExportar() {
       return canModulo('contabilidad', 'exportar')
+    },
+    puedeCrear() {
+      return canModulo('contabilidad', 'crear')
+    },
+    totManualDebe() {
+      return red(this.manual.lineas.reduce((s, l) => s + numv(l.debe), 0))
+    },
+    totManualHaber() {
+      return red(this.manual.lineas.reduce((s, l) => s + numv(l.haber), 0))
+    },
+    cuadraManual() {
+      return this.totManualDebe === this.totManualHaber && this.totManualDebe > 0
+    },
+    // Qué campo del formulario está mal en este momento. Solo se
+    // evalúa después del primer intento de guardar: así el formulario
+    // nuevo no nace todo en rojo y el rojo desaparece al corregir.
+    marcasManual() {
+      if (!this.intentoManual) return null
+      return validarAsientoManual(this.manual).marcas
     },
     // El diario es una proyección pura: se calcula desde los asientos
     // (services/contabilizar.js → libroDiario) sin estado propio.
@@ -233,7 +388,8 @@ export default {
         retencion_iva: 'Ret. IVA',
         retencion_islr: 'Ret. ISLR',
         igtf: 'IGTF',
-        nomina: 'Nómina'
+        nomina: 'Nómina',
+        manual: 'Manual'
       }
       return map[t] || t
     },
@@ -262,6 +418,78 @@ export default {
         this.asientos = []
       } finally {
         this.cargando = false
+      }
+    },
+    // === Asiento manual (sin factura) ===
+    abrirManual() {
+      this.errorManual = ''
+      this.intentoManual = false
+      this.manual = {
+        fecha: new Date().toISOString().slice(0, 10),
+        concepto: '',
+        lineas: [nuevaLinea(), nuevaLinea()]
+      }
+      this.modalManual = true
+      if (!this.cuentas.length) {
+        getCuentas()
+          // refrescarJerarquia deriva `esMovimiento` (no viene guardado
+          // en la BD): sin eso el selector no sabría qué cuentas son
+          // de detalle y el filtro saldría vacío.
+          .then((c) => { this.cuentas = refrescarJerarquia(c || []) })
+          .catch(() => { this.cuentas = [] })
+      }
+    },
+    agregarLinea() {
+      this.manual.lineas.push(nuevaLinea())
+    },
+    quitarLinea(i) {
+      if (this.manual.lineas.length > 2) this.manual.lineas.splice(i, 1)
+    },
+    cerrarManual() {
+      this.modalManual = false
+      this.errorManual = ''
+      this.intentoManual = false
+    },
+    // Pinta la línea en rojo si le falta la cuenta o el importe.
+    lineaConError(i) {
+      if (!this.marcasManual) return false
+      const m = this.marcasManual.lineas[i]
+      return !!(m && (m.cuenta || m.importe))
+    },
+    // Correlativo visible del asiento: MAN-0001, MAN-0002…
+    siguienteNumeroManual() {
+      const n = this.asientos.filter((a) => a.origen === 'manual').length + 1
+      return 'MAN-' + String(n).padStart(4, '0')
+    },
+    async guardarManual() {
+      // En vez de listar advertencias, se marca en ROJO lo que falta
+      // (fecha, concepto y la línea incompleta); el rojo se va solo
+      // cuando el usuario lo corrige.
+      this.intentoManual = true
+      const v = validarAsientoManual(this.manual)
+      if (!v.valido) return
+      this.errorManual = ''
+      let asiento
+      try {
+        asiento = crearAsientoManual({
+          ...this.manual,
+          numeroDocumento: this.siguienteNumeroManual()
+        })
+      } catch (e) {
+        this.errorManual = e.message || 'Revisa el formulario del asiento.'
+        return
+      }
+
+      this.guardandoManual = true
+      try {
+        await guardarAsiento(asiento)
+        showToast('Asiento manual guardado en el Libro Diario')
+        this.modalManual = false
+        await this.cargar()
+      } catch (e) {
+        this.errorManual = 'No se pudo guardar: ' + (e.message || e)
+      } finally {
+        this.guardandoManual = false
       }
     },
     exportarCSV() {
@@ -414,6 +642,7 @@ export default {
   white-space: nowrap;
 }
 .chip-ventas { background: rgba(15, 157, 88, 0.14); color: var(--success); }
+.chip-manual { background: rgba(180, 83, 9, 0.14); color: #b45309; }
 .doc { font-size: 0.74rem; color: var(--text-secondary); word-break: break-all; }
 .cuenta { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 0.8rem; }
 .doc-tercero { font-size: 0.8rem; }
@@ -425,6 +654,105 @@ export default {
 .concepto { color: var(--text-secondary); }
 
 .muted { color: var(--text-secondary); text-align: center; padding: 26px 10px; }
+
+/* === Asiento manual (modal) === */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  overflow-y: auto;
+  padding: 20px 0;
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  width: min(860px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.modal h3 { margin: 0; font-size: 1rem; }
+.modal-hint { margin: 0; font-size: 0.8rem; color: var(--text-secondary); }
+.modal-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--error);
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.campos { display: flex; gap: 12px; flex-wrap: wrap; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+.campo-concepto { flex: 1; min-width: 240px; }
+.campo .input { color: var(--text); }
+
+/* Campos en rojo: lo que falta corregir tras intentar guardar */
+.input.rojo {
+  border-color: var(--error);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+.linea-row.roja {
+  background: rgba(220, 38, 38, 0.07);
+  outline: 2px solid rgba(220, 38, 38, 0.65);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.linea-row.roja .input.num { border-color: var(--error); }
+.linea-row.roja :deep(.acct-btn) { border-color: var(--error); }
+
+.lineas { display: flex; flex-direction: column; gap: 6px; }
+.lineas-head,
+.linea-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 130px 130px 34px;
+  gap: 8px;
+  align-items: center;
+}
+.lineas-head {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.lineas-head .num { text-align: right; }
+.linea-row .input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.btn-icon {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.btn-icon:hover:not(:disabled) { border-color: var(--error); color: var(--error); }
+.btn-icon:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.lineas-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sumas { display: flex; gap: 16px; font-size: 0.82rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sumas strong { color: var(--text); }
+.sumas .cuadre.ok { color: var(--success); font-weight: 700; }
+.sumas .cuadre.mal { color: var(--error); font-weight: 700; }
 
 @media (max-width: 760px) {
   .totales { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -182,10 +182,13 @@ export function uidAsiento(tipo, uidOrigen, numeroDocumento) {
 }
 
 // El apartado al que pertenece un asiento (compras por defecto: todo lo
-// heredado antes del requisito era compra).
+// heredado antes del requisito era compra). Los asientos manuales
+// (cargados a mano en el Libro Diario) tienen su propio apartado para
+// no mezclarse con los documentos en los libros de Compras/Ventas.
 export function ambitoDeAsiento(a) {
   if (!a) return 'compras'
   if (a.ambito === 'ventas' || a.tipo === 'venta') return 'ventas'
+  if (a.ambito === 'manual' || a.tipo === 'manual') return 'manual'
   return 'compras'
 }
 
@@ -771,6 +774,127 @@ export function generarAsientosPeriodo(documentos, nominas, opciones = {}) {
   }
 
   return { asientos, errores }
+}
+
+// ============================================================
+// Asiento manual (Libro Diario → botón «Asiento manual»)
+// ============================================================
+// El cliente pide cargar asientos sin factura (nómina, un gasto
+// suelto, un ajuste). Un asiento manual:
+//   · se guarda en el MISMO almacén que los generados → entra en
+//     el Libro Diario y en las exportaciones del diario;
+//   · tiene apartado 'manual' → NO aparece en el Libro de Compras
+//     ni en el de Ventas, que son para documentos;
+//   · su uid es estable (`manual:<id>`) → regenerar los asientos
+//     de los documentos no lo borra ni lo duplica.
+// Todo es puro y testeable; el guardado lo hace services/asientos.js.
+
+/**
+ * Valida un asiento cargado a mano.
+ * Reglas: fecha ISO obligatoria, concepto, al menos 2 líneas, cada
+ * línea con cuenta y un solo lado con monto (ni Debe y Haber a la
+ * vez, ni ambos en cero), sin negativos y cuadre estricto
+ * (Debe = Haber).
+ *
+ * Además devuelve `marcas`: qué campo exacto está mal, para que la
+ * pantalla lo pinte en rojo en lugar de listar advertencias.
+ *
+ * @returns {{valido: boolean, errores: string[], marcas: {fecha: boolean, concepto: boolean, lineas: Array<{cuenta: boolean, importe: boolean}>}, totalDebe: number, totalHaber: number}}
+ */
+export function validarAsientoManual(entrada = {}) {
+  const errores = []
+  const marcas = { fecha: false, concepto: false, lineas: [] }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entrada.fecha || ''))) {
+    errores.push('La fecha es obligatoria.')
+    marcas.fecha = true
+  }
+  if (!String(entrada.concepto || '').trim()) {
+    errores.push('El concepto es obligatorio.')
+    marcas.concepto = true
+  }
+
+  const lineas = Array.isArray(entrada.lineas) ? entrada.lineas : []
+  if (lineas.length < 2) {
+    errores.push('Un asiento necesita al menos 2 líneas (cuentas).')
+  }
+
+  let totalDebe = 0
+  let totalHaber = 0
+  lineas.forEach((l, i) => {
+    const n = i + 1
+    const debe = num(l && l.debe)
+    const haber = num(l && l.haber)
+    const marca = { cuenta: false, importe: false }
+    if (!String((l && l.cuenta) || '').trim()) {
+      errores.push(`La línea ${n} necesita una cuenta contable.`)
+      marca.cuenta = true
+    }
+    if (debe < 0 || haber < 0) {
+      errores.push(`La línea ${n} no puede tener montos negativos.`)
+      marca.importe = true
+    } else if (debe > 0 && haber > 0) {
+      errores.push(`La línea ${n} no puede tener importe en Debe y en Haber a la vez.`)
+      marca.importe = true
+    } else if (debe === 0 && haber === 0) {
+      errores.push(`La línea ${n} necesita un importe en Debe o en Haber.`)
+      marca.importe = true
+    }
+    marcas.lineas.push(marca)
+    totalDebe += debe
+    totalHaber += haber
+  })
+
+  const d = red(totalDebe)
+  const h = red(totalHaber)
+  if (!errores.length && d === 0) {
+    errores.push('El asiento no puede ser por 0,00.')
+  }
+  if (!errores.length && d !== h) {
+    errores.push(`El asiento debe cuadrar: Debe ${d.toFixed(2)} ≠ Haber ${h.toFixed(2)}.`)
+  }
+
+  return { valido: errores.length === 0, errores, marcas, totalDebe: d, totalHaber: h }
+}
+
+/**
+ * Construye (sin guardar) un asiento manual validado.
+ * Lanza Error con el primer problema si la validación falla.
+ *
+ * @param {{fecha: string, concepto: string, lineas: Array, numeroDocumento?: string, id?: string}} entrada
+ * @returns {object} asiento con la forma que persiste maestrosDb
+ */
+export function crearAsientoManual(entrada = {}) {
+  const { valido, errores, totalDebe, totalHaber } = validarAsientoManual(entrada)
+  if (!valido) throw new Error(errores[0])
+
+  const concepto = String(entrada.concepto).trim()
+  const id = String(
+    entrada.id || `man-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+  )
+  const lineas = entrada.lineas.map((l) => ({
+    cuenta: String(l.cuenta).trim(),
+    debe: red(num(l.debe)),
+    haber: red(num(l.haber)),
+    concepto
+  }))
+
+  return {
+    uid: uidAsiento('manual', id),
+    tipo: 'manual',
+    ambito: 'manual',
+    fecha: String(entrada.fecha),
+    numeroDocumento: String(entrada.numeroDocumento || 'MANUAL'),
+    proveedor: '',
+    rif: '',
+    descripcion: concepto,
+    lineas,
+    totalDebe,
+    totalHaber,
+    cuadrado: true,
+    origen: 'manual',
+    uidOrigen: id
+  }
 }
 
 /**
