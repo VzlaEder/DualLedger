@@ -1174,6 +1174,24 @@ export default {
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .row-actions { position: relative; white-space: nowrap; text-align: right; }
+/* Estándar de botones de la app (mismo estilo que Artículos y el
+   resto de vistas): sin esto, «+ Sub», «Editar» y «Guardar» se
+   veían como botones crudos del navegador. */
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn:hover:not(:disabled) { border-color: var(--primary); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-danger { color: var(--error); border-color: rgba(var(--error-rgb), 0.4); }
 .row-actions .btn { padding: 3px 8px; font-size: 0.76rem; }
 .btn-ghost { background: transparent; border: none; font-size: 1rem; cursor: pointer; color: var(--text-secondary); }
 .row-menu {
