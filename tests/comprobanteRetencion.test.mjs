@@ -12,7 +12,8 @@ import {
   envolver,
   ajustarMonto,
   limiteDeCampo,
-  esMonto
+  esMonto,
+  construirPdfImagen
 } from '../src/utils/comprobanteRetencion.js'
 
 // Réplica de los comprobantes reales del cliente:
@@ -352,4 +353,127 @@ test('monto total altísimo en el comprobante ISLR: todos los dígitos', () => {
   const texto = plano(html)
   assert.ok(texto.includes('1234567890,12'), 'el monto completo: ' + texto.slice(0, 200))
   assert.ok(!texto.includes('…'))
+})
+
+
+test('construirPdfImagen arma un PDF A4 apaisado valido con la hoja', () => {
+  // JPEG minimo de prueba (cabecera SOI/EOI basta para el empaque: el
+  // constructor no decodifica, solo declara el tamano en el stream).
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  const pdf = construirPdfImagen(jpeg, 2526, 1785, 595)
+  const texto = new TextDecoder('latin1').decode(pdf)
+
+  assert.ok(texto.startsWith('%PDF-1.4'), 'encabezado PDF')
+  assert.ok(texto.trimEnd().endsWith('%%EOF'), 'cierre EOF')
+  assert.ok(texto.includes('/MediaBox [0 0 842 595]'), 'pagina A4 apaisada')
+  assert.ok(texto.includes('/Filter /DCTDecode'), 'imagen JPEG embebida')
+  assert.ok(texto.includes('/Width 2526 /Height 1785'), 'tamano de la imagen')
+  assert.ok(texto.includes('/Length 4 >>'), 'largo exacto del stream')
+  assert.ok(texto.includes('xref'), 'tabla xref presente')
+
+  // Hoja alta (direccion larga): la imagen se encoge al alto A4.
+  const alto = construirPdfImagen(jpeg, 842, 900, 900)
+  const textoAlto = new TextDecoder('latin1').decode(alto)
+  assert.ok(textoAlto.includes('556.66 0 0 595'), 'encoge al alto cuando la hoja crece')
+})
+
+
+test('direccion del agente larguisima: se muestra completa y baja los campos 6 y 8', () => {
+  const tramo =
+    'AVENIDA PRINCIPAL DEL SECTOR INDUSTRIAL ENTRE CALLE 4 Y CALLE 3, FRENTE AL TEATRO MUNICIPAL, '
+  const direccionLarga = tramo.repeat(30) + 'CODIGO FINAL XYZ-999'
+
+  const ctxLargo = { ...ctx(), empresa: { ...EMPRESA, direccion: direccionLarga } }
+  const htmlLargo = htmlComprobanteIva(datosIva(), ctxLargo)
+  const htmlNormal = htmlComprobanteIva(datosIva(), ctx())
+
+  const texto = plano(htmlLargo)
+  assert.ok(texto.includes('CODIGO FINAL XYZ-999'), 'se muestra hasta el final de la direccion')
+  assert.ok(!texto.includes('…'), 'nunca se trunca con puntos suspensivos')
+
+  const yDe = (html, buscado) => {
+    for (const m of html.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
+      if (m[2] === buscado) return Number(m[1])
+    }
+    return null
+  }
+
+  // Campo 6 (razon social del sujeto) y campo 8 (direccion fiscal
+  // del sujeto) bajan por los renglones extra de la direccion del
+  // agente, igual que la fila de la tabla.
+  const sujeto = 'CORPORACIÓN SOCIALISTA DEL CEMENTO, S.A.'
+  assert.ok(yDe(htmlLargo, sujeto) > yDe(htmlNormal, sujeto) + 100, 'el campo 6 baja')
+  assert.ok(
+    yDe(htmlLargo, '8. Dirección Fiscal') > yDe(htmlNormal, '8. Dirección Fiscal') + 100,
+    'el campo 8 baja'
+  )
+  assert.ok(yDe(htmlLargo, '01-Reg') > yDe(htmlNormal, '01-Reg') + 100, 'la tabla baja')
+})
+
+
+test('el marco del campo 5 se estira con la direccion (borde inferior baja y laterales crecen)', () => {
+  const tramo =
+    'AVENIDA PRINCIPAL DEL SECTOR INDUSTRIAL ENTRE CALLE 4 Y CALLE 3, FRENTE AL TEATRO MUNICIPAL, '
+  const direccionLarga = tramo.repeat(30) + 'CODIGO FINAL XYZ-999'
+
+  const htmlNormal = htmlComprobanteIva(datosIva(), ctx())
+  const htmlLargo = htmlComprobanteIva(datosIva(), {
+    ...ctx(),
+    empresa: { ...EMPRESA, direccion: direccionLarga }
+  })
+
+  const rects = (html) =>
+    [...html.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map(
+      (m) => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) })
+    )
+
+  // Borde inferior del campo 5 con la direccion normal (y=146,64,
+  // el de la plantilla): con la direccion larga ya no esta ahi,
+  // porque bajo con el texto conservando la separacion siguiente.
+  const bordeNormal = rects(htmlNormal).filter((r) => r.h === 0.4 && Math.abs(r.y - 146.64) < 0.01)
+  const bordeLargo = rects(htmlLargo).filter((r) => r.h === 0.4 && Math.abs(r.y - 146.64) < 0.01)
+  assert.ok(bordeNormal.length > 0, 'el formato normal trae el borde del campo 5')
+  assert.equal(bordeLargo.length, 0, 'con la direccion larga el borde ya no queda en su sitio')
+  assert.ok(
+    rects(htmlLargo).some((r) => r.h === 0.4 && r.y > 300),
+    'el borde inferior bajo por debajo de todas las lineas'
+  )
+
+  // Lateral izquierdo del campo 5 (x=44.21): se estira con el texto.
+  const lateral = (html) =>
+    rects(html).find((r) => r.x === 44.21 && r.w === 0.4 && Math.abs(r.y - 133.92) < 0.01)
+  assert.ok(lateral(htmlLargo).h > lateral(htmlNormal).h + 100, 'el lateral crece con la direccion')
+})
+
+
+test('los campos 5, 6 y 8 del IVA conservan la separacion de la plantilla', () => {
+  const html = htmlComprobanteIva(datosIva(), ctx())
+
+  const yDe = (buscado) => {
+    for (const m of html.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
+      if (m[2] === buscado) return Number(m[1])
+    }
+    return null
+  }
+
+  const rects = [...html.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="([^"]+)"/g)].map(
+    (m) => ({ y: Number(m[2]), h: Number(m[4]), fill: m[5] })
+  )
+  const topsGrises = [
+    ...new Set(
+      rects
+        .filter((r) => r.fill === '#c0c0c0' && r.h > 12 && r.y > 140 && r.y < 220)
+        .map((r) => r.y)
+    )
+  ].sort((a, b) => a - b)
+
+  // En el comprobante normal mandan las posiciones de la
+  // plantilla: encabezados del campo 6 en 159,48 y del campo 8 en
+  // 197,64, con su renglon de separacion despues de cada valor.
+  assert.ok(topsGrises.length >= 2, 'estan los encabezados de los campos 6 y 8')
+  assert.ok(Math.abs(topsGrises[0] - 159.48) < 0.5, 'campo 6 en su sitio: ' + topsGrises[0])
+  assert.ok(Math.abs(topsGrises[1] - 197.64) < 0.5, 'campo 8 en su sitio: ' + topsGrises[1])
+
+  assert.ok(Math.abs(yDe('6.Nombre o Razón Social del Sujeto Retenido') - 168.06) < 0.01)
+  assert.ok(Math.abs(yDe('8. Dirección Fiscal') - 206.28) < 0.01)
 })

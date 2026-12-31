@@ -136,14 +136,15 @@ export function ajustarMonto(txt, tam, max) {
   return { tam: t, lineas: [s] }
 }
 
-// Campos de texto largo (direcciones fiscales): en vez de truncarse con
-// "…" pueden ocupar renglones de más. El dibujo empuja la tabla y el
-// bloque inferior hacia abajo y la hoja crece (luego escala a A4).
+// Campos de texto largo (direcciones fiscales): se imprimen COMPLETOS,
+// sin limite de renglones y sin truncarse. Cada renglon de mas agrega
+// una linea y baja todo lo que sigue (campo 6, campo 8, la tabla y el
+// bloque inferior) para cuadrar el formato; la hoja crece lo necesario
+// y luego se escala a A4 al imprimir/descargar.
 const CAMPOS_EXTENSIBLES = new Set(['dirAgente', 'dirSujeto', 'dirFiscal'])
-const MAX_LINEAS_EXTENSIBLE = 6
 
 export function limiteDeCampo(c) {
-  return CAMPOS_EXTENSIBLES.has(c.id) ? Math.max(c.max, MAX_LINEAS_EXTENSIBLE) : c.max
+  return CAMPOS_EXTENSIBLES.has(c.id) ? Number.POSITIVE_INFINITY : c.max
 }
 
 // Ids cuyo valor es un monto/número: no se parten ni se truncan.
@@ -365,14 +366,27 @@ function valorFila(tipo, id, d, ctx, indice, contribucion) {
 // arrancado en la coordenada para reproducir esa cobertura.
 const GROSOR = 0.4
 
-function pinturasHtml(L, desp) {
+function pinturasHtml(L, desp, extensibles = []) {
   let s = ''
   for (const [tipo, x, y, w, h, c] of L.pinturas) {
-    const yy = n2(y + desp(y))
+    let yy = n2(y + desp(y))
+    let hh = h
+    // Marco de una direccion que crecio: su borde inferior (trazo
+    // horizontal bajo la primera linea) baja con el texto y los
+    // laterales/relleno de esa fila se estiran lo mismo, con el
+    // mismo color del formato. Sin esto, el texto cruzaba el borde.
+    for (const ext of extensibles) {
+      if (x + w < ext.x - 4 || x > ext.x + ext.w + 4) continue
+      if (tipo === 1 && h === 0) {
+        if (y > ext.y - 0.5 && y < ext.y + ext.paso) yy = n2(yy + ext.estira)
+      } else if (y >= ext.y - ext.paso && y <= ext.y + ext.paso * 0.5 && y + h <= ext.y + ext.paso + 1) {
+        hh = n2(hh + ext.estira)
+      }
+    }
     if (tipo === 0) {
-      s += `<rect x="${x}" y="${yy}" width="${w}" height="${h}" fill="${c}"/>`
+      s += `<rect x="${x}" y="${yy}" width="${w}" height="${hh}" fill="${c}"/>`
     } else if (w === 0) {
-      s += `<rect x="${x}" y="${yy}" width="${GROSOR}" height="${h}" fill="${c}"/>`
+      s += `<rect x="${x}" y="${yy}" width="${GROSOR}" height="${hh}" fill="${c}"/>`
     } else {
       s += `<rect x="${x}" y="${yy}" width="${w}" height="${GROSOR}" fill="${c}"/>`
     }
@@ -498,6 +512,7 @@ function construir({ L, tipo, d, ctx, titulo, bloques, omitir, contribucion }) {
   // tabla y lo que vaya detrás). Los campos de la misma línea comparten
   // renglón: se toma el mayor crecimiento del grupo.
   const grupos = new Map()
+  const extensibles = []
   for (const c of L.campos) {
     const v = valores[c.id]
     const usadas =
@@ -506,7 +521,22 @@ function construir({ L, tipo, d, ctx, titulo, bloques, omitir, contribucion }) {
         : esMonto(c.id)
           ? 1
           : ajustar(String(v), c.tam, c.w, limiteDeCampo(c), false).lineas.length
-    const extra = Math.max(0, usadas - c.lineas.length) * pasoDe(c)
+    // Las direcciones crecen sin limite: cada renglon de mas baja
+    // todo lo que sigue en un renglon, igual que baja su borde
+    // inferior (ver extensibles), para conservar la misma
+    // separacion entre campos que trae la plantilla.
+    const extra = CAMPOS_EXTENSIBLES.has(c.id)
+      ? Math.max(0, usadas - 1) * pasoDe(c)
+      : Math.max(0, usadas - c.lineas.length) * pasoDe(c)
+    if (CAMPOS_EXTENSIBLES.has(c.id) && usadas > 1) {
+      extensibles.push({
+        x: c.x,
+        w: c.w,
+        y: c.y,
+        paso: pasoDe(c),
+        estira: (usadas - 1) * pasoDe(c)
+      })
+    }
     const g = Math.round(c.y / 6)
     grupos.set(g, Math.max(grupos.get(g) || 0, extra))
   }
@@ -573,7 +603,7 @@ function construir({ L, tipo, d, ctx, titulo, bloques, omitir, contribucion }) {
 
   const cuerpo = [
     fondo,
-    pinturasHtml(L, desp),
+    pinturasHtml(L, desp, extensibles),
     imagenTag(e.logo, L.logo[0], L.logo[1], L.logo[2], L.logo[3]),
     fijosHtml(L, desp, omitir),
     bloquesHtml(L, bloques, desp),
@@ -651,4 +681,57 @@ export function htmlComprobanteIslr(d = {}, ctx = {}) {
       { x: 92, lineas: [408, 421, 433], tam: 8.2, renglones: DECRETO_ISLR_LINEAS.slice(1) }
     ]
   })
+}
+
+
+// ============================================================
+// PDF directo del comprobante (opcion de descarga sin pasar por
+// el dialogo de impresion): la hoja oficial (SVG de 842 x alto)
+// se dibuja en un lienzo del navegador y aqui se empaqueta como
+// una pagina A4 apaisada con esa imagen. Si la hoja crecio por
+// direcciones largas, se encoge para caber en el alto A4, igual
+// que hace la impresion (@page landscape en hoja()).
+// ============================================================
+export function construirPdfImagen(jpeg, anchoImagen, altoImagen, altoHoja) {
+  const bytes = jpeg instanceof Uint8Array ? jpeg : new Uint8Array(jpeg || [])
+  const alto = Math.max(1, Number(altoHoja) || 595)
+  const escala = Math.min(1, 595 / alto)
+  const anchoPdf = n2(842 * escala)
+  const altoPdf = n2(alto * escala)
+  const xPdf = n2((842 - anchoPdf) / 2)
+  const yPdf = n2(595 - altoPdf)
+  const contenido = 'q ' + anchoPdf + ' 0 0 ' + altoPdf + ' ' + xPdf + ' ' + yPdf + ' cm /Im1 Do Q\n'
+
+  let jpegBin = ''
+  for (let i = 0; i < bytes.length; i += 8192) {
+    jpegBin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192))
+  }
+
+  const objetos = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R ' +
+      '/Resources << /XObject << /Im1 5 0 R >> >> >>',
+    '<< /Length ' + contenido.length + ' >>\nstream\n' + contenido + 'endstream',
+    '<< /Type /XObject /Subtype /Image /Width ' + (Number(anchoImagen) | 0) +
+      ' /Height ' + (Number(altoImagen) | 0) +
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' +
+      bytes.length + ' >>\nstream\n' + jpegBin + '\nendstream'
+  ]
+
+  let pdf = '%PDF-1.4\n%' + String.fromCharCode(226, 227, 207, 211) + '\n'
+  const offsets = []
+  objetos.forEach((cuerpo, i) => {
+    offsets.push(pdf.length)
+    pdf += (i + 1) + ' 0 obj\n' + cuerpo + '\nendobj\n'
+  })
+  const xref = pdf.length
+  pdf += 'xref\n0 ' + (objetos.length + 1) + '\n0000000000 65535 f \n'
+  for (const off of offsets) pdf += String(off).padStart(10, '0') + ' 00000 n \n'
+  pdf += 'trailer\n<< /Size ' + (objetos.length + 1) +
+    ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n'
+
+  const salida = new Uint8Array(pdf.length)
+  for (let i = 0; i < pdf.length; i++) salida[i] = pdf.charCodeAt(i) & 0xff
+  return salida
 }

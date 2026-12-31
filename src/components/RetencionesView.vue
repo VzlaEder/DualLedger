@@ -186,59 +186,21 @@
       aria-modal="true"
       @click.self="cerrarComprobante"
     >
-      <div class="modal">
+      <div class="modal modal-comprobante">
         <div class="modal-head">
           <h3>{{ comprobante.tipo === 'iva' ? 'COMPROBANTE DE RETENCIÓN DE IVA' : 'COMPROBANTE DE RETENCIÓN DE ISLR' }}</h3>
           <button class="icon-btn" title="Cerrar" @click="cerrarComprobante">&#10005;</button>
         </div>
 
         <div class="modal-body">
-          <div class="empresa">
-            <strong>{{ empresa.razonSocial || '—' }}</strong>
-            <span>RIF: {{ empresa.rif || '—' }}</span>
-            <span v-if="empresa.direccion">{{ empresa.direccion }}</span>
-          </div>
-
-          <table class="detalle">
-            <tbody v-if="comprobante.tipo === 'iva'">
-              <tr><th>Fecha de emisión</th><td>{{ fechaMostrar(comprobante.datos.fechaFactura) }}</td></tr>
-              <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
-              <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
-              <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
-              <tr v-if="comprobante.datos.direccionFiscal || (proveedorComprobante && proveedorComprobante.direccionFiscal)">
-                <th>Dirección fiscal</th><td>{{ comprobante.datos.direccionFiscal || proveedorComprobante.direccionFiscal }}</td>
-              </tr>
-              <tr v-if="proveedorComprobante && proveedorComprobante.telefono">
-                <th>Teléfonos</th><td>{{ proveedorComprobante.telefono }}</td>
-              </tr>
-              <tr><th>Base imponible</th><td class="mono">{{ dinero(comprobante.datos.baseImponible) }}</td></tr>
-              <tr><th>IVA</th><td class="mono">{{ dinero(comprobante.datos.iva) }}</td></tr>
-              <tr><th>Monto retenido</th><td class="mono fuerte">{{ dinero(comprobante.datos.retencion) }}</td></tr>
-              <tr><th>N° de comprobante</th><td class="mono fuerte">{{ comprobante.datos.comprobante || '—' }}</td></tr>
-            </tbody>
-            <tbody v-else>
-              <tr><th>Fecha de factura</th><td>{{ fechaMostrar(comprobante.datos.fechaFactura) }}</td></tr>
-              <tr><th>Fecha de declaración</th><td>{{ fechaMostrar(comprobante.datos.fechaDeclaracion) }}</td></tr>
-              <tr><th>Proveedor</th><td>{{ comprobante.datos.nombreRetenido || '—' }}</td></tr>
-              <tr><th>RIF proveedor</th><td class="mono">{{ comprobante.datos.rifRetenido || '—' }}</td></tr>
-              <tr v-if="comprobante.datos.direccionFiscal || (proveedorComprobante && proveedorComprobante.direccionFiscal)">
-                <th>Dirección fiscal</th><td>{{ comprobante.datos.direccionFiscal || proveedorComprobante.direccionFiscal }}</td>
-              </tr>
-              <tr><th>N° de factura</th><td class="mono">{{ comprobante.datos.numeroFactura || '—' }}</td></tr>
-              <tr><th>N° de control</th><td class="mono">{{ comprobante.datos.numeroControl || '—' }}</td></tr>
-              <tr><th>Concepto</th><td>{{ comprobante.datos.conceptoNombre || comprobante.datos.conceptoCodigo || '—' }}</td></tr>
-              <tr><th>Base imponible</th><td class="mono">{{ dinero(comprobante.datos.baseImponible) }}</td></tr>
-              <tr><th>Porcentaje</th><td class="mono">{{ dinero(comprobante.datos.porcentaje) }}%</td></tr>
-              <tr><th>Monto retenido</th><td class="mono fuerte">{{ dinero(comprobante.datos.montoRetenido) }}</td></tr>
-              <tr><th>N° de comprobante</th><td class="mono fuerte">{{ comprobante.datos.numeroComprobante || '—' }}</td></tr>
-            </tbody>
-          </table>
-
-          <p class="nota-modal">
-            LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL
-            {{ porcentajeContribucion }}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA EN ALGUNA DE LAS
-            CAUSALES EXONERATORIAS PREVISTAS EN LA NORMATIVA VIGENTE.
-          </p>
+          <!-- Vista previa con el formato oficial del comprobante,
+               igual a la hoja que sale al imprimir. -->
+          <iframe
+            class="comprobante-preview"
+            :srcdoc="htmlComprobante()"
+            title="Comprobante de retencion"
+            @load="ajustarVistaComprobante"
+          ></iframe>
         </div>
 
         <div class="modal-actions">
@@ -260,7 +222,11 @@ import { cargarParametros } from '../services/parametros.js'
 import { empresaActiva } from '../utils/empresa.js'
 import { showToast } from '../utils/dialog.js'
 import { dinero, fechaMostrar, imprimirReporte, descargarCsv } from '../utils/reporte.js'
-import { htmlComprobanteIva, htmlComprobanteIslr } from '../utils/comprobanteRetencion.js'
+import {
+  htmlComprobanteIva,
+  htmlComprobanteIslr,
+  construirPdfImagen
+} from '../utils/comprobanteRetencion.js'
 import {
   construirTxtRetencionesIva,
   descargarTxt,
@@ -482,6 +448,19 @@ export default {
         ? htmlComprobanteIva(this.comprobante.datos || {}, ctx)
         : htmlComprobanteIslr(this.comprobante.datos || {}, ctx)
     },
+    // La hoja oficial mide 842 pt de ancho: si el recuadro es mas
+    // angosto, se encoge completa (sin cortarla a la derecha) y el
+    // alto del recuadro se ajusta a la hoja ya escalada.
+    ajustarVistaComprobante(evento) {
+      const marco = evento && evento.target
+      const doc = marco && marco.contentDocument
+      const hoja = doc && doc.querySelector('.hoja')
+      if (!marco || !hoja) return
+      const escala = Math.min(1, (marco.clientWidth || 842) / 842)
+      hoja.style.transformOrigin = 'top left'
+      hoja.style.transform = escala < 1 ? 'scale(' + escala + ')' : ''
+      marco.style.height = Math.ceil(hoja.offsetHeight * escala) + 4 + 'px'
+    },
     imprimirComprobante() {
       const w = window.open('', '_blank')
       if (!w) {
@@ -493,11 +472,63 @@ export default {
       w.focus()
       setTimeout(() => w.print(), 300)
     },
-    // Guardar en PDF: se logra con el diálogo de impresión del navegador
-    // ("Guardar como PDF"), que es el camino estable entre navegadores.
-    descargarPdfComprobante() {
-      this.imprimirComprobante()
-      showToast('Elige "Guardar como PDF" en el diálogo de impresión.')
+    // PDF directo: se dibuja la hoja oficial (SVG) en un lienzo a
+    // alta resolucion y se descarga como .pdf A4 apaisado, sin pasar
+    // por el dialogo de impresion. Si algo falla, se abre la vista
+    // de impresion como respaldo (alli tambien se puede guardar).
+    async descargarPdfComprobante() {
+      const d = this.comprobante.datos || {}
+      const esIva = this.comprobante.tipo === 'iva'
+      const nombre =
+        'comprobante-' + (esIva ? 'iva' : 'islr') + '-' +
+        (d.comprobante || d.numeroComprobante || 'sin-numero') + '.pdf'
+      try {
+        const html = this.htmlComprobante()
+        const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)
+        const altoHoja = Number((svg.match(/viewBox="0 0 842 ([\d.]+)"/) || [])[1]) || 595
+        const factor = 3
+        const svgGrande = svg.replace(
+          'width="842" height="' + altoHoja + '"',
+          'width="' + 842 * factor + '" height="' + Math.round(altoHoja * factor) + '"'
+        )
+        const url = URL.createObjectURL(
+          new Blob([svgGrande], { type: 'image/svg+xml;charset=utf-8' })
+        )
+        try {
+          const imagen = await new Promise((resolve, reject) => {
+            const img = new Image()
+            img.onload = () => resolve(img)
+            img.onerror = reject
+            img.src = url
+          })
+          const lienzo = document.createElement('canvas')
+          lienzo.width = imagen.naturalWidth || 842 * factor
+          lienzo.height = imagen.naturalHeight || Math.round(altoHoja * factor)
+          const ctx = lienzo.getContext('2d')
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(0, 0, lienzo.width, lienzo.height)
+          ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height)
+          const dataUrl = lienzo.toDataURL('image/jpeg', 0.92)
+          const binario = atob(dataUrl.split(',')[1] || '')
+          const bytes = new Uint8Array(binario.length)
+          for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i)
+          const pdf = construirPdfImagen(bytes, lienzo.width, lienzo.height, altoHoja)
+          const blob = new Blob([pdf], { type: 'application/pdf' })
+          const enlace = document.createElement('a')
+          enlace.href = URL.createObjectURL(blob)
+          enlace.download = nombre
+          document.body.appendChild(enlace)
+          enlace.click()
+          enlace.remove()
+          setTimeout(() => URL.revokeObjectURL(enlace.href), 2000)
+          showToast('PDF generado: ' + nombre)
+        } finally {
+          URL.revokeObjectURL(url)
+        }
+      } catch {
+        showToast('No se pudo generar el PDF directo; se abre la vista de impresion.', { type: 'warning' })
+        this.imprimirComprobante()
+      }
     },
     descargarExcelComprobante() {
       const d = this.comprobante.datos || {}
@@ -667,6 +698,11 @@ export default {
 }
 .icon-btn:hover { background: var(--background); color: var(--text); }
 .modal-body { padding: 16px; }
+.modal-comprobante { max-width: 980px; }
+.comprobante-preview {
+  display: block; width: 100%; height: 640px;
+  border: 1px solid var(--border); background: #fff;
+}
 .empresa { text-align: center; margin-bottom: 16px; display: flex; flex-direction: column; gap: 3px; }
 .empresa strong { font-size: 0.98rem; }
 .empresa span { font-size: 0.8rem; color: var(--text-secondary); }
