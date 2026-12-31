@@ -6,7 +6,12 @@
 import { exportarAsientosTXT, exportarAsientosCSV, payloadEfectivo } from './contabilizar.js'
 import { construirTxtRetencionesIva, listarRetencionesIva } from '../utils/seniatTxt.js'
 import { generarXmlRetencionesIslr, descargarXml as descargarXmlSeniat } from '../utils/seniatXml.js'
-import * as XLSX from 'xlsx'
+import * as XLSX_NS from 'xlsx-js-style'
+
+// Interop con el CJS de SheetJS: en navegador (Vite) y en Node (tests)
+// el objeto real queda en `default`; con fallback al namespace.
+const XLSX = XLSX_NS.default || XLSX_NS
+import { formatearLibro } from '../utils/excelTemplate.js'
 
 // Utilidades locales (num, red, texto no se exportan desde comprasDiarias)
 function num(v, def = 0) {
@@ -195,6 +200,22 @@ const COLUMNAS_NUM_COMPRAS = new Set([6, 7, 8, 9, 10, 13, 15])
  * Genera LIBRO DE COMPRAS en .xlsx real (librería `xlsx`).
  * Devuelve un ArrayBuffer listo para el Blob.
  */
+// Formato de cada columna del .xlsx de Exportacion (19 columnas,
+// mismo orden que filasLibroCompras): 'numero' y 'decimal' salen con
+// separador de miles, 'fecha' va centrada.
+const TIPOS_EXPORTACION = [
+  'centro', 'centro', 'centro', 'fecha', 'centro', 'texto',
+  'numero', 'numero', 'decimal', 'numero', 'numero', 'centro',
+  'fecha', 'numero', 'texto', 'numero', 'centro', 'fecha', 'centro'
+]
+
+const ANCHOS_EXPORTACION = [
+  { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 34 },
+  { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 18 },
+  { wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 12 }, { wch: 18 }, { wch: 12 },
+  { wch: 12 }
+]
+
 export function generarLibroComprasXLSX(documentos) {
   const aoa = filasLibroCompras(documentos).map((fila, i) => {
     if (i === 0) return fila
@@ -206,6 +227,15 @@ export function generarLibroComprasXLSX(documentos) {
   })
   const wb = XLSX.utils.book_new()
   const ws = XLSX.utils.aoa_to_sheet(aoa)
+  // Formato oficial: bordes en toda la tabla, encabezado en negrita
+  // y con fondo gris, montos con separador de miles y autofiltro.
+  ws['!cols'] = ANCHOS_EXPORTACION
+  formatearLibro(ws, {
+    filasTitulo: 0,
+    filaEncabezado: 0,
+    numFilas: aoa.length,
+    columnas: TIPOS_EXPORTACION
+  })
   XLSX.utils.book_append_sheet(wb, ws, 'Libro de Compras')
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 }

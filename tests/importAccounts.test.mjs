@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as XLSX_NS from 'xlsx'
+import * as XLSX_NS from 'xlsx-js-style'
 import {
   parsePlanDeCuentasBuf,
   parseCodigoCuenta,

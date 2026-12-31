@@ -15,7 +15,7 @@
 // y §6 (UI).
 // ============================================================
 
-import * as XLSX_NS from 'xlsx'
+import * as XLSX_NS from 'xlsx-js-style'
 import {
   calcularCodigoPadre,
   compararCodigos,

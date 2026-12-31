@@ -1,6 +1,19 @@
+import * as XLSX_NS from 'xlsx-js-style'
+
+// Interop con el CJS de SheetJS: en navegador (Vite) y en Node (tests)
+// el objeto real queda en `default`; con fallback al namespace.
+const XLSX = XLSX_NS.default || XLSX_NS
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { generateExcel, headerRows, HEADER_CONFIG } from '../src/utils/excelTemplate.js'
+import {
+  generateExcel,
+  headerRows,
+  HEADER_CONFIG,
+  crearHojaLibro,
+  formatearLibro,
+  esLibroVentas,
+  COLUMN_HEADERS_VENTAS
+} from '../src/utils/excelTemplate.js'
 import { PARAMETROS_DEFECTO } from '../src/services/parametros.js'
 
 // P1 del análisis: el Libro de Compras hardcodeaba GRUPO HIERROCA.
@@ -54,4 +67,85 @@ test('generateExcel acepta empresa y devuelve los metadatos', () => {
   assert.equal(filas[0][0], 'J999 PRUEBA, C.A.')
   assert.ok(registros.length === 1)
   assert.equal(typeof generateExcel, 'function')
+})
+
+
+// ------------------------------------------------------------------
+// Punto 9: la hoja sale con el formato oficial del libro (bordes,
+// encabezado en negrita, montos con separador de miles y autofiltro).
+// ------------------------------------------------------------------
+const registroBase = {
+  nro: 1,
+  fecha: '01/11/2026',
+  rif: 'J12345678',
+  nombreRazon: 'PROVEEDOR DE PRUEBA, C.A.',
+  nroFactura: 'F-0001',
+  nroControl: '00-0001',
+  totalComprasIVA: 1160,
+  baseNacional: 1000,
+  creditoFiscalNac: 160,
+  alicuotaNac: 16
+}
+
+test('el libro de compras se genera con el formato oficial', () => {
+  const { ws, ventas } = crearHojaLibro([registroBase], { from: '01/11/2026', to: '30/11/2026' })
+  assert.equal(ventas, false)
+
+  // Encabezado (fila 5): negrita, borde y fondo gris.
+  const encabezado = ws.A5
+  assert.ok(encabezado && encabezado.s, 'el encabezado lleva estilo')
+  assert.equal(encabezado.s.font.bold, true)
+  assert.equal(encabezado.s.border.top.style, 'thin')
+  assert.ok(encabezado.s.fill, 'el encabezado va con fondo')
+
+  // Montos con separador de miles y alineados a la derecha.
+  assert.equal(ws.K6.z, '#,##0.00')
+  assert.equal(ws.K6.s.alignment.horizontal, 'right')
+  assert.equal(ws.K6.s.border.bottom.style, 'thin')
+
+  // Los tres títulos (RIF, dirección y período) van en negrita.
+  assert.equal(ws.A1.s.font.bold, true)
+  assert.equal(ws.A3.v, 'LIBRO DE COMPRAS Desde el 01/11/2026 Al 30/11/2026')
+
+  // Autofiltro sobre el encabezado y anchos de columna.
+  assert.equal(ws['!autofilter'].ref, 'A5:Y6')
+  assert.equal(ws['!cols'].length, 25)
+})
+
+test('el libro de ventas usa el título y las columnas oficiales de ventas', () => {
+  const { ws, ventas } = crearHojaLibro([{ ...registroBase, ambito: 'ventas' }], {})
+  assert.equal(ventas, true)
+  assert.equal(ws.A3.v, 'LIBRO DE VENTAS Desde el __/__/____ Al __/__/____')
+  assert.equal(ws.L5.v, 'Total de Ventas')
+  assert.equal(ws.U5.v, 'Monto Retenido')
+
+  // 23 columnas (A..W) con su autofiltro.
+  const encabezados = Object.keys(ws).filter((k) => /^[A-Z]+5$/.test(k))
+  assert.equal(encabezados.length, COLUMN_HEADERS_VENTAS.length)
+  assert.equal(ws['!autofilter'].ref, 'A5:W6')
+})
+
+test('esLibroVentas solo se activa cuando todos los registros son de ventas', () => {
+  assert.equal(esLibroVentas([]), false)
+  assert.equal(esLibroVentas([{ ambito: 'compras' }]), false)
+  assert.equal(esLibroVentas([{ ambito: 'ventas' }, { ambito: 'ventas' }]), true)
+  assert.equal(esLibroVentas([{ ambito: 'ventas' }, { ambito: 'compras' }]), false)
+})
+
+test('formatearLibro respeta el formato numérico de cada columna', () => {
+  const hoja = XLSX.utils.aoa_to_sheet([
+    ['Titulo'],
+    ['Centro', 'Entero', 'Monto'],
+    ['x', 7, 1234.5]
+  ])
+  formatearLibro(hoja, {
+    filasTitulo: 1,
+    filaEncabezado: 1,
+    numFilas: 3,
+    columnas: ['centro', 'entero', 'numero']
+  })
+  assert.equal(hoja.A3.s.alignment.horizontal, 'center')
+  assert.equal(hoja.B3.z, '#,##0')
+  assert.equal(hoja.C3.z, '#,##0.00')
+  assert.equal(hoja['!autofilter'].ref, 'A2:C3')
 })

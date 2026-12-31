@@ -19,7 +19,7 @@
     "tesseract.js": "^5.1.0",
     "vue": "^3.4.0",
     "vue-router": "^4.6.4",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

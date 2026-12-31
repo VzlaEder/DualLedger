@@ -1,4 +1,4 @@
-import * as XLSX_NS from 'xlsx'
+import * as XLSX_NS from 'xlsx-js-style'
 
 // Interop con el CJS de SheetJS: en navegador (Vite) y en Node (tests)
 // el objeto real queda en `default`; con fallback al namespace.

@@ -3,7 +3,12 @@
 // Genera asientos contables a partir de compras, nómina y retenciones.
 // ============================================================
 
-import * as XLSX from 'xlsx'
+import * as XLSX_NS from 'xlsx-js-style'
+
+// Interop con el CJS de SheetJS: en navegador (Vite) y en Node (tests)
+// el objeto real queda en `default`; con fallback al namespace.
+const XLSX = XLSX_NS.default || XLSX_NS
+import { formatearLibro } from '../utils/excelTemplate.js'
 
 // Helpers locales (num, red, texto no se exportan desde comprasDiarias)
 function num(v, def = 0) {
@@ -1086,6 +1091,18 @@ export function exportarAsientosCSV(asientos) {
  * Devuelve un ArrayBuffer listo para el Blob; Debe/Haber van como
  * número para que Excel los sume.
  */
+// Columnas de filasAsientos: Fecha, Tipo, Documento, Descripcion,
+// Cuenta, Debe, Haber, Concepto, Cuadrado. Debe/Haber van como numero
+// con separador de miles para que Excel los sume.
+const TIPOS_ASIENTOS = [
+  'fecha', 'centro', 'centro', 'texto', 'centro', 'numero', 'numero', 'texto', 'centro'
+]
+
+const ANCHOS_ASIENTOS = [
+  { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 44 }, { wch: 14 },
+  { wch: 14 }, { wch: 14 }, { wch: 44 }, { wch: 12 }
+]
+
 export function exportarAsientosXLSX(asientos) {
   const aoa = filasAsientos(asientos).map((fila, i) => {
     if (i === 0) return fila
@@ -1097,6 +1114,15 @@ export function exportarAsientosXLSX(asientos) {
   })
   const wb = XLSX.utils.book_new()
   const ws = XLSX.utils.aoa_to_sheet(aoa)
+  // Formato oficial: bordes, encabezado en negrita, montos con
+  // separador de miles y autofiltro sobre la primera fila.
+  ws['!cols'] = ANCHOS_ASIENTOS
+  formatearLibro(ws, {
+    filasTitulo: 0,
+    filaEncabezado: 0,
+    numFilas: aoa.length,
+    columnas: TIPOS_ASIENTOS
+  })
   XLSX.utils.book_append_sheet(wb, ws, 'Asientos')
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
 }
