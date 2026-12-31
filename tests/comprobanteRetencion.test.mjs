@@ -13,7 +13,8 @@ import {
   ajustarMonto,
   limiteDeCampo,
   esMonto,
-  construirPdfImagen
+  construirPdfImagen,
+  descargarHtmlComoPdf
 } from '../src/utils/comprobanteRetencion.js'
 
 // Réplica de los comprobantes reales del cliente:
@@ -476,4 +477,12 @@ test('los campos 5, 6 y 8 del IVA conservan la separacion de la plantilla', () =
 
   assert.ok(Math.abs(yDe('6.Nombre o Razón Social del Sujeto Retenido') - 168.06) < 0.01)
   assert.ok(Math.abs(yDe('8. Dirección Fiscal') - 206.28) < 0.01)
+})
+
+
+test('descargarHtmlComoPdf fuera del navegador falla sin romper (hay respaldo de impresion)', async () => {
+  await assert.rejects(
+    descargarHtmlComoPdf('<svg viewBox="0 0 842 595"></svg>', 'x.pdf'),
+    /navegador/
+  )
 })

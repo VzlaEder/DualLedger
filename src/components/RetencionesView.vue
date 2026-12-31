@@ -225,7 +225,7 @@ import { dinero, fechaMostrar, imprimirReporte, descargarCsv } from '../utils/re
 import {
   htmlComprobanteIva,
   htmlComprobanteIslr,
-  construirPdfImagen
+  descargarHtmlComoPdf
 } from '../utils/comprobanteRetencion.js'
 import {
   construirTxtRetencionesIva,
@@ -483,48 +483,8 @@ export default {
         'comprobante-' + (esIva ? 'iva' : 'islr') + '-' +
         (d.comprobante || d.numeroComprobante || 'sin-numero') + '.pdf'
       try {
-        const html = this.htmlComprobante()
-        const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)
-        const altoHoja = Number((svg.match(/viewBox="0 0 842 ([\d.]+)"/) || [])[1]) || 595
-        const factor = 3
-        const svgGrande = svg.replace(
-          'width="842" height="' + altoHoja + '"',
-          'width="' + 842 * factor + '" height="' + Math.round(altoHoja * factor) + '"'
-        )
-        const url = URL.createObjectURL(
-          new Blob([svgGrande], { type: 'image/svg+xml;charset=utf-8' })
-        )
-        try {
-          const imagen = await new Promise((resolve, reject) => {
-            const img = new Image()
-            img.onload = () => resolve(img)
-            img.onerror = reject
-            img.src = url
-          })
-          const lienzo = document.createElement('canvas')
-          lienzo.width = imagen.naturalWidth || 842 * factor
-          lienzo.height = imagen.naturalHeight || Math.round(altoHoja * factor)
-          const ctx = lienzo.getContext('2d')
-          ctx.fillStyle = '#ffffff'
-          ctx.fillRect(0, 0, lienzo.width, lienzo.height)
-          ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height)
-          const dataUrl = lienzo.toDataURL('image/jpeg', 0.92)
-          const binario = atob(dataUrl.split(',')[1] || '')
-          const bytes = new Uint8Array(binario.length)
-          for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i)
-          const pdf = construirPdfImagen(bytes, lienzo.width, lienzo.height, altoHoja)
-          const blob = new Blob([pdf], { type: 'application/pdf' })
-          const enlace = document.createElement('a')
-          enlace.href = URL.createObjectURL(blob)
-          enlace.download = nombre
-          document.body.appendChild(enlace)
-          enlace.click()
-          enlace.remove()
-          setTimeout(() => URL.revokeObjectURL(enlace.href), 2000)
-          showToast('PDF generado: ' + nombre)
-        } finally {
-          URL.revokeObjectURL(url)
-        }
+        await descargarHtmlComoPdf(this.htmlComprobante(), nombre)
+        showToast('PDF generado: ' + nombre)
       } catch {
         showToast('No se pudo generar el PDF directo; se abre la vista de impresion.', { type: 'warning' })
         this.imprimirComprobante()

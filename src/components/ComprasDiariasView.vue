@@ -12,6 +12,7 @@
         <template #actions>
           <button class="btn" :disabled="cargando" @click="cargar">Ver (F5)</button>
           <button class="btn" :disabled="!seleccionado" @click="imprimir('iva')">Imprimir IVA (F6)</button>
+          <button class="btn" :disabled="!seleccionado" @click="descargarPdf('iva')">PDF IVA</button>
           <button v-if="puedeExportar" class="btn" :disabled="cargando" @click="exportarExcel">Exportar Excel (F7)</button>
           <button class="btn btn-primary" @click="nuevo">+ Nuevo</button>
         </template>
@@ -420,6 +421,7 @@
                   <span class="ret-actions">
                     <button class="btn btn-small" @click="actualizarComprobantes">Actualiza</button>
                     <button class="btn btn-small" @click="imprimir('iva')">Imprimir</button>
+                    <button class="btn btn-small" @click="descargarPdf('iva')">PDF</button>
                   </span>
                 </div>
                 <div v-if="retenciones.ivaDesglose.length" class="ret-row iva-desglose">
@@ -439,6 +441,7 @@
                   <span class="ret-actions">
                     <button class="btn btn-small" @click="tab = 'islr'">Concepto</button>
                     <button class="btn btn-small" @click="imprimir('islr')">Imprimir</button>
+                    <button class="btn btn-small" @click="descargarPdf('islr')">PDF</button>
                   </span>
                 </div>
               </div>
@@ -622,6 +625,8 @@
             <div class="panel-actions">
               <button class="btn btn-small" @click="imprimir('islr')">Imprimir retención ISLR</button>
               <button class="btn btn-small" @click="imprimir('iva')">Imprimir retención IVA</button>
+              <button class="btn btn-small" @click="descargarPdf('islr')">PDF ISLR</button>
+              <button class="btn btn-small" @click="descargarPdf('iva')">PDF IVA</button>
             </div>
           </aside>
         </div>
@@ -736,6 +741,12 @@ import {
   validarFacturaCompleta,
   agruparIvaPorAlicuota
 } from '../services/comprasDiarias.js'
+import {
+  htmlComprobanteIva,
+  htmlComprobanteIslr,
+  descargarHtmlComoPdf
+} from '../utils/comprobanteRetencion.js'
+import { empresaActiva } from '../utils/empresa.js'
 
 // Componente de validación en línea (inline)
 const ValidacionPanel = {
@@ -790,12 +801,6 @@ function hoyIso() {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${m}-${day}`
-}
-
-function esc(v) {
-  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]))
 }
 
 export default {
@@ -1339,57 +1344,95 @@ export default {
       URL.revokeObjectURL(url)
       showToast('Listado exportado a Excel (CSV).')
     },
+    // Hoja oficial del comprobante (mismo formato que en
+    // Operaciones > Retenciones), con los datos de la factura en
+    // edicion y sus retenciones ya calculadas.
     htmlComprobante(kind) {
       const r = this.retenciones
       const f = this.factura
       const e = this.parametros.empresa || {}
+      const activa = empresaActiva() || {}
+      const ctx = {
+        empresa: {
+          razonSocial: e.razonSocial || activa.nombre || '',
+          rif: e.rif || activa.rif || '',
+          direccion: e.direccion || '',
+          logo: activa.logo,
+          firma: activa.firma,
+          sello: activa.sello
+        },
+        proveedor: {},
+        porcentajeContribucion: f.porcentajeContribucion
+      }
+      const comun = {
+        fechaDeclaracion: f.fechaComprobante || f.fechaDeclaracion || r.fechaRetencion,
+        nombreRetenido: f.proveedorNombre || '',
+        rifRetenido: f.proveedorRif || '',
+        direccionFiscal: f.direccionFiscal || f.direccion || ''
+      }
+      if (kind === 'iva') {
+        return htmlComprobanteIva(
+          {
+            ...comun,
+            comprobante: r.comprobanteIVA,
+            fechaDocumento: f.fechaEmision,
+            numeroDocumento: f.nroFactura,
+            numeroControl: f.nroControl,
+            numeroNotaCredito: f.nroNotaCredito,
+            numeroNotaDebito: f.nroNotaDebito,
+            documentoAfectado: f.nroFacturaAfectada || '0',
+            tipoDocumento: f.tipoDocumento,
+            montoDocumento: this.totales.totalGeneral,
+            montoExento: this.totales.exento,
+            baseImponible: r.baseIva,
+            alicuota: r.alicuota,
+            iva: this.totales.iva,
+            retencion: r.retIva
+          },
+          ctx
+        )
+      }
+      const det = r.detalleIslr
+      return htmlComprobanteIslr(
+        {
+          ...comun,
+          numeroComprobante: r.comprobanteISLR,
+          fechaFactura: f.fechaEmision,
+          numeroFactura: f.nroFactura,
+          numeroControl: f.nroControl,
+          conceptoNombre: det
+            ? det.nombre
+            : this.conceptoSeleccionado
+              ? this.conceptoSeleccionado.nombre
+              : '',
+          conceptoCodigo: det ? det.codigoSeniat || det.codigo : '',
+          montoDocumento: this.totales.totalGeneral,
+          baseImponible: det ? det.base : this.totales.baseImponible,
+          porcentaje: det ? det.porcentaje : 0,
+          sustraendo: det ? det.sustraendoUt * det.unidadTributaria : 0,
+          montoRetenido: det ? r.retIslrPrincipal : r.retIslr
+        },
+        ctx
+      )
+    },
+    async descargarPdf(kind) {
+      if (!this.editando && !this.seleccionado) {
+        showToast('Selecciona una factura para descargar el comprobante en PDF.', { type: 'warning' })
+        return
+      }
+      if (!this.editando) this.abrir(this.seleccionado)
       const esIva = kind === 'iva'
-      const titulo = esIva ? 'COMPROBANTE DE RETENCIÓN DE IVA' : 'COMPROBANTE DE RETENCIÓN DE ISLR'
-      const concepto = esIva
-        ? `RETENCIÓN IVA ${f.porcentajeContribucion}%`
-        : (r.detalleIslr ? r.detalleIslr.nombre : (this.conceptoSeleccionado ? this.conceptoSeleccionado.nombre : '—'))
-      const base = esIva ? r.baseIva : this.totales.baseImponible
-      const alicuota = esIva ? `${r.alicuota}% × ${f.porcentajeContribucion}%` : (r.detalleIslr ? `${r.detalleIslr.porcentaje}%` : '—')
-      const monto = esIva ? r.retIva : r.retIslr
-      const comprobante = esIva ? r.comprobanteIVA : r.comprobanteISLR
-      const dirFiscal = f.direccionFiscal || f.direccion || (e.direccion || '')
-
-      // HTML con estilos que evitan desbordamiento
-      return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${titulo}</title>
-<style>
-body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:24px;font-size:12px;line-height:1.4}
-h1{font-size:15px;text-align:center;letter-spacing:1px;margin:0 0 4px}
-.emp{text-align:center;margin-bottom:18px}.emp strong{font-size:14px;display:block}
-.emp div{font-size:11px;word-break:break-word}
-table{border-collapse:collapse;width:100%;margin-bottom:14px;table-layout:fixed}
-td,th{border:1px solid #999;padding:5px 7px;text-align:left;word-wrap:break-word;overflow-wrap:break-word}
-th{background:#f0f0f0;width:36%;font-weight:600;font-size:11px}
-td{font-size:11px}.mono{font-family:Consolas,Monospace,monospace;font-size:11px}
-.fuerte{font-weight:700}.num{text-align:right}
-.nota{font-size:9px;margin-top:18px;border-top:1px solid #999;padding-top:6px;color:#444}
-.firma{margin-top:36px;border-top:1px solid #222;width:50%;text-align:center;padding-top:6px;font-size:11px}
-@media print { body { margin: 0; } .no-print { display: none; } }
-</style></head><body>
-<div class="emp"><strong>${esc(e.razonSocial)}</strong><div>RIF: ${esc(e.rif)}</div><div>${esc(dirFiscal)}</div></div>
-<h1>${titulo}</h1>
-<table>
-<tr><th>Fecha de emisión</th><td>${esc(this.fechaMostrar(f.fechaEmision))}</td></tr>
-<tr><th>Fecha de declaración</th><td>${esc(this.fechaMostrar(f.fechaDeclaracion))}</td></tr>
-<tr><th>Fecha de comprobante</th><td>${esc(this.fechaMostrar(f.fechaComprobante || f.fechaDeclaracion))}</td></tr>
-<tr><th>Proveedor</th><td>${esc(f.proveedorNombre)}</td></tr>
-<tr><th>RIF proveedor</th><td class="mono">${esc(f.proveedorRif)}</td></tr>
-<tr><th>Dir. Fiscal proveedor</th><td>${esc(f.direccionFiscal || '—')}</td></tr>
-<tr><th>Factura N°</th><td class="mono">${esc(f.nroFactura)}</td></tr>
-<tr><th>N° de control</th><td class="mono">${esc(f.nroControl)}</td></tr>
-<tr><th>Concepto</th><td>${esc(concepto)}</td></tr>
-<tr><th>Base imponible</th><td class="num">${esc(this.dinero(base))}</td></tr>
-<tr><th>Alícuota / % contrib.</th><td>${esc(alicuota)}</td></tr>
-<tr><th>Monto retenido</th><td class="num fuerte">${esc(this.dinero(monto))}</td></tr>
-<tr><th>N° de comprobante</th><td class="mono">${esc(comprobante)}</td></tr>
-</table>
-<p class="nota">LA CONDICIÓN DE ESTE CONTRIBUYENTE REQUIERE LA RETENCIÓN DEL ${esc(f.porcentajeContribucion)}% DEL IMPUESTO CAUSADO, SALVO QUE INCURRA…</p>
-<div class="firma">Firma y sello del retenedor</div>
-</body></html>`
+      const r = this.retenciones
+      const nombre =
+        'comprobante-' + (esIva ? 'iva' : 'islr') + '-' +
+        ((esIva ? r.comprobanteIVA : r.comprobanteISLR) || 'sin-numero') + '.pdf'
+      try {
+        await descargarHtmlComoPdf(this.htmlComprobante(kind), nombre)
+        showToast('PDF generado: ' + nombre)
+      } catch {
+        showToast('No se pudo generar el PDF directo; se abre la vista de impresion.', { type: 'warning' })
+        this.imprimir(kind)
+      }
     },
     imprimir(kind) {
       if (!this.editando && !this.seleccionado) {

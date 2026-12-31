@@ -98,6 +98,7 @@
                 <td class="acc">
                   <button class="btn btn-small" @click="editar(r)">Editar</button>
                   <button class="btn btn-small" @click="imprimir(r)">Imprimir</button>
+                  <button class="btn btn-small" @click="descargarPdf(r)">PDF</button>
                   <button class="btn btn-small btn-danger" @click="eliminar(r)">Eliminar</button>
                 </td>
               </tr>
@@ -226,7 +227,7 @@ import { canModulo } from '../utils/auth.js'
 import { showToast, showConfirm } from '../utils/dialog.js'
 import { dinero, fechaMostrar, descargarCsv } from '../utils/reporte.js'
 import { descargarTxt } from '../utils/seniatTxt.js'
-import { htmlComprobanteIslr } from '../utils/comprobanteRetencion.js'
+import { htmlComprobanteIslr, descargarHtmlComoPdf } from '../utils/comprobanteRetencion.js'
 import {
   getRetencionesTrabajadores,
   saveRetencionTrabajador,
@@ -425,6 +426,17 @@ export default {
       w.document.close()
       w.focus()
       setTimeout(() => w.print(), 300)
+    },
+    async descargarPdf(r) {
+      const datos = datosComprobante(r)
+      const nombre = 'comprobante-islr-' + (datos.numeroComprobante || 'sin-numero') + '.pdf'
+      try {
+        await descargarHtmlComoPdf(htmlComprobanteIslr(datos, this.contextoComprobante()), nombre)
+        showToast('PDF generado: ' + nombre)
+      } catch {
+        showToast('No se pudo generar el PDF directo; se abre la vista de impresion.', { type: 'warning' })
+        this.imprimir(r)
+      }
     },
     exportarTxt() {
       if (!this.filtradas.length) {

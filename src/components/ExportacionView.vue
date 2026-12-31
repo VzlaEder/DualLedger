@@ -78,6 +78,7 @@
               <span class="monto">{{ dinero(c.monto) }}</span>
             </div>
             <button class="btn btn-small" @click="imprimirComprobante(c)">🖨 Imprimir</button>
+            <button class="btn btn-small" @click="descargarPdfComprobante(c)">PDF</button>
           </div>
         </div>
         <p v-else class="muted">No hay comprobantes para el período seleccionado.</p>
@@ -128,7 +129,6 @@ import {
   generarRetencionesISLRTXT,
   generarXMLRetencionesIVA,
   generarXMLRetencionesISLR,
-  generarComprobanteRetencionHTML,
   descargarArchivo,
   generarLibroComprasXLSX,
   descargarXLSX,
@@ -137,6 +137,12 @@ import {
 } from '../services/exportacion.js'
 import { generarAsientosPeriodo, exportarAsientosTXT, exportarAsientosCSV } from '../services/contabilizar.js'
 import { descargarXml as descargarXmlSeniat } from '../utils/seniatXml.js'
+import {
+  htmlComprobanteIva,
+  htmlComprobanteIslr,
+  descargarHtmlComoPdf
+} from '../utils/comprobanteRetencion.js'
+import { empresaActiva } from '../utils/empresa.js'
 
 function hoyIso() {
   const d = new Date()
@@ -249,7 +255,8 @@ export default {
             proveedor: f.proveedorNombre || '',
             monto: this.num(r.retIva),
             retencion: r,
-            factura: f
+            factura: f,
+            totales: p.totales || {}
           })
         }
         if (r.retIslr) {
@@ -261,7 +268,8 @@ export default {
             proveedor: f.proveedorNombre || '',
             monto: this.num(r.retIslr),
             retencion: r,
-            factura: f
+            factura: f,
+            totales: p.totales || {}
           })
         }
       }
@@ -362,14 +370,90 @@ export default {
       const csv = exportarAsientosCSV(this.asientos)
       descargarArchivo('\uFEFF' + csv, `Asientos_${hoyIso().replace(/-/g, '')}.csv`, 'text/csv')
     },
+    // Hoja oficial del comprobante, segun el tipo de la fila.
+    htmlComprobante(c) {
+      const f = c.factura || {}
+      const r = c.retencion || {}
+      const t = c.totales || {}
+      const activa = empresaActiva() || {}
+      const ctx = {
+        empresa: {
+          razonSocial: this.empresa.razonSocial || activa.nombre || '',
+          rif: this.empresa.rif || activa.rif || '',
+          direccion: this.empresa.direccion || '',
+          logo: activa.logo,
+          firma: activa.firma,
+          sello: activa.sello
+        },
+        proveedor: {},
+        porcentajeContribucion: f.porcentajeContribucion
+      }
+      const comun = {
+        fechaDeclaracion: r.fechaRetencion || f.fechaComprobante || f.fechaDeclaracion,
+        nombreRetenido: f.proveedorNombre || '',
+        rifRetenido: f.proveedorRif || '',
+        direccionFiscal: f.direccionFiscal || f.direccion || ''
+      }
+      if (c.tipo === 'iva') {
+        return htmlComprobanteIva(
+          {
+            ...comun,
+            comprobante: r.comprobanteIVA || c.comprobante,
+            fechaDocumento: f.fechaEmision,
+            numeroDocumento: f.nroFactura,
+            numeroControl: f.nroControl,
+            numeroNotaCredito: f.nroNotaCredito,
+            numeroNotaDebito: f.nroNotaDebito,
+            documentoAfectado: f.nroFacturaAfectada || '0',
+            tipoDocumento: f.tipoDocumento,
+            montoDocumento: t.totalGeneral,
+            montoExento: t.exento,
+            baseImponible: r.baseIva,
+            alicuota: r.alicuota,
+            iva: t.iva,
+            retencion: r.retIva
+          },
+          ctx
+        )
+      }
+      const det = r.detalleIslr || {}
+      return htmlComprobanteIslr(
+        {
+          ...comun,
+          numeroComprobante: r.comprobanteISLR || c.comprobante,
+          fechaFactura: f.fechaEmision,
+          numeroFactura: f.nroFactura,
+          numeroControl: f.nroControl,
+          conceptoNombre: det.nombre || '',
+          conceptoCodigo: det.codigoSeniat || det.codigo || '',
+          montoDocumento: t.totalGeneral,
+          baseImponible: det.base || t.baseImponible,
+          porcentaje: det.porcentaje || 0,
+          sustraendo: (det.sustraendoUt || 0) * (det.unidadTributaria || 0),
+          montoRetenido: det.nombre ? r.retIslrPrincipal : r.retIslr
+        },
+        ctx
+      )
+    },
     imprimirComprobante(c) {
-      const html = generarComprobanteRetencionHTML(c.retencion, this.empresa, c.factura)
       const w = window.open('', '_blank')
       if (!w) { showToast('El navegador bloqueó la ventana de impresión.', { type: 'warning' }); return }
-      w.document.write(html)
+      w.document.write(this.htmlComprobante(c))
       w.document.close()
       w.focus()
       setTimeout(() => w.print(), 300)
+    },
+    async descargarPdfComprobante(c) {
+      const nombre =
+        'comprobante-' + (c.tipo === 'iva' ? 'iva' : 'islr') + '-' +
+        (c.comprobante || 'sin-numero') + '.pdf'
+      try {
+        await descargarHtmlComoPdf(this.htmlComprobante(c), nombre)
+        showToast('PDF generado: ' + nombre)
+      } catch {
+        showToast('No se pudo generar el PDF directo; se abre la vista de impresion.', { type: 'warning' })
+        this.imprimirComprobante(c)
+      }
     },
     async exportarTodo() {
       try {

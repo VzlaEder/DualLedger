@@ -735,3 +735,57 @@ export function construirPdfImagen(jpeg, anchoImagen, altoImagen, altoHoja) {
   for (let i = 0; i < pdf.length; i++) salida[i] = pdf.charCodeAt(i) & 0xff
   return salida
 }
+
+
+// Descarga directa del comprobante como PDF: dibuja la hoja oficial
+// (el SVG de htmlComprobanteIva/htmlComprobanteIslr) en un lienzo a
+// alta resolucion y la descarga como .pdf A4 apaisado, sin pasar por
+// el dialogo de impresion. Solo corre en el navegador; si el HTML no
+// trae la hoja oficial, lanza error para que el llamador use la
+// vista de impresion como respaldo.
+export async function descargarHtmlComoPdf(html, nombreArchivo) {
+  if (typeof document === 'undefined') {
+    throw new Error('La descarga directa de PDF solo esta disponible en el navegador')
+  }
+  const texto = String(html || '')
+  const svg = texto.slice(texto.indexOf('<svg'), texto.indexOf('</svg>') + 6)
+  if (!svg || !svg.includes('viewBox')) {
+    throw new Error('El comprobante no trae la hoja oficial para generar el PDF')
+  }
+  const altoHoja = Number((svg.match(/viewBox="0 0 842 ([\d.]+)"/) || [])[1]) || 595
+  const factor = 3
+  const svgGrande = svg.replace(
+    'width="842" height="' + altoHoja + '"',
+    'width="' + 842 * factor + '" height="' + Math.round(altoHoja * factor) + '"'
+  )
+  const url = URL.createObjectURL(new Blob([svgGrande], { type: 'image/svg+xml;charset=utf-8' }))
+  try {
+    const imagen = await new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = reject
+      img.src = url
+    })
+    const lienzo = document.createElement('canvas')
+    lienzo.width = imagen.naturalWidth || 842 * factor
+    lienzo.height = imagen.naturalHeight || Math.round(altoHoja * factor)
+    const ctx = lienzo.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, lienzo.width, lienzo.height)
+    ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height)
+    const dataUrl = lienzo.toDataURL('image/jpeg', 0.92)
+    const binario = atob(dataUrl.split(',')[1] || '')
+    const bytes = new Uint8Array(binario.length)
+    for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i)
+    const pdf = construirPdfImagen(bytes, lienzo.width, lienzo.height, altoHoja)
+    const enlace = document.createElement('a')
+    enlace.href = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }))
+    enlace.download = nombreArchivo || 'comprobante.pdf'
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 2000)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
