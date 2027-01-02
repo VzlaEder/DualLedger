@@ -21,6 +21,7 @@
 import { listPendientes, borrarPendiente } from '../stores/maestrosDb.js'
 import { marcarSincronizado, eliminarDocumentoLocal } from '../stores/comprasDb.js'
 import { postJson, deleteJson } from '../utils/api.js'
+import { quitarImagen } from '../utils/imagen.js'
 import { empresaActiva } from '../utils/empresa.js'
 
 // Empresa activa en este instante (id o ''). La cola, el header
@@ -77,9 +78,10 @@ export function crearEnvios({ post = postJson, del = deleteJson } = {}) {
 }
 
 // Los documentos de Compras se reenvían agrupados: un solo POST
-// con todos los pendientes en lugar de uno por documento.
+// con todos los pendientes en lugar de uno por documento. La imagen
+// del documento (punto 13) no viaja: vive solo en IndexedDB.
 async function enviarComprasPorDefecto(documentos, opts = {}) {
-  return postJson('/compras/documentos/sync', { documentos }, opts)
+  return postJson('/compras/documentos/sync', { documentos: quitarImagen(documentos) }, opts)
 }
 
 function mensajeDe(e) {

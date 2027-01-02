@@ -134,7 +134,7 @@ import ComprasDocumentos from './ComprasDocumentos.vue'
 import { processImage, expandFile } from '../utils/ocr.js'
 import { showConfirm, showToast } from '../utils/dialog.js'
 import { unlockAudio, playCompletionSound, playErrorSound } from '../utils/sound.js'
-import { generarUid } from '../stores/comprasDb.js'
+import { generarUid, getDocumentoLocal } from '../stores/comprasDb.js'
 import { cambiosPorTipoDocumento } from '../services/compras.js'
 import { CLAVE_SESION_PROCESAR, serializarSesion, deserializarSesion } from '../utils/sesionProcesar.js'
 
@@ -465,12 +465,25 @@ export default {
       }
     },
 
-    restaurarSesion() {
+    async restaurarSesion() {
       try {
         const lista = deserializarSesion(sessionStorage.getItem(CLAVE_SESION_PROCESAR) || '')
         if (!lista.length) return
-        this.records = lista
+        // Cambio de pestaña ANTES del await: mounted() comprueba la
+        // pestaña justo después de llamar a esto y no debe abrir el
+        // diálogo obligatorio cuando la sesión restaura en Datos.
         this.currentTab = 'preview'
+        // Punto 13: la miniatura es una object URL y no sobrevive a
+        // la sesión; si el registro ya se guardó, se recupera aquí la
+        // imagen compacta que viajó con el documento a IndexedDB.
+        await Promise.all(lista.map(async (r) => {
+          if (r.miniatura) return
+          try {
+            const doc = await getDocumentoLocal(r.uid)
+            if (doc && doc.imagen) r.miniatura = doc.imagen
+          } catch { /* sin imagen guardada: se queda sin miniatura */ }
+        }))
+        this.records = lista
         showToast(`${lista.length} registro(s) recuperados de la sesión`)
       } catch {
         // Dato corrupto: se empieza de cero.

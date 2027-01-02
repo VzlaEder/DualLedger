@@ -11,6 +11,7 @@ import { empresaActiva } from '../utils/empresa.js'
 import { filtrarPorEmpresa } from './aislamientoServidor.js'
 import { tipoTransaccionPorDefecto, tipoTransaccionDel } from '../utils/tipoTransaccion.js'
 import { normalizeControlNumber } from '../utils/parse.js'
+import { quitarImagen, sinImagen } from '../utils/imagen.js'
 
 // ============================================================
 // Servicio del Libro de Compras (front <-> API)
@@ -553,6 +554,11 @@ export function prepararDocumento(record) {
     notas: record.notas || record.note || '',
     observaciones: record.observaciones || '',
     documentoPadreUid: record.documentoPadreUid || '',
+    // Punto 13: imagen compacta del escaneo. Se guarda SOLO en
+    // IndexedDB (viaja con el documento local) para que la miniatura
+    // siga visible después de guardar; se quita antes de enviar a la
+    // API con quitarImagen().
+    imagen: typeof record.imagen === 'string' ? record.imagen : '',
     // `ambito` se replica dentro de `payload` (JSON libre que la API
     // sí persiste): el back no conoce el campo y lo descarta, y sin
     // él la venta volvería a clasificarse como compra al regenerar
@@ -592,7 +598,7 @@ export async function guardarDocumentos(records, { revisarDuplicados = true } = 
 
   const duplicados = []
   try {
-    const res = await postJson('/compras/documentos/sync', { documentos: locales })
+    const res = await postJson('/compras/documentos/sync', { documentos: quitarImagen(locales) })
     // El servidor rechazó un duplicado (otra computadora lo guardó
     // primero): el ejemplar local se retira junto con su asiento para
     // no dejar una copia fantasma, y no se reencola.
@@ -607,7 +613,7 @@ export async function guardarDocumentos(records, { revisarDuplicados = true } = 
     }
     for (const d of documentosNoConfirmados(res, locales)) {
       try {
-        await agregarPendiente(TIPO_SYNC_COMPRAS, d, { uid: d.uid })
+        await agregarPendiente(TIPO_SYNC_COMPRAS, sinImagen(d), { uid: d.uid })
       } catch (e) {
         console.warn('[compras] no se pudo encolar un documento rechazado:', e)
       }
@@ -615,7 +621,7 @@ export async function guardarDocumentos(records, { revisarDuplicados = true } = 
     return { guardados: res.guardados || 0, errores: res.errores || [], duplicados, offline: false }
   } catch (e) {
     for (const d of locales) {
-      await agregarPendiente(TIPO_SYNC_COMPRAS, d, { uid: d.uid })
+      await agregarPendiente(TIPO_SYNC_COMPRAS, sinImagen(d), { uid: d.uid })
     }
     return { guardados: 0, errores: [], duplicados, offline: true, error: e.message }
   }
@@ -820,7 +826,7 @@ export async function guardarDocumento(documento) {
   const [local] = await guardarDocumentosLocal([doc])
   await regenerarAsientoDe(local)
   try {
-    const res = await putJson('/compras/documentos/' + encodeURIComponent(local.uid), doc)
+    const res = await putJson('/compras/documentos/' + encodeURIComponent(local.uid), sinImagen(doc))
     await marcarSincronizado(local.uid, res.documento || {})
     return { documento: res.documento, offline: false }
   } catch (e) {
@@ -832,7 +838,7 @@ export async function guardarDocumento(documento) {
       await borrarAsientosDe(local.uid)
       throw e
     }
-    await agregarPendiente(TIPO_SYNC_COMPRAS, local, { uid: local.uid })
+    await agregarPendiente(TIPO_SYNC_COMPRAS, sinImagen(local), { uid: local.uid })
     return { documento: local, offline: true, error: e.message }
   }
 }

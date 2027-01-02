@@ -587,6 +587,7 @@ import {
 } from '../services/compras.js'
 import { TIPOS_TRANSACCION, tipoTransaccionDel, esTipoNota } from '../utils/tipoTransaccion.js'
 import { normalizeControlNumber } from '../utils/parse.js'
+import { imagenCompacta } from '../utils/imagen.js'
 import { getDocumentosLocales } from '../stores/comprasDb.js'
 import { aPlano, getCuentas } from '../stores/maestrosDb.js'
 import { getArticulos } from '../stores/articulosDb.js'
@@ -924,6 +925,16 @@ export default {
       return this.syncEstado[record.uid] || ''
     },
 
+    // Punto 13: convierte la miniatura (object URL, que muere al
+    // recargar) en una imagen compacta que viaja con el documento y
+    // se guarda en IndexedDB. Si no hay miniatura o no se puede
+    // convertir, el documento se guarda sin imagen (como antes).
+    async adjuntarImagen(plano, record) {
+      const src = record && record.miniatura
+      if (!src || !plano) return
+      plano.imagen = await imagenCompacta(src)
+    },
+
     async guardarRegistro(uid, opciones = {}) {
       const { avisar = true, tipo = 'ambas' } = opciones
       const record = this.records.find(r => r.uid === uid)
@@ -941,7 +952,9 @@ export default {
           showToast('Guardado cancelado: no se modificó el monto retenido.', { type: 'warning' })
           return 'cancelado'
         }
-        const res = await guardarDocumentos([aPlano(record)], { revisarDuplicados: false })
+        const plano = aPlano(record)
+        await this.adjuntarImagen(plano, record)
+        const res = await guardarDocumentos([plano], { revisarDuplicados: false })
         if (res.duplicados && res.duplicados.length) {
           this.marcarDuplicado(record.uid, res.duplicados[0].mensaje)
           showToast(res.duplicados[0].mensaje, { type: 'error' })
@@ -1043,6 +1056,10 @@ export default {
         // reactivos de Vue (payload.retenciones, payload.totales): se
         // pasan en copia plana o el guardado falla con DataCloneError.
         const planos = guardables.map((r) => aPlano(r))
+        // Punto 13: la miniatura de cada registro se convierte en
+        // imagen compacta y viaja con su documento a IndexedDB.
+        const porUid = new Map(guardables.map((r) => [r.uid, r]))
+        await Promise.all(planos.map((p) => this.adjuntarImagen(p, porUid.get(p.uid))))
         const res = await guardarDocumentos(planos, { revisarDuplicados: false })
         const estado = { ...this.syncEstado }
         if (res.offline) {

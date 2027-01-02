@@ -18,9 +18,15 @@ export function generarUid(prefix = 'doc') {
 
 export async function guardarDocumentoLocal(documento) {
   const db = await getDB()
+  const uid = documento.uid || generarUid()
+  // Punto 13: la imagen viaja con el documento; si la copia nueva no
+  // trae imagen (p. ej. una edición desde Compras diarias) se
+  // conserva la que ya tenía el registro.
+  const previo = await db.get('comprasDocumentos', uid)
   const row = {
     ...documento,
-    uid: documento.uid || generarUid(),
+    uid,
+    imagen: documento.imagen || (previo && previo.imagen) || '',
     sincronizado: 0, // 0 = pendiente, 1 = sincronizado
     actualizadoEn: Date.now()
   }
@@ -33,9 +39,14 @@ export async function guardarDocumentosLocal(documentos) {
   const tx = db.transaction('comprasDocumentos', 'readwrite')
   const guardados = []
   for (const d of documentos) {
+    const uid = d.uid || generarUid()
+    // Punto 13: igual que en el guardado simple, una copia sin
+    // imagen no borra la que ya traía el documento.
+    const previo = await tx.store.get(uid)
     const row = {
       ...d,
-      uid: d.uid || generarUid(),
+      uid,
+      imagen: d.imagen || (previo && previo.imagen) || '',
       sincronizado: 0, // 0 = pendiente, 1 = sincronizado
       actualizadoEn: Date.now()
     }
