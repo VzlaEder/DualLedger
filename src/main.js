@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import './styles/botones.css'
 import router from './router/index.js'
 import { showToast } from './utils/dialog.js'
 import { iniciarAutoSync } from './services/sync.js'
