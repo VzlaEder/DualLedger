@@ -6,7 +6,6 @@ import AppShell from '../components/AppShell.vue'
 import LoginView from '../components/LoginView.vue'
 import DashboardView from '../components/DashboardView.vue'
 import ProcesarPanel from '../components/ProcesarPanel.vue'
-import ArticulosView from '../components/ArticulosView.vue'
 import ComprasDiariasView from '../components/ComprasDiariasView.vue'
 import ProveedoresView from '../components/ProveedoresView.vue'
 import DocumentosNoFiscalesView from '../components/DocumentosNoFiscalesView.vue'
@@ -29,14 +28,6 @@ import NoEncontradaView from '../components/NoEncontradaView.vue'
 import EmpresaSelector from '../components/EmpresaSelector.vue'
 
 const comprasSubs = [
-  {
-    path: 'articulos',
-    name: 'compras-articulos',
-    title: 'Articulos',
-    icon: '&#128230;',
-    desc: 'Catálogo de artículos: alta, edición, precios y existencias.',
-    component: ArticulosView
-  },
   {
     path: 'proveedores',
     name: 'compras-proveedores',
@@ -142,6 +133,13 @@ const router = createRouter({
           component: ProcesarPanel
         },
         ...comprasSubRoutes,
+        {
+          // La opción "Articulos" se retiró del menú: el catálogo
+          // vive en Plan de Cuentas (más completo y optimizado).
+          // Se redirige por si quedan enlaces o marcadores viejos.
+          path: 'compras/articulos',
+          redirect: { path: '/contabilidad/plan-cuentas' }
+        },
         {
           path: 'ventas',
           name: 'ventas',

@@ -240,7 +240,6 @@ export default {
           icon: '&#129534;',
           children: [
             { id: 'procesar', label: 'Procesar', icon: '&#128203;', path: '/compras/procesar' },
-            { id: 'articulos', label: 'Articulos', icon: '&#128230;', path: '/compras/articulos' },
             { id: 'proveedores', label: 'Proveedores', icon: '&#127981;', path: '/compras/proveedores' },
             { id: 'documentos-no-fiscales', label: 'Documentos no fiscales', icon: '&#128196;', path: '/compras/documentos-no-fiscales' },
             { id: 'compras-diarias', label: 'Compras diarias', icon: '&#128197;', path: '/compras/compras-diarias' },
