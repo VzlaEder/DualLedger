@@ -206,7 +206,11 @@ export default {
       const plotH = 210 - 30 - 14
       const top = 14
       const max = this.barMax || 1
-      const etiqueta = (v) => (v >= 1 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
+      // Montos del eje con separador de miles (es-VE), sin decimales
+      // largos para que no se encimen en el gráfico.
+      const etiqueta = (v) => (v >= 1
+        ? Math.round(v).toLocaleString('es-VE')
+        : v.toFixed(1).replace('.', ','))
       return [
         { y: top, label: etiqueta(max) },
         { y: top + plotH / 2, label: etiqueta(max / 2) },

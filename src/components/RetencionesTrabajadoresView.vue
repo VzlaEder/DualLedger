@@ -93,7 +93,7 @@
                   {{ r.conceptoNombre }}
                 </td>
                 <td class="num">{{ dinero(r.base) }}</td>
-                <td class="num">{{ Number(r.porcentaje).toFixed(2) }}</td>
+                <td class="num">{{ porcentaje(r.porcentaje) }}</td>
                 <td class="num fuerte">{{ dinero(r.monto) }}</td>
                 <td class="acc">
                   <button class="btn btn-small" @click="editar(r)">Editar</button>
@@ -160,7 +160,7 @@
             <select v-model="form.concepto" class="input" @change="aplicarConcepto">
               <option value="">Seleccione…</option>
               <option v-for="c in conceptosActivos" :key="c.codigo" :value="c.codigo">
-                {{ c.codigoSeniat || c.codigo }} — {{ c.nombre }} ({{ Number(c.porcentaje) }}%)
+                {{ c.codigoSeniat || c.codigo }} — {{ c.nombre }} ({{ porcentaje(c.porcentaje) }}%)
               </option>
             </select>
           </div>
@@ -191,7 +191,7 @@
           <strong>Bs {{ dinero(calculo.monto) }}</strong>
           <small v-if="calculo.aviso">{{ calculo.aviso }}</small>
           <small v-else>
-            {{ Number(calculo.porcentaje).toFixed(2) }}% sobre Bs {{ dinero(form.base || 0) }}
+            {{ porcentaje(calculo.porcentaje) }}% sobre Bs {{ dinero(form.base || 0) }}
             <template v-if="calculo.sustraendo > 0"> − sustraendo Bs {{ dinero(calculo.sustraendo) }}</template>
           </small>
         </div>
@@ -225,7 +225,7 @@ import { cargarParametros } from '../services/parametros.js'
 import { empresaActiva } from '../utils/empresa.js'
 import { canModulo } from '../utils/auth.js'
 import { showToast, showConfirm } from '../utils/dialog.js'
-import { dinero, fechaMostrar, descargarCsv } from '../utils/reporte.js'
+import { dinero, fechaMostrar, descargarCsv, porcentaje } from '../utils/reporte.js'
 import { descargarTxt } from '../utils/seniatTxt.js'
 import { htmlComprobanteIslr, descargarHtmlComoPdf } from '../utils/comprobanteRetencion.js'
 import {
@@ -311,6 +311,7 @@ export default {
   },
   methods: {
     dinero,
+    porcentaje,
     fechaMostrar,
     async cargar() {
       this.cargando = true

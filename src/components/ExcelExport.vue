@@ -83,9 +83,9 @@
               <td>{{ r.fecha }}</td>
               <td>{{ r.rif }}</td>
               <td>{{ r.nombreRazon }}</td>
-              <td>{{ r.totalComprasIVA }}</td>
-              <td>{{ r.baseNacional }}</td>
-              <td>{{ r.creditoFiscalNac }}</td>
+              <td>{{ formatAmount(r.totalComprasIVA) }}</td>
+              <td>{{ formatAmount(r.baseNacional) }}</td>
+              <td>{{ formatAmount(r.creditoFiscalNac) }}</td>
             </tr>
           </tbody>
         </table>

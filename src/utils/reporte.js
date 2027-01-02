@@ -14,6 +14,14 @@ export function dinero(v) {
   return n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+// Porcentaje en pantalla: separador decimal es-VE y sin ceros
+// sobrantes (75 → «75», 16.6666 → «16,67»).
+export function porcentaje(v) {
+  const n = Number(v)
+  if (!isFinite(n)) return '0'
+  return n.toLocaleString('es-VE', { maximumFractionDigits: 2 })
+}
+
 export function fechaMostrar(iso, defecto = '—') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || defecto
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`

@@ -382,7 +382,7 @@
                       step="0.01"
                       placeholder="0,00"
                       :readonly="retIvaSugerido(record) !== null"
-                      :title="retIvaSugerido(record) !== null ? 'Lo calcula el sistema: ' + formatAmount(retIvaSugerido(record)) + ' (' + record.baseNacional + ' × ' + record.porcentajeContribucion + '%)' : ''"
+                      :title="retIvaSugerido(record) !== null ? 'Lo calcula el sistema: ' + formatAmount(retIvaSugerido(record)) + ' (' + formatAmount(record.baseNacional) + ' × ' + record.porcentajeContribucion + '%)' : ''"
                       :value="montoVista(record, 'retIVA')"
                       @change="asignarMonto(record, 'retIVA', $event.target.value)"
                     />

@@ -150,7 +150,7 @@
                 <td class="mono">{{ r.rifRetenido || '—' }}</td>
                 <td>{{ r.conceptoNombre || r.conceptoCodigo || '—' }}</td>
                 <td class="num">{{ dinero(r.baseImponible) }}</td>
-                <td class="num">{{ dinero(r.porcentaje) }}%</td>
+                <td class="num">{{ porcentaje(r.porcentaje) }}%</td>
                 <td class="num fuerte">{{ dinero(r.montoRetenido) }}</td>
                 <td class="mono">
                   <!-- Manual 1.4.3.2: pulsar el número despliega la retención -->
@@ -221,7 +221,7 @@ import { listarDocumentos, buscarProveedor } from '../services/compras.js'
 import { cargarParametros } from '../services/parametros.js'
 import { empresaActiva } from '../utils/empresa.js'
 import { showToast } from '../utils/dialog.js'
-import { dinero, fechaMostrar, imprimirReporte, descargarCsv } from '../utils/reporte.js'
+import { dinero, fechaMostrar, imprimirReporte, descargarCsv, porcentaje } from '../utils/reporte.js'
 import {
   htmlComprobanteIva,
   htmlComprobanteIslr,
@@ -331,6 +331,7 @@ export default {
   },
   methods: {
     dinero,
+    porcentaje,
     fechaMostrar,
     async cargar() {
       this.cargando = true
