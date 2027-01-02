@@ -150,15 +150,13 @@
       </div>
 
       <div class="card ficha">
-        <!-- Barra de ACCIONES (atajos F5/F2/F3/F11/F12). Las
-             secciones de la ficha viven solo en .tabs, más abajo:
-             estaban duplicadas aquí y ahí (mismo tab = id). -->
+        <!-- Barra de ACCIONES de la ficha. La creación de facturas
+             vive en «+ Nuevo» del listado y las secciones de la
+             ficha solo en .tabs (antes estaban duplicadas aquí). -->
         <div class="ficha-toolbar">
-          <button class="btn" :disabled="guardando" @click="nuevo">Incluir(F5)</button>
           <button class="btn btn-primary" :disabled="guardando" @click="guardar">
             {{ guardando ? 'Guardando…' : 'Guardar(F2)' }}
           </button>
-          <button class="btn" :disabled="guardando" @click="buscar">Buscar(F3)</button>
           <button class="btn btn-danger" :disabled="guardando || esNuevo" @click="eliminarFactura">Eliminar(F11)</button>
           <button class="btn" :disabled="guardando" @click="cancelar">Cancelar(F12)</button>
         </div>
@@ -827,6 +825,9 @@ export default {
       editando: false,
       esNuevo: false,
       factura: facturaVacia(),
+      // JSON de la ficha al abrirla: sirve para detectar cambios
+      // sin guardar antes de salir (ver cambiosSinGuardar).
+      facturaOriginal: '',
       tab: 'validacion', // NUEVO: empezar en validación
       secuencia: 1,
       inventarioVerificado: false,
@@ -843,6 +844,12 @@ export default {
   },
   computed: {
     canDelete() { return canModulo('compras', 'eliminar') },
+    // ¿Quedaron cambios en la ficha sin guardar? Se compara el
+    // estado actual con el JSON tomado al abrirla (nuevo/abrir).
+    // Es perezoso: solo se calcula cuando salirSeguro() lo consulta.
+    cambiosSinGuardar() {
+      return this.editando && JSON.stringify(this.factura) !== this.facturaOriginal
+    },
     puedeExportar() {
       return canModulo('compras', 'exportar')
     },
@@ -1067,6 +1074,7 @@ export default {
       this.secuencia = Math.max(1, this.documentos.length + 1)
       this.inventarioVerificado = false
       this.islrManualNuevo = { codigo: '', nombre: '', base: 0, porcentaje: 0, sustraendoUt: 0 }
+      this.facturaOriginal = JSON.stringify(this.factura)
     },
     abrir(doc) {
       const p = this.payloadDe(doc)
@@ -1105,13 +1113,33 @@ export default {
       this.editando = true
       this.seleccionado = doc
       this.tab = 'validacion'
+      this.facturaOriginal = JSON.stringify(this.factura)
     },
     buscar() {
       this.editando = false
       this.esNuevo = false
     },
-    cancelar() { this.buscar() },
-    volver() { this.buscar() },
+    // Salida de la ficha SIN guardar: si hay cambios pendientes,
+    // pregunta antes de descartarlos. Guardar y Eliminar cierran
+    // directo con buscar() (son salidas intencionales, no hay nada
+    // que avisar).
+    async salirSeguro() {
+      if (this.cambiosSinGuardar) {
+        const ok = await showConfirm(
+          'Tienes cambios sin guardar en la factura. ¿Salir sin guardar?',
+          {
+            title: 'Cambios sin guardar',
+            confirmText: 'Salir',
+            cancelText: 'Seguir editando',
+            danger: true
+          }
+        )
+        if (!ok) return
+      }
+      this.buscar()
+    },
+    cancelar() { return this.salirSeguro() },
+    volver() { return this.salirSeguro() },
     codigoProveedor(i) { return codigoProveedor(i) },
     abrirProveedores() {
       this.busquedaProveedores = ''

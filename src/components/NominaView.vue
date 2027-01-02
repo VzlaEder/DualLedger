@@ -99,18 +99,17 @@
           </p>
         </div>
         <div class="head-actions">
-          <button class="btn btn-volver" :disabled="guardando" @click="volver">
+          <button class="btn btn-volver" :disabled="guardando" @click="volverSeguro">
             &#8592; Volver a Nómina
           </button>
         </div>
       </div>
 
       <div class="card ficha">
-        <!-- Barra de ACCIONES (atajos F5/F2/F9/F11/F12). Las
-             secciones de la ficha viven solo en .tabs, más abajo:
-             estaban duplicadas aquí y ahí (mismo tab = id). -->
+        <!-- Barra de ACCIONES de la ficha. La creación de nóminas
+             vive en «+ Nueva Nómina» del listado y las secciones de
+             la ficha solo en .tabs (antes estaban duplicadas aquí). -->
         <div class="ficha-toolbar">
-          <button class="btn" :disabled="guardando" @click="nuevaNomina">Incluir(F5)</button>
           <button class="btn btn-primary" :disabled="guardando" @click="guardarNomina">
             {{ guardando ? 'Guardando…' : 'Guardar(F2)' }}
           </button>
@@ -432,6 +431,12 @@ export default {
       editandoNomina: false,
       esNueva: false,
       nomina: nominaVacia(),
+      // Declaradas en data para que sean reactivas: lineasNomina
+      // antes se asignaba sin declararse y no se detectaban cambios.
+      lineasNomina: [],
+      // JSON de la ficha al abrirla: sirve para detectar cambios
+      // sin guardar antes de salir (ver cambiosSinGuardar).
+      nominaOriginal: '',
       tab: 'empleados',
       // Empleados
       modalEmpleado: false,
@@ -454,6 +459,15 @@ export default {
   },
   computed: {
     canDelete() { return canModulo('nomina', 'eliminar') },
+    // ¿Quedaron cambios en la ficha sin guardar? Se compara el
+    // estado actual con el JSON tomado al abrirla (nueva/abrir).
+    // Es perezoso: solo se calcula cuando volverSeguro() lo consulta.
+    cambiosSinGuardar() {
+      return (
+        this.editandoNomina &&
+        JSON.stringify([this.nomina, this.lineasNomina]) !== this.nominaOriginal
+      )
+    },
     pestañas() {
       return [
         { id: 'empleados', label: 'Empleados' },
@@ -558,10 +572,13 @@ export default {
         fechaProceso: new Date().toISOString().slice(0, 10),
         estado: 'borrador'
       }
+      // Líneas de la nómina anterior no aplican a la nueva.
+      this.lineasNomina = []
       this.esNueva = true
       this.editandoNomina = true
       this.tab = 'empleados'
       this.empleadoDetalleUid = ''
+      this.nominaOriginal = JSON.stringify([this.nomina, this.lineasNomina])
     },
     async abrirNomina(n) {
       this.nomina = { ...n }
@@ -569,13 +586,33 @@ export default {
       this.esNueva = false
       this.editandoNomina = true
       this.tab = 'empleados'
+      this.nominaOriginal = JSON.stringify([this.nomina, this.lineasNomina])
     },
     volver() {
       this.editandoNomina = false
       this.esNueva = false
       this.seleccionada = null
     },
-    cancelarNomina() { this.volver() },
+    // Salida de la ficha SIN guardar: si hay cambios pendientes,
+    // pregunta antes de descartarlos. Guardar y Eliminar llaman a
+    // volver() directo (son salidas intencionales, no hay nada
+    // que avisar).
+    async volverSeguro() {
+      if (this.cambiosSinGuardar) {
+        const ok = await showConfirm(
+          'Tienes cambios sin guardar en la nómina. ¿Salir sin guardar?',
+          {
+            title: 'Cambios sin guardar',
+            confirmText: 'Salir',
+            cancelText: 'Seguir editando',
+            danger: true
+          }
+        )
+        if (!ok) return
+      }
+      this.volver()
+    },
+    cancelarNomina() { return this.volverSeguro() },
     async guardarNomina() {
       if (!this.nomina.periodo) { await showAlert('Indique el período (YYYY-MM).', { type: 'warning', title: 'Nómina' }); return }
       if (!this.nomina.fechaProceso) { await showAlert('Indique la fecha de proceso.', { type: 'warning', title: 'Nómina' }); return }
