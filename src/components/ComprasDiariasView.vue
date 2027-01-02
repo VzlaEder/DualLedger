@@ -21,13 +21,6 @@
       <div class="card">
         <div class="filtros">
           <div class="filtro">
-            <label>Almacén</label>
-            <select v-model="filtros.almacen" class="input">
-              <option value="">Seleccione</option>
-              <option v-for="a in almacenes" :key="a" :value="a">{{ a }}</option>
-            </select>
-          </div>
-          <div class="filtro">
             <label>Desde</label>
             <input v-model="filtros.desde" class="input" type="date" />
           </div>
@@ -302,13 +295,6 @@
                   <input v-model="factura.documentoDigital" class="input" placeholder="Ruta o nombre del archivo (se autocompleta al subir imagen)" />
                 </div>
                 <div class="field">
-                  <label>Almacén</label>
-                  <select v-model="factura.almacen" class="input">
-                    <option value="">Seleccione</option>
-                    <option v-for="a in almacenes" :key="a" :value="a">{{ a }}</option>
-                  </select>
-                </div>
-                <div class="field">
                   <label>Cuenta contable (C.C Compra)</label>
                   <div class="con-row">
                     <input :value="factura.codigoCuenta" class="input mono" readonly />
@@ -555,18 +541,17 @@
               </div>
               <div class="table-scroll tabla-inv">
                 <table class="art-table">
-                  <thead><tr><th>Status</th><th>Código</th><th>Descripción</th><th>Existencia</th><th>Almacén</th><th>Ubicación</th></tr></thead>
+                  <thead><tr><th>Status</th><th>Código</th><th>Descripción</th><th>Existencia</th><th>Ubicación</th></tr></thead>
                   <tbody>
                     <tr v-for="a in articulosInventario" :key="a.codigo">
                       <td>{{ inventarioVerificado ? 'OK' : '—' }}</td>
                       <td class="mono">{{ a.codigo }}</td>
                       <td>{{ a.nombre }}</td>
                       <td class="num">{{ dinero(a.existencia) }}</td>
-                      <td>{{ a.almacenInicial || '—' }}</td>
                       <td>{{ a.presentacionModelo || '—' }}</td>
                     </tr>
                     <tr v-if="!articulosInventario.length">
-                      <td colspan="6" class="sin-lineas">No hay artículos para mostrar.</td>
+                      <td colspan="5" class="sin-lineas">No hay artículos para mostrar.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -821,7 +806,7 @@ export default {
       guardando: false,
       origen: 'local',
       seleccionado: null,
-      filtros: { almacen: '', desde: '', hasta: '', status: '', busqueda: '', tipoDocumento: '' },
+      filtros: { desde: '', hasta: '', status: '', busqueda: '', tipoDocumento: '' },
       editando: false,
       esNuevo: false,
       factura: facturaVacia(),
@@ -894,9 +879,6 @@ export default {
         ? `${this.factura.proveedorNombre} · RIF ${this.factura.proveedorRif}`
         : 'Sin proveedor'
     },
-    almacenes() {
-      return [...new Set((this.articulos || []).map((a) => a.almacenInicial).filter(Boolean))].sort()
-    },
     obrasOpciones() {
       return [...new Set((this.documentos || []).map((d) => this.payloadDe(d).obras).filter(Boolean))].sort()
     },
@@ -910,7 +892,6 @@ export default {
       const q = String(f.busqueda || '').trim().toLowerCase()
       return (this.documentos || [])
         .filter((d) => {
-          if (f.almacen && this.payloadDe(d).almacen !== f.almacen) return false
           if (f.desde && (d.fecha || '') < f.desde) return false
           if (f.hasta && (d.fecha || '') > f.hasta) return false
           if (f.status && String(d.condicion || '').trim().toUpperCase() !== String(f.status).trim().toUpperCase()) return false
@@ -1315,7 +1296,6 @@ export default {
         })
         const doc = aDocumentoLibro(this.factura, { totales, retenciones })
         doc.payload.inventario = this.inventarioVerificado
-        doc.payload.almacen = this.factura.almacen
         const res = await guardarDocumento(doc)
         await this.aprenderDeLaFactura(doc)
         showToast(

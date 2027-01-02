@@ -54,7 +54,6 @@ export function facturaVacia() {
     creditoFiscalNoDeducible: false,
     esExportacion: false,          // NUEVO: flag factura de exportación
     obras: '',
-    almacen: '',
     nroPlanilla: '',
     comentarios: '',
     observaciones: '',              // Punto 11: marca, modelo, año u otras notas
