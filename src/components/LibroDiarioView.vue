@@ -725,7 +725,11 @@ export default {
 }
 .tabla td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .tabla tr:last-child td { border-bottom: none; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Punto 14: columnas numéricas centradas (encabezado y celdas). El
+   selector de encabezado va explícito porque `.tabla th` tiene más
+   especificidad y dejaba «Debe/Haber» pegados a la izquierda. */
+.num { text-align: center; font-variant-numeric: tabular-nums; }
+.tabla th.num { text-align: center; }
 .linea.nuevo td { border-top: 2px solid var(--border); }
 .linea.nuevo td:first-child { border-top-color: var(--primary); }
 
@@ -855,8 +859,8 @@ export default {
   color: var(--text-secondary);
   font-weight: 700;
 }
-.lineas-head .num { text-align: right; }
-.linea-row .input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.lineas-head .num { text-align: center; }
+.linea-row .input.num { text-align: center; font-variant-numeric: tabular-nums; }
 .btn-icon {
   width: 30px;
   height: 30px;
