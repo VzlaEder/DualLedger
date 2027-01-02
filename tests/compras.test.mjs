@@ -17,7 +17,8 @@ import {
   GRUPOS_IVA,
   tipoTransaccionDel,
   autoCompletarProveedor,
-  filtrarDocumentosLocales
+  filtrarDocumentosLocales,
+  fechaFiltroValida
 } from '../src/services/compras.js'
 import { normalizarTipoTransaccionInicial } from '../src/utils/tipoTransaccion.js'
 
@@ -371,4 +372,31 @@ test('filtrarDocumentosLocales aplica el rango de fechas (DD/MM/AAAA)', () => {
 test('filtrarDocumentosLocales sin filtros devuelve todo y con estado lo separa', () => {
   assert.equal(filtrarDocumentosLocales(docsLocales, {}).length, 3)
   assert.deepEqual(filtrarDocumentosLocales(docsLocales, { estado: 'BORRADOR' }).map((d) => d.uid), ['B'])
+})
+
+test('filtrarDocumentosLocales compara el estado sin distinguir mayúsculas', () => {
+  assert.deepEqual(filtrarDocumentosLocales(docsLocales, { estado: 'validado' }).map((d) => d.uid), ['A', 'C'])
+  assert.deepEqual(filtrarDocumentosLocales(docsLocales, { estado: 'borrador' }).map((d) => d.uid), ['B'])
+})
+
+// ============================================================
+// Fechas de los filtros Desde/Hasta: si vienen mal escritas la
+// vista debe avisar en pantalla; si no, el back las descarta en
+// silencio y el resultado parece un listado sin filtro.
+// ============================================================
+
+test('fechaFiltroValida acepta vacío y los dos formatos del placeholder', () => {
+  assert.equal(fechaFiltroValida(''), true)
+  assert.equal(fechaFiltroValida('   '), true)
+  assert.equal(fechaFiltroValida('31/12/2026'), true)
+  assert.equal(fechaFiltroValida('01/01/2027'), true)
+  assert.equal(fechaFiltroValida('2026-12-31'), true)
+})
+
+test('fechaFiltroValida rechaza fechas imposibles y textos sueltos', () => {
+  assert.equal(fechaFiltroValida('32/13/2026'), false)
+  assert.equal(fechaFiltroValida('31/02/2026'), false, 'febrero no tiene 31')
+  assert.equal(fechaFiltroValida('ayer'), false)
+  assert.equal(fechaFiltroValida('31-12-26'), true, 'año de dos dígitos como en el back')
+  assert.equal(fechaFiltroValida('31/12/26'), true)
 })

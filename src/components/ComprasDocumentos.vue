@@ -18,6 +18,14 @@
       <input v-model="filtros.desde" type="text" placeholder="Desde (DD/MM/AAAA)" @keyup.enter="cargar" />
       <input v-model="filtros.hasta" type="text" placeholder="Hasta (DD/MM/AAAA)" @keyup.enter="cargar" />
       <button class="btn-refresh" @click="cargar">&#128269; Buscar</button>
+      <button v-if="hayFiltros" class="btn-refresh" @click="limpiarFiltros">&#129538; Limpiar filtros</button>
+    </div>
+
+    <div v-if="errorFechas" class="filtros-error" role="alert">{{ errorFechas }}</div>
+
+    <div v-if="!cargando && total > documentos.length" class="aviso-limite">
+      &#9888;&#65039; Se muestran {{ documentos.length }} de {{ total }} documentos.
+      Usa los filtros (RIF, proveedor o fechas) para acotar la búsqueda.
     </div>
 
     <div class="resumen" v-if="resumen">
@@ -70,7 +78,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="d in documentos" :key="d.uid">
+          <tr v-for="d in documentos" :key="d.uid" class="fila-clicable" :title="'Ver detalle de ' + (d.comprobante || d.nroFactura || d.uid)" @click="abrirDetalle(d)">
             <td>{{ d.fecha || d.fechaIso || '' }}</td>
             <td>{{ d.comprobante || d.comprobanteIva || '' }}</td>
             <td>{{ d.rif || '' }}</td>
@@ -84,7 +92,7 @@
               <span class="estado-tag" :class="(d.estado || '').toLowerCase()">{{ d.estado || 'BORRADOR' }}</span>
             </td>
             <td>
-              <button class="icon-btn delete" @click="eliminar(d)" title="Eliminar documento">&#128465;</button>
+              <button class="icon-btn delete" @click.stop="eliminar(d)" title="Eliminar documento">&#128465;</button>
             </td>
           </tr>
         </tbody>
@@ -94,7 +102,7 @@
 </template>
 
 <script>
-import { listarDocumentos, obtenerResumen, eliminarDocumento } from '../services/compras.js'
+import { listarDocumentos, obtenerResumen, eliminarDocumento, fechaFiltroValida } from '../services/compras.js'
 import { showConfirm, showToast } from '../utils/dialog.js'
 
 export default {
@@ -108,6 +116,10 @@ export default {
       resumen: null,
       origen: 'api',
       cargando: false,
+      // Total real que tiene el back (puede ser mayor que las filas
+      // mostradas si el listado está cortado en el límite de 500).
+      total: 0,
+      errorFechas: '',
       filtros: { rif: '', proveedor: '', desde: '', hasta: '' }
     }
   },
@@ -128,6 +140,18 @@ export default {
   },
   methods: {
     async cargar() {
+      // Fechas mal escritas: antes de consultar se avisa en pantalla.
+      // Si no, el back las descarta en silencio y el resultado parece
+      // un listado sin filtro (o directamente un error).
+      const malas = ['desde', 'hasta']
+        .map((k) => String(this.filtros[k] || '').trim())
+        .filter((v) => v !== '' && !fechaFiltroValida(v))
+      if (malas.length) {
+        this.errorFechas = `Fecha inválida: "${malas[0]}". Usa el formato DD/MM/AAAA (día, mes y año reales).`
+        showToast(this.errorFechas, { type: 'error' })
+        return
+      }
+      this.errorFechas = ''
       this.cargando = true
       // Si la lista vino etiquetada por empresa, el resumen del back
       // ya viene calculado solo para esta empresa (ver obtenerResumen).
@@ -135,6 +159,7 @@ export default {
       try {
         const res = await listarDocumentos(this.filtros)
         this.documentos = res.documentos || []
+        this.total = res.total || this.documentos.length
         this.origen = res.origen
         conEmpresa = res.conEmpresa
         if (res.error) {
@@ -153,7 +178,14 @@ export default {
     },
     limpiarFiltros() {
       this.filtros = { rif: '', proveedor: '', desde: '', hasta: '' }
+      this.errorFechas = ''
       this.cargar()
+    },
+    // La fila abre el detalle en Compras diarias (la ficha con sus
+    // pestañas); aquí solo había un tooltip y la única vía era entrar
+    // a mano a Compras diarias y pulsar "Ver".
+    abrirDetalle(d) {
+      this.$router.push({ name: 'compras-compras-diarias', query: { uid: d.uid } })
     },
     async eliminar(doc) {
       const ok = await showConfirm('¿Eliminar el documento de la base de datos?', {
@@ -195,6 +227,26 @@ export default {
 }
 .btn-refresh:disabled { opacity: 0.55; cursor: not-allowed; }
 .filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filtros-error {
+  margin: -4px 0 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(var(--error-rgb), 0.1);
+  color: var(--error);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.aviso-limite {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.fila-clicable { cursor: pointer; }
+.fila-clicable:hover { background: rgba(var(--primary-rgb), 0.05); }
 .filtros input {
   flex: 1 1 140px;
   padding: 6px 10px;

@@ -913,7 +913,7 @@ export default {
           if (f.almacen && this.payloadDe(d).almacen !== f.almacen) return false
           if (f.desde && (d.fecha || '') < f.desde) return false
           if (f.hasta && (d.fecha || '') > f.hasta) return false
-          if (f.status && (d.condicion || '') !== f.status) return false
+          if (f.status && String(d.condicion || '').trim().toUpperCase() !== String(f.status).trim().toUpperCase()) return false
           if (f.tipoDocumento && (d.tipoDocumento || 'factura') !== f.tipoDocumento) return false
           if (!q) return true
           return [d.nroFactura, d.nroControl, d.rif, d.nombreRazon]
@@ -977,7 +977,14 @@ export default {
     }
   },
   mounted() {
-    this.cargar()
+    this.cargar().catch(() => {}).finally(() => this.abrirPorUid())
+  },
+  watch: {
+    // Llegar desde "Documentos guardados" (fila clicada) con ?uid=...
+    // estando ya en la vista: al cambiar la query hay que abrir la ficha.
+    '$route.query.uid'() {
+      this.abrirPorUid()
+    }
   },
   methods: {
     // Número de control: al salir del campo queda con el prefijo 00-.
@@ -1075,6 +1082,20 @@ export default {
       this.inventarioVerificado = false
       this.islrManualNuevo = { codigo: '', nombre: '', base: 0, porcentaje: 0, sustraendoUt: 0 }
       this.facturaOriginal = JSON.stringify(this.factura)
+    },
+    // Venido de "Documentos guardados" (fila clicada → ?uid=...):
+    // se abre la ficha del documento y la query se limpia para que
+    // volver a entrar al módulo no reabra la misma ficha sola.
+    abrirPorUid() {
+      const uid = this.$route && this.$route.query ? this.$route.query.uid : null
+      if (!uid) return
+      const doc = (this.documentos || []).find((x) => x.uid === uid)
+      if (doc) {
+        this.abrir(doc)
+        const query = { ...this.$route.query }
+        delete query.uid
+        this.$router.replace({ query }).catch(() => {})
+      }
     },
     abrir(doc) {
       const p = this.payloadDe(doc)

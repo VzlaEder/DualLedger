@@ -643,7 +643,9 @@ export function filtrarDocumentosLocales(docs = [], filtros = {}) {
   return (docs || []).filter((d) => {
     if (r && !sinGuiones(d.rif).includes(r)) return false
     if (p && !String(d.nombreRazon || d.nombre_razon || '').toLowerCase().includes(p)) return false
-    if (e && String(d.estado || '') !== e) return false
+    // Estado sin importar mayúsculas/minúsculas: en la BD puede quedar
+    // "Validado" y el filtro llegar como "VALIDADO" (o al revés).
+    if (e && String(d.estado || '').trim().toUpperCase() !== e.toUpperCase()) return false
     if (t) {
       const texto = [d.nombreRazon, d.nombre_razon, d.rif, d.nroFactura, d.nroControl, d.comprobanteIva, d.comprobante]
         .filter(Boolean)
@@ -656,6 +658,30 @@ export function filtrarDocumentosLocales(docs = [], filtros = {}) {
     if (d2 && (!f || f > d2)) return false
     return true
   })
+}
+
+// Valida una fecha escrita en los filtros (DD/MM/AAAA o AAAA-MM-DD).
+// Devuelve false si está vacía mal escrita: un 32/13/2026 o un texto
+// cualquiera llegaría al back y se ignoraría en silencio (o tiraría
+// error de SQL), y el usuario creería que el filtro se aplicó.
+export function fechaFiltroValida(valor) {
+  const s = String(valor || '').trim()
+  if (!s) return true
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (m) return fechaReal(Number(m[1]), Number(m[2]), Number(m[3]))
+  m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2}|\d{4})$/)
+  if (m) {
+    let anio = m[3]
+    if (anio.length === 2) anio = 2000 + Number(anio)
+    return fechaReal(Number(anio), Number(m[2]), Number(m[1]))
+  }
+  return false
+}
+
+function fechaReal(anio, mes, dia) {
+  if (!anio || mes < 1 || mes > 12 || dia < 1 || dia > 31) return false
+  const d = new Date(anio, mes - 1, dia)
+  return d.getFullYear() === anio && d.getMonth() === mes - 1 && d.getDate() === dia
 }
 
 // Fecha a ISO (YYYY-MM-DD) para comparar rangos en modo local.
@@ -715,7 +741,10 @@ export async function listarDocumentos(filtros = {}) {
     const { conEmpresa, filas } = filtrarPorEmpresa(crudos, empresaId)
     if (conEmpresa) {
       const documentos = await completarDesdeLocal(filas)
-      return { documentos, total: documentos.length, origen: 'api', error: null, conEmpresa: true }
+      // `res.total` es el total real del back (puede traer más filas de
+      // las que entran en el límite); sin él la vista no puede avisar
+      // de que la lista está cortada en 500.
+      return { documentos, total: res.total || documentos.length, origen: 'api', error: null, conEmpresa: true }
     }
     if (await hayDatosEnOtraEmpresa()) {
       const locales = filtrarDocumentosLocales(await getDocumentosLocales(), filtros)
