@@ -294,6 +294,18 @@
                   <button class="mini-btn" type="button" @click="aplicarDatosProveedor(record.uid)">&#9889; Completar con {{ datosProveedor(record).nombre }}</button>
                 </span>
               </div>
+              <!-- Punto 11: notas libres del usuario (marca, modelo, año del activo…) -->
+              <div class="field-row full">
+                <span class="field-label">Observaciones:</span>
+                <textarea
+                  class="campo-inline"
+                  rows="2"
+                  style="resize: vertical; min-height: 44px"
+                  placeholder="Marca, modelo, año del activo u otras notas…"
+                  :value="record.observaciones || ''"
+                  @input="asignarTexto(record, 'observaciones', $event.target.value)"
+                ></textarea>
+              </div>
             </div>
           </div>
 

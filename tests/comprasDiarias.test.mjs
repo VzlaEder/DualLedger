@@ -139,6 +139,17 @@ test('aDocumentoLibro mapea la ficha a las columnas del Libro', () => {
   assert.equal(aDocumentoLibro(f, { totales, retenciones }).creditoFiscalNac, 0)
 })
 
+// Punto 11: las observaciones de la ficha quedan en el campo propio
+// del documento (no en las notas compuestas).
+test('aDocumentoLibro lleva las observaciones de la ficha', () => {
+  const f = facturaEjemplo()
+  f.observaciones = 'Activo fijo: montacarga 2020'
+  const totales = calcularTotales(f)
+  const retenciones = calcularRetenciones(f, { totales, unidadTributaria: 100, conceptos, secuencia: 63 })
+  assert.equal(aDocumentoLibro(f, { totales, retenciones }).observaciones, 'Activo fijo: montacarga 2020')
+  assert.equal(aDocumentoLibro(facturaEjemplo(), { totales, retenciones }).observaciones, '')
+})
+
 // ---- Punto 5 del plan: la retención también se genera desde Procesar ----
 
 test('siguienteSecuenciaRetenciones continúa el último comprobante usado', () => {

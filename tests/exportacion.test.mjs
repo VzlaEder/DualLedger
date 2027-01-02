@@ -141,8 +141,8 @@ describe('generarLibroComprasCSV', () => {
     assert.ok(lineas[0].startsWith('"TIPO_DOCUMENTO";'))
     assert.ok(lineas[1].includes('"FC-000123"'))
     assert.ok(lineas[1].includes('"1160.00"'))
-    // 19 columnas también en CSV
-    assert.equal(lineas[1].split('";"').length, 19)
+    // 20 columnas también en CSV
+    assert.equal(lineas[1].split('";"').length, 20)
   })
 
   test('excluye otros módulos', () => {
@@ -404,5 +404,25 @@ describe('exportaci�n robusta', () => {
     assert.equal(celdaCsv('-123.45'), '"-123.45"')
     assert.equal(celdaCsv('1234,56'), '"1234,56"')
     assert.equal(celdaCsv(null), '""')
+  })
+})
+
+// ============================================================
+// Punto 11: observaciones en la exportación
+// ============================================================
+describe('filasLibroCompras: observaciones', () => {
+  test('la cabecera del CSV termina en OBSERVACIONES', () => {
+    const cab = generarLibroComprasCSV([docReal()]).split('\r\n')[0]
+    assert.ok(cab.endsWith('"OBSERVACIONES"'), cab)
+  })
+
+  test('las observaciones del documento salen en la última columna', () => {
+    const doc = docReal()
+    doc.observaciones = 'Camioneta Toyota Hilux 2019'
+    const fila = generarLibroComprasCSV([doc]).split('\r\n')[1]
+    assert.ok(fila.endsWith('"Camioneta Toyota Hilux 2019"'), fila)
+
+    const sinObs = generarLibroComprasCSV([docReal()]).split('\r\n')[1]
+    assert.ok(sinObs.endsWith('""'), sinObs)
   })
 })

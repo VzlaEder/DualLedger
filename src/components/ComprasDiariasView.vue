@@ -286,6 +286,11 @@
                   <label>Comentarios</label>
                   <input v-model="factura.comentarios" class="input" />
                 </div>
+                <!-- Punto 11: notas libres que viajan con el documento -->
+                <div class="field field-wide">
+                  <label>Observaciones</label>
+                  <input v-model="factura.observaciones" class="input" placeholder="Marca, modelo, año del activo u otras notas…" />
+                </div>
                 <div class="field">
                   <label>Requisición</label>
                   <input v-model="factura.requisicion" class="input" />
@@ -586,6 +591,7 @@
                 <div class="field"><label>Condición (CxP)</label><input :value="factura.status" class="input" readonly /></div>
                 <div class="field"><label>Origen</label><input value="Compras diarias" class="input" readonly /></div>
                 <div class="field field-wide"><label>Comentarios</label><input v-model="factura.comentarios" class="input" /></div>
+                <div class="field field-wide"><label>Observaciones</label><input v-model="factura.observaciones" class="input" placeholder="Marca, modelo, año del activo u otras notas…" /></div>
                 <div class="field"><label>UID</label><input :value="factura.uid" class="input mono" readonly /></div>
               </div>
             </div>
@@ -1087,6 +1093,7 @@ export default {
         codigoCuenta: base.codigoCuenta || doc.codigoCuenta || '',
         conceptoIslr: base.conceptoIslr || doc.conceptoIslr || '',
         comentarios: base.comentarios || doc.notas || '',
+        observaciones: base.observaciones || doc.observaciones || '',
         porcentajeContribucion: Number(base.porcentajeContribucion || doc.porcentajeContribucion || 75),
         retencionesIslrManual: base.retencionesIslrManual || [],
         documentoDigital: base.documentoDigital || '',
