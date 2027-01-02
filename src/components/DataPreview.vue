@@ -190,7 +190,14 @@
             <span class="field-value">{{ a.mensaje }}</span>
           </div>
           <div class="encab-layout">
-            <img v-if="record.miniatura" :src="record.miniatura" class="record-thumb" alt="Factura procesada" />
+            <img
+              v-if="record.miniatura"
+              :src="record.miniatura"
+              class="record-thumb"
+              alt="Factura procesada"
+              title="Clic para ver la imagen en pantalla completa"
+              @click="lightboxSrc = record.miniatura"
+            />
             <div class="encab-campos">
               <div class="field-row" :class="{ doubtful: isDoubtful(record, 'fecha') }">
                 <span class="field-label">Fecha:</span>
@@ -540,12 +547,15 @@
       @cancel="onCaptchaCancel"
       @retry="onCaptchaRetry"
     />
+
+    <ImageLightbox :src="lightboxSrc" alt="Factura procesada en pantalla completa" @close="lightboxSrc = ''" />
   </div>
 </template>
 
 <script>
 import { verificarRifEnSeniat, lookupSharedCache } from '../utils/seniat.js'
 import CaptchaModal from './CaptchaModal.vue'
+import ImageLightbox from './ImageLightbox.vue'
 import { showConfirm, showChoice, showToast } from '../utils/dialog.js'
 import { playErrorSound } from '../utils/sound.js'
 import { canModulo } from '../utils/auth.js'
@@ -586,7 +596,7 @@ import AccountSelector from './AccountSelector.vue'
 
 export default {
   name: 'DataPreview',
-  components: { CaptchaModal, AccountSelector },
+  components: { CaptchaModal, AccountSelector, ImageLightbox },
   props: {
     records: { type: Array, default: () => [] },
     rawTexts: { type: Array, default: () => [] }
@@ -627,6 +637,9 @@ export default {
       cuentasAuto: {},
       // Acordeón: uid de la única factura con el detalle abierto.
       expandido: null,
+      // Punto 12: src de la miniatura abierta en pantalla completa
+      // (vacío = visor cerrado).
+      lightboxSrc: '',
       // Alto disponible para el bloque (lo fija el script en px para
       // que solo .records-list tenga scroll propio).
       altoDisponible: ''
@@ -1757,6 +1770,12 @@ export default {
   border-radius: 8px;
   margin: 4px 0 10px;
   background: #fff;
+  cursor: zoom-in;
+  transition: box-shadow 0.15s ease;
+}
+
+.record-thumb:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
 .field-row.validacion .field-label { color: var(--warning, #b45309); }

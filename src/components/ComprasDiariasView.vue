@@ -180,7 +180,14 @@
                 <div class="field field-wide" style="grid-column: 1 / -1">
                   <label>Imagen / Escaneo de la factura</label>
                   <div class="imagen-preview">
-                    <img v-if="factura.documentoDigital" :src="factura.documentoDigital" alt="Escaneo factura" @error="onImagenError" />
+                    <img
+                      v-if="factura.documentoDigital"
+                      :src="factura.documentoDigital"
+                      alt="Escaneo factura"
+                      title="Clic para ver la imagen en pantalla completa"
+                      @click="lightboxSrc = factura.documentoDigital"
+                      @error="onImagenError"
+                    />
                     <div v-else class="imagen-placeholder">
                       <input type="file" accept="image/*,.pdf" @change="onImagenChange" style="display:none" ref="fileInput" />
                       <button class="btn" type="button" @click="$refs.fileInput.click()">Seleccionar imagen / PDF</button>
@@ -689,12 +696,15 @@
         <button class="btn" @click="modalCuentas = false">Cerrar</button>
       </div>
     </div>
+
+    <ImageLightbox :src="lightboxSrc" alt="Escaneo de la factura en pantalla completa" @close="lightboxSrc = ''" />
   </div>
 </template>
 
 <script>
 import ReportHeader from './ReportHeader.vue'
 import SugerenciaCuenta from './SugerenciaCuenta.vue'
+import ImageLightbox from './ImageLightbox.vue'
 import { showAlert, showConfirm, showToast } from '../utils/dialog.js'
 import { canModulo } from '../utils/auth.js'
 import { getCuentas, getProveedores } from '../stores/maestrosDb.js'
@@ -790,7 +800,7 @@ function hoyIso() {
 
 export default {
   name: 'ComprasDiariasView',
-  components: { ReportHeader, SugerenciaCuenta, ValidacionPanel },
+  components: { ReportHeader, SugerenciaCuenta, ValidacionPanel, ImageLightbox },
   data() {
     return {
       documentos: [],
@@ -806,6 +816,9 @@ export default {
       guardando: false,
       origen: 'local',
       seleccionado: null,
+      // Punto 12: src de la imagen abierta en pantalla completa
+      // (vacío = visor cerrado).
+      lightboxSrc: '',
       filtros: { desde: '', hasta: '', status: '', busqueda: '', tipoDocumento: '' },
       editando: false,
       esNuevo: false,
@@ -1611,7 +1624,8 @@ export default {
 
 /* Imagen preview */
 .imagen-preview { border: 1px dashed var(--border); border-radius: 8px; min-height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.imagen-preview img { max-width: 100%; max-height: 200px; border-radius: 4px; }
+.imagen-preview img { max-width: 100%; max-height: 200px; border-radius: 4px; cursor: zoom-in; transition: box-shadow 0.15s ease; }
+.imagen-preview img:hover { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
 .imagen-placeholder { text-align: center; padding: 20px; color: var(--text-secondary); }
 .imagen-placeholder .muted { display: block; margin-top: 8px; font-size: 0.7rem; }
 
