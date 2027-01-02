@@ -92,20 +92,11 @@
 
     <!-- ===== Elección obligatoria Compra / Venta =====
          El diálogo sale al entrar a Procesar (si no hay modo
-         decidido). Se puede cerrar sin elegir (✕ o "Volver al
-         Dashboard") para regresar al panel inicial; al volver a
+         decidido). Se puede cerrar sin elegir con "Volver al
+         Dashboard" para regresar al panel inicial; al volver a
          entrar a Procesar, vuelve a preguntar. -->
     <div v-if="modalModo" class="qp-eleccion-fondo" role="dialog" aria-modal="true" aria-labelledby="qp-eleccion-titulo">
       <div class="qp-eleccion">
-        <button
-          type="button"
-          class="qp-eleccion-cerrar"
-          title="Cerrar y volver al dashboard"
-          aria-label="Cerrar y volver al dashboard"
-          @click="cerrarEleccion"
-        >
-          &#10005;
-        </button>
         <div class="qp-eleccion-icono">&#9888;&#65039;</div>
         <h3 id="qp-eleccion-titulo">¿Qué deseas procesar?</h3>
         <p>
@@ -554,9 +545,9 @@ export default {
       )
     },
 
-    // Cierre sin elegir (✕ o "Volver al Dashboard"): cierra el
-    // diálogo y regresa al Dashboard. El apartado queda sin decidir
-    // y, al re-entrar a Procesar, el diálogo vuelve a salir.
+    // Cierre sin elegir ("Volver al Dashboard"): cierra el diálogo
+    // y regresa al Dashboard. El apartado queda sin decidir y, al
+    // re-entrar a Procesar, el diálogo vuelve a salir.
     cerrarEleccion() {
       this.modalModo = false
       this.$router.push('/')
@@ -609,7 +600,6 @@ export default {
   padding: 18px;
 }
 .qp-eleccion {
-  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -663,25 +653,8 @@ export default {
   font-size: 0.72rem;
   color: var(--text-secondary);
 }
-/* Cierre del diálogo: ✕ arriba a la derecha y botón secundario
-   bajo la nota; ambos regresan al Dashboard (ver cerrarEleccion). */
-.qp-eleccion-cerrar {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 34px;
-  height: 34px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  font-size: 1rem;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.qp-eleccion-cerrar:hover {
-  background: rgba(var(--primary-rgb), 0.12);
-  color: var(--text);
-}
+/* Salida del diálogo sin elegir: "Volver al Dashboard" bajo la
+   nota (ver cerrarEleccion). */
 .qp-eleccion-volver { margin-top: 12px; }
 
 .lote-tipo {
