@@ -106,6 +106,9 @@
       </div>
 
       <div class="card ficha">
+        <!-- Barra de ACCIONES (atajos F5/F2/F9/F11/F12). Las
+             secciones de la ficha viven solo en .tabs, más abajo:
+             estaban duplicadas aquí y ahí (mismo tab = id). -->
         <div class="ficha-toolbar">
           <button class="btn" :disabled="guardando" @click="nuevaNomina">Incluir(F5)</button>
           <button class="btn btn-primary" :disabled="guardando" @click="guardarNomina">
@@ -115,13 +118,9 @@
           <button v-if="nomina.estado === 'calculada'" class="btn btn-primary" :disabled="guardando" @click="pagarNomina">Marcar Pagada</button>
           <button class="btn btn-danger" :disabled="guardando || esNueva" @click="eliminarNominaActual">Eliminar(F11)</button>
           <button class="btn" :disabled="guardando" @click="cancelarNomina">Cancelar(F12)</button>
-          <span class="toolbar-sep"></span>
-          <button class="btn" :class="{ active: tab === 'empleados' }" @click="tab = 'empleados'">Empleados</button>
-          <button class="btn" :class="{ active: tab === 'conceptos' }" @click="tab = 'conceptos'">Conceptos</button>
-          <button class="btn" :class="{ active: tab === 'detalle' }" @click="tab = 'detalle'">Detalle Cálculo</button>
-          <button class="btn" :class="{ active: tab === 'resumen' }" @click="tab = 'resumen'">Resumen</button>
         </div>
 
+        <!-- Única navegación de secciones (fuente: computed pestañas) -->
         <div class="tabs">
           <button
             v-for="t in pestañas"
@@ -781,10 +780,8 @@ export default {
 .btn-small { padding: 5px 9px; font-size: 0.75rem; }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn-danger { color: var(--error); border-color: rgba(var(--error-rgb),0.4); }
-.btn.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
 .empty-state { padding: 28px 12px; text-align: center; color: var(--text-secondary); font-size: 0.88rem; }
 .ficha-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.toolbar-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; border-bottom: 1px solid var(--divider-weak); }
 .tab { border: 0; background: transparent; color: var(--text-secondary); padding: 9px 12px; font-size: 0.82rem; cursor: pointer; font-family: inherit; border-bottom: 2px solid transparent; }
 .tab.active { color: var(--primary); font-weight: 600; border-bottom-color: var(--primary); }

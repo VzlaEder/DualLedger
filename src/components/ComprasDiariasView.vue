@@ -150,6 +150,9 @@
       </div>
 
       <div class="card ficha">
+        <!-- Barra de ACCIONES (atajos F5/F2/F3/F11/F12). Las
+             secciones de la ficha viven solo en .tabs, más abajo:
+             estaban duplicadas aquí y ahí (mismo tab = id). -->
         <div class="ficha-toolbar">
           <button class="btn" :disabled="guardando" @click="nuevo">Incluir(F5)</button>
           <button class="btn btn-primary" :disabled="guardando" @click="guardar">
@@ -158,16 +161,9 @@
           <button class="btn" :disabled="guardando" @click="buscar">Buscar(F3)</button>
           <button class="btn btn-danger" :disabled="guardando || esNuevo" @click="eliminarFactura">Eliminar(F11)</button>
           <button class="btn" :disabled="guardando" @click="cancelar">Cancelar(F12)</button>
-          <span class="toolbar-sep"></span>
-          <button class="btn" :class="{ active: tab === 'validacion' }" @click="tab = 'validacion'">✓ Validación</button>
-          <button class="btn" :class="{ active: tab === 'retenciones' }" @click="tab = 'retenciones'">Retenciones</button>
-          <button class="btn" :class="{ active: tab === 'islr' }" @click="tab = 'islr'">ISLR</button>
-          <button class="btn" :class="{ active: tab === 'detalles' }" @click="tab = 'detalles'">Detalles</button>
-          <button class="btn" :class="{ active: tab === 'encabezado' }" @click="tab = 'encabezado'">Encabezado</button>
-          <button class="btn" :class="{ active: tab === 'inventario' }" @click="tab = 'inventario'">Inventario</button>
-          <button class="btn" :class="{ active: tab === 'avanzado' }" @click="tab = 'avanzado'">Avanzado</button>
         </div>
 
+        <!-- Única navegación de secciones (fuente: computed pestañas) -->
         <div class="tabs">
           <button
             v-for="t in pestañas"
@@ -1523,12 +1519,10 @@ export default {
 .btn-small { padding: 5px 9px; font-size: 0.75rem; }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn-danger { color: var(--error); border-color: rgba(var(--error-rgb), 0.4); }
-.btn.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
 .empty-state { padding: 28px 12px; text-align: center; color: var(--text-secondary); font-size: 0.88rem; }
 .resumen { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-weak); font-size: 0.82rem; color: var(--text-secondary); }
 .resumen strong { color: var(--text); }
 .ficha-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.toolbar-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; border-bottom: 1px solid var(--divider-weak); }
 .tab {
   border: 0; background: transparent; color: var(--text-secondary);
