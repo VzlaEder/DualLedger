@@ -16,7 +16,8 @@ import {
   cambiosPorTipoDocumento,
   GRUPOS_IVA,
   tipoTransaccionDel,
-  autoCompletarProveedor
+  autoCompletarProveedor,
+  filtrarDocumentosLocales
 } from '../src/services/compras.js'
 import { normalizarTipoTransaccionInicial } from '../src/utils/tipoTransaccion.js'
 
@@ -334,4 +335,40 @@ test('validarDocumento: el RIF faltante nombra al cliente en ventas y al proveed
   const msgCompra = enCompra.find((a) => a.campo === 'rif' && a.nivel === 'error')
   assert.ok(msgCompra, 'compras sin RIF debe señalar el campo rif')
   assert.equal(msgCompra.mensaje, 'Falta el RIF del proveedor')
+})
+
+// ============================================================
+// Modo local: cuando la API no responde, la vista de Documentos
+// sigue recibiendo los filtros. Si no se aplicaran, buscar por
+// proveedor devolvería la lista completa del navegador.
+// ============================================================
+
+const docsLocales = [
+  { uid: 'A', rif: 'J-50082148-4', nombreRazon: 'PROVEEDOR PRUEBA PUNTO 11 C.A.', fecha: '15/12/2026', estado: 'VALIDADO' },
+  { uid: 'B', rif: 'V12345678', nombreRazon: 'MENDEZ & ASOCIADOS', fecha: '02/01/2027', estado: 'BORRADOR' },
+  { uid: 'C', rif: 'J500821484', nombreRazon: 'GRUPO HIERROCA C.A.', fecha: '31/12/2026', estado: 'VALIDADO' }
+]
+
+test('filtrarDocumentosLocales busca por nombre del proveedor', () => {
+  const r = filtrarDocumentosLocales(docsLocales, { proveedor: 'prueba punto 11' })
+  assert.deepEqual(r.map((d) => d.uid), ['A'])
+  const porParte = filtrarDocumentosLocales(docsLocales, { proveedor: 'hierroca' })
+  assert.deepEqual(porParte.map((d) => d.uid), ['C'])
+})
+
+test('filtrarDocumentosLocales acepta el RIF completo y una parte', () => {
+  assert.deepEqual(filtrarDocumentosLocales(docsLocales, { rif: 'J-50082148-4' }).map((d) => d.uid), ['A', 'C'])
+  assert.deepEqual(filtrarDocumentosLocales(docsLocales, { rif: '12345678' }).map((d) => d.uid), ['B'])
+})
+
+test('filtrarDocumentosLocales aplica el rango de fechas (DD/MM/AAAA)', () => {
+  const r = filtrarDocumentosLocales(docsLocales, { desde: '31/12/2026' })
+  assert.deepEqual(r.map((d) => d.uid), ['B', 'C'], 'descarta las anteriores al 31/12/2026')
+  const rango = filtrarDocumentosLocales(docsLocales, { desde: '01/01/2027', hasta: '02/01/2027' })
+  assert.deepEqual(rango.map((d) => d.uid), ['B'])
+})
+
+test('filtrarDocumentosLocales sin filtros devuelve todo y con estado lo separa', () => {
+  assert.equal(filtrarDocumentosLocales(docsLocales, {}).length, 3)
+  assert.deepEqual(filtrarDocumentosLocales(docsLocales, { estado: 'BORRADOR' }).map((d) => d.uid), ['B'])
 })

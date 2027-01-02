@@ -625,6 +625,55 @@ export async function guardarDocumentos(records, { revisarDuplicados = true } = 
 // (sincronizarCola/sincronizarAhora), que además cubre los
 // demás módulos y se dispara solo al volver la conexión.
 
+// Filtro local equivalente al del back (`construirWhereDocumentos`).
+// Cuando la API no responde se devuelven los documentos del navegador
+// (modo local); si no se aplicaran aquí los filtros, buscar por
+// proveedor o por RIF devolvería la lista completa sin filtrar.
+// `fecha` llega como DD/MM/AAAA y `fechaIso` como YYYY-MM-DD.
+export function filtrarDocumentosLocales(docs = [], filtros = {}) {
+  const { rif = '', proveedor = '', desde = '', hasta = '', estado = '', q = '' } = filtros || {}
+  const sinGuiones = (v) => String(v || '').toUpperCase().replace(/[\s-]/g, '')
+  const r = sinGuiones(rif)
+  const p = String(proveedor || '').trim().toLowerCase()
+  const e = String(estado || '').trim()
+  const t = String(q || '').trim().toLowerCase()
+  const d1 = fechaIsoLocal(desde)
+  const d2 = fechaIsoLocal(hasta)
+
+  return (docs || []).filter((d) => {
+    if (r && !sinGuiones(d.rif).includes(r)) return false
+    if (p && !String(d.nombreRazon || d.nombre_razon || '').toLowerCase().includes(p)) return false
+    if (e && String(d.estado || '') !== e) return false
+    if (t) {
+      const texto = [d.nombreRazon, d.nombre_razon, d.rif, d.nroFactura, d.nroControl, d.comprobanteIva, d.comprobante]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!texto.includes(t)) return false
+    }
+    const f = fechaIsoLocal(d.fecha || d.fechaIso)
+    if (d1 && (!f || f < d1)) return false
+    if (d2 && (!f || f > d2)) return false
+    return true
+  })
+}
+
+// Fecha a ISO (YYYY-MM-DD) para comparar rangos en modo local.
+function fechaIsoLocal(valor) {
+  if (!valor) return ''
+  if (valor instanceof Date && !isNaN(valor)) return valor.toISOString().slice(0, 10)
+  const s = String(valor).trim()
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+  if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/)
+  if (m) {
+    let anio = m[3]
+    if (anio.length <= 3) anio = String(2000 + parseInt(anio, 10))
+    return `${anio}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`
+  }
+  return ''
+}
+
 // Lista los documentos. Si la API no responde, devuelve los locales.
 // Aislamiento por empresa: si la API ya etiqueta con `empresa_id`
 // El back (versión del compañero) todavía no persiste `payload` ni el
@@ -669,13 +718,13 @@ export async function listarDocumentos(filtros = {}) {
       return { documentos, total: documentos.length, origen: 'api', error: null, conEmpresa: true }
     }
     if (await hayDatosEnOtraEmpresa()) {
-      const locales = await getDocumentosLocales()
+      const locales = filtrarDocumentosLocales(await getDocumentosLocales(), filtros)
       return { documentos: locales, total: locales.length, origen: 'local', error: null, conEmpresa: false }
     }
     const documentos = await completarDesdeLocal(crudos)
     return { documentos, total: res.total || 0, origen: 'api', error: null, conEmpresa: false }
   } catch (e) {
-    const locales = await getDocumentosLocales()
+    const locales = filtrarDocumentosLocales(await getDocumentosLocales(), filtros)
     return { documentos: locales, total: locales.length, origen: 'local', error: e.message, conEmpresa: false }
   }
 }

@@ -41,7 +41,15 @@
 
     <div v-if="cargando" class="vacio">Cargando documentos...</div>
     <div v-else-if="!documentos.length" class="vacio">
-      No hay documentos guardados todavía. Procesa una imagen y usa "Guardar en BD".
+      <template v-if="hayFiltros">
+        No hay coincidencias con los filtros actuales.
+        <div class="vacio-accion">
+          <button class="btn-refresh" @click="limpiarFiltros">&#129538; Limpiar filtros</button>
+        </div>
+      </template>
+      <template v-else>
+        No hay documentos guardados todavía. Procesa una imagen y usa "Guardar en BD".
+      </template>
     </div>
 
     <div v-else class="tabla-wrap">
@@ -103,6 +111,13 @@ export default {
       filtros: { rif: '', proveedor: '', desde: '', hasta: '' }
     }
   },
+  computed: {
+    // Hay algún filtro escrito: cambia el mensaje de "sin resultados"
+    // para no decir que no hay documentos cuando sí los hay.
+    hayFiltros() {
+      return Object.values(this.filtros).some((v) => String(v || '').trim() !== '')
+    }
+  },
   watch: {
     refrescarKey() {
       this.cargar()
@@ -135,6 +150,10 @@ export default {
       } catch {
         this.resumen = null
       }
+    },
+    limpiarFiltros() {
+      this.filtros = { rif: '', proveedor: '', desde: '', hasta: '' }
+      this.cargar()
     },
     async eliminar(doc) {
       const ok = await showConfirm('¿Eliminar el documento de la base de datos?', {
@@ -218,6 +237,7 @@ export default {
 .estado-tag.enviado { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
 .estado-tag.anulado { background: rgba(var(--error-rgb), 0.12); color: var(--error); }
 .vacio { padding: 28px; text-align: center; color: var(--text-secondary); font-size: 0.85rem; }
+.vacio-accion { margin-top: 12px; }
 .icon-btn.delete { background: rgba(var(--error-rgb), 0.08); color: var(--error); border: none; cursor: pointer; border-radius: 6px; padding: 4px 7px; }
 .icon-btn.delete:hover { background: rgba(var(--error-rgb), 0.15); }
 .sync-tag { padding: 2px 8px; border-radius: 10px; font-size: 0.68rem; font-weight: 700; }
