@@ -52,6 +52,7 @@
             <th>Comprobante</th>
             <th>RIF</th>
             <th>Proveedor</th>
+            <th>Observaciones</th>
             <th class="num">Base Nac.</th>
             <th class="num">Crd. Fiscal</th>
             <th class="num">Total</th>
@@ -66,6 +67,7 @@
             <td>{{ d.comprobante || d.comprobanteIva || '' }}</td>
             <td>{{ d.rif || '' }}</td>
             <td class="celda-proveedor">{{ d.nombreRazon || '' }}</td>
+            <td class="celda-observaciones" :title="d.observaciones || ''">{{ d.observaciones || '—' }}</td>
             <td class="num">{{ formatAmount(d.baseNacional) }}</td>
             <td class="num">{{ formatAmount(d.creditoFiscalNac) }}</td>
             <td class="num fuerte">{{ formatAmount(d.totalComprasIVA) }}</td>
@@ -202,6 +204,7 @@ export default {
 .tabla .num { text-align: right; white-space: nowrap; }
 .tabla .fuerte { font-weight: 700; color: var(--primary); }
 .celda-proveedor { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.celda-observaciones { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
 .estado-tag {
   display: inline-block;
   padding: 2px 8px;

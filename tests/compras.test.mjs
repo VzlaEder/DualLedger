@@ -312,6 +312,16 @@ test('prepararDocumento: el número de control se guarda con el prefijo 00-', ()
   assert.equal(prepararDocumento({ uid: 'C4' }).nroControl, '')
 })
 
+// Punto 11: las observaciones libres del usuario (marca, modelo, año
+// del activo) viajan con el documento hacia la API.
+test('prepararDocumento: conserva las observaciones y quedan vacías por defecto', () => {
+  assert.equal(
+    prepararDocumento({ uid: 'C5', observaciones: 'Camioneta Toyota Hilux 2019' }).observaciones,
+    'Camioneta Toyota Hilux 2019'
+  )
+  assert.equal(prepararDocumento({ uid: 'C6' }).observaciones, '')
+})
+
 // La validación fiscal se muestra en vivo mientras se edita: en ventas
 // el RIF faltante es del cliente, no del proveedor.
 test('validarDocumento: el RIF faltante nombra al cliente en ventas y al proveedor en compras', () => {

@@ -551,6 +551,7 @@ export function prepararDocumento(record) {
     origenArchivo: record.origenArchivo || record.source || '',
     motorOcr: record.engine || '',
     notas: record.notas || record.note || '',
+    observaciones: record.observaciones || '',
     documentoPadreUid: record.documentoPadreUid || '',
     // `ambito` se replica dentro de `payload` (JSON libre que la API
     // sí persiste): el back no conoce el campo y lo descarta, y sin

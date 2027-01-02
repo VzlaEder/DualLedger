@@ -162,6 +162,7 @@ function emptyRecord(nro) {
     alicuotaAdic: 8,
     creditoFiscalAdic: 0,
     direccionFiscal: '',
+    observaciones: '',
     numExpediente: '',
     numPlanilla: '',
     fechaPlanilla: '',

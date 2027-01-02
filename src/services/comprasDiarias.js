@@ -57,6 +57,7 @@ export function facturaVacia() {
     almacen: '',
     nroPlanilla: '',
     comentarios: '',
+    observaciones: '',              // Punto 11: marca, modelo, año u otras notas
     expediente: '',
     requisicion: '',
     fletesOtrosGastos: 0,
@@ -419,6 +420,7 @@ export function aDocumentoLibro(factura, options = {}) {
     estado: 'VALIDADO',
     origen: 'manual',
     notas,
+    observaciones: texto(f.observaciones),
     numExpediente: texto(f.expediente),
     numPlanilla: texto(f.nroPlanilla),
     payload: clon({

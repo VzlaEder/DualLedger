@@ -139,7 +139,8 @@ export function filasLibroCompras(documentos) {
   const filas = [
     ['TIPO_DOCUMENTO', 'NRO_FACTURA', 'NRO_CONTROL', 'FECHA_EMISION', 'RIF_PROVEEDOR', 'NOMBRE_PROVEEDOR',
      'TOTAL_COMPRAS', 'BASE_IMPONIBLE', 'ALICUOTA', 'CREDITO_FISCAL', 'RET_IVA', 'COMPROBANTE_IVA',
-     'FECHA_IVA', 'IGTF', 'CONCEPTO_ISLR', 'RET_ISLR', 'COMPROBANTE_ISLR', 'FECHA_ISLR', 'ESTADO']
+     'FECHA_IVA', 'IGTF', 'CONCEPTO_ISLR', 'RET_ISLR', 'COMPROBANTE_ISLR', 'FECHA_ISLR', 'ESTADO',
+     'OBSERVACIONES']
   ]
   
   for (const doc of (documentos || [])) {
@@ -167,7 +168,8 @@ export function filasLibroCompras(documentos) {
       red(num(p.retenciones?.retIslr)).toFixed(2),
       r.comprobanteISLR || '',
       r.fechaRetencion || '',
-      doc.estado || 'VALIDADO'
+      doc.estado || 'VALIDADO',
+      f.observaciones || doc.observaciones || ''
     ])
   }
   return filas
@@ -200,20 +202,21 @@ const COLUMNAS_NUM_COMPRAS = new Set([6, 7, 8, 9, 10, 13, 15])
  * Genera LIBRO DE COMPRAS en .xlsx real (librería `xlsx`).
  * Devuelve un ArrayBuffer listo para el Blob.
  */
-// Formato de cada columna del .xlsx de Exportacion (19 columnas,
+// Formato de cada columna del .xlsx de Exportacion (20 columnas,
 // mismo orden que filasLibroCompras): 'numero' y 'decimal' salen con
 // separador de miles, 'fecha' va centrada.
 const TIPOS_EXPORTACION = [
   'centro', 'centro', 'centro', 'fecha', 'centro', 'texto',
   'numero', 'numero', 'decimal', 'numero', 'numero', 'centro',
-  'fecha', 'numero', 'texto', 'numero', 'centro', 'fecha', 'centro'
+  'fecha', 'numero', 'texto', 'numero', 'centro', 'fecha', 'centro',
+  'texto'
 ]
 
 const ANCHOS_EXPORTACION = [
   { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 34 },
   { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 18 },
   { wch: 12 }, { wch: 12 }, { wch: 24 }, { wch: 12 }, { wch: 18 }, { wch: 12 },
-  { wch: 12 }
+  { wch: 12 }, { wch: 40 }
 ]
 
 export function generarLibroComprasXLSX(documentos) {
