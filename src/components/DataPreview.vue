@@ -187,7 +187,7 @@
           </div>
           <div class="field-row validacion" v-for="(a, i) in avisosDe(record)" :key="'av-' + i" :class="a.nivel">
             <span class="field-label">{{ a.nivel === 'error' ? '&#10007;' : '&#9888;' }}</span>
-            <span class="field-value">{{ a.mensaje }}</span>
+            <span class="field-value">{{ a.mensaje }}<button v-if="a.verUid" type="button" class="btn-ver-guardado" title="Abrir el documento que ya está guardado en Compras diarias" @click="verDocumentoGuardado(a.verUid)">Ver el documento guardado</button></span>
           </div>
           <div class="encab-layout">
             <img
@@ -943,7 +943,7 @@ export default {
       try {
         const duplicados = await buscarDuplicados([record])
         if (duplicados.length) {
-          this.marcarDuplicado(record.uid, duplicados[0].mensaje)
+          this.marcarDuplicado(record.uid, duplicados[0].mensaje, duplicados[0].verUid)
           showToast(duplicados[0].mensaje, { type: 'error' })
           return 'error'
         }
@@ -956,7 +956,7 @@ export default {
         await this.adjuntarImagen(plano, record)
         const res = await guardarDocumentos([plano], { revisarDuplicados: false })
         if (res.duplicados && res.duplicados.length) {
-          this.marcarDuplicado(record.uid, res.duplicados[0].mensaje)
+          this.marcarDuplicado(record.uid, res.duplicados[0].mensaje, res.duplicados[0].verUid)
           showToast(res.duplicados[0].mensaje, { type: 'error' })
           return 'error'
         }
@@ -986,9 +986,11 @@ export default {
     },
 
     // Deja el registro en rojo con el motivo para que no se vuelva a
-    // intentar guardar mientras el usuario lo corrige.
-    marcarDuplicado(uid, mensaje) {
-      this.duplicados = { ...this.duplicados, [uid]: mensaje }
+    // intentar guardar mientras el usuario lo corrige. `verUid` es el
+    // documento ya guardado que choca (si se conoce): permite abrirlo
+    // desde el aviso con "Ver el documento guardado".
+    marcarDuplicado(uid, mensaje, verUid = null) {
+      this.duplicados = { ...this.duplicados, [uid]: { mensaje, verUid: verUid || null } }
       this.syncEstado = { ...this.syncEstado, [uid]: 'error' }
     },
 
@@ -1018,14 +1020,14 @@ export default {
       const unicos = []
       for (const r of listos) {
         const dup = duplicados.find((d) => d.uid === r.uid)
-        if (dup) repetidos.set(r.uid, dup.mensaje)
+        if (dup) repetidos.set(r.uid, { mensaje: dup.mensaje, verUid: dup.verUid || null })
         else unicos.push(r)
       }
       if (repetidos.size) {
         const mapa = { ...this.duplicados }
         const estados = { ...this.syncEstado }
-        for (const [uid, mensaje] of repetidos) {
-          mapa[uid] = mensaje
+        for (const [uid, info] of repetidos) {
+          mapa[uid] = info
           estados[uid] = 'error'
         }
         this.duplicados = mapa
@@ -1069,7 +1071,7 @@ export default {
           const mapa = { ...this.duplicados }
           for (const d of res.duplicados) {
             estado[d.uid] = 'error'
-            mapa[d.uid] = d.mensaje
+            mapa[d.uid] = { mensaje: d.mensaje, verUid: d.verUid || null }
           }
           this.duplicados = mapa
           showToast(res.duplicados[0].mensaje, { type: 'error' })
@@ -1696,8 +1698,24 @@ export default {
       const avisos = validarDocumento(record)
       // El duplicado va primero: es el único que impide guardar.
       const dup = this.duplicados[record.uid]
-      if (dup) avisos.unshift({ nivel: 'error', campo: 'nroFactura', mensaje: dup })
+      if (dup) {
+        avisos.unshift({
+          nivel: 'error',
+          campo: 'nroFactura',
+          mensaje: dup.mensaje,
+          verUid: dup.verUid || null
+        })
+      }
       return avisos
+    },
+
+    // Abre el documento ya guardado (Compras diarias → ficha) desde el
+    // aviso de factura repetida: sirve para ver qué es lo repetido.
+    verDocumentoGuardado(uid) {
+      if (!uid) return
+      this.$router
+        .push({ path: '/compras/compras-diarias', query: { uid } })
+        .catch(() => {})
     },
 
     // Revisa contra la base (local + API) qué registros ya existen.
@@ -1705,7 +1723,9 @@ export default {
     async revisarDuplicados() {
       try {
         const lista = await buscarDuplicados(this.records)
-        this.duplicados = Object.fromEntries(lista.map((d) => [d.uid, d.mensaje]))
+        this.duplicados = Object.fromEntries(
+          lista.map((d) => [d.uid, { mensaje: d.mensaje, verUid: d.verUid || null }])
+        )
       } catch {
         this.duplicados = {}
       }
@@ -1798,6 +1818,25 @@ export default {
 .field-row.validacion .field-label { color: var(--warning, #b45309); }
 .field-row.validacion.error .field-label { color: var(--error, #b91c1c); }
 .field-row.validacion .field-value { color: var(--text-muted, #555); }
+/* Enlace de acción dentro del aviso de factura repetida: abre el
+   documento que ya está guardado (Compras diarias → ficha). */
+.btn-ver-guardado {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--primary, #2563eb);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-ver-guardado:hover {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: var(--primary, #2563eb);
+}
 .aviso {
   font-size: 0.8rem;
   padding: 4px 8px;

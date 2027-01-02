@@ -473,9 +473,13 @@ async function baseDeDuplicados(candidatos) {
   return [...porUid.values()]
 }
 
-// Devuelve [{ uid, mensaje, existente }] por cada registro que ya
-// está en la base. También detecta repetidos dentro del mismo lote
+// Devuelve [{ uid, mensaje, existente, verUid }] por cada registro que
+// ya está en la base. También detecta repetidos dentro del mismo lote
 // (cargar la misma factura dos veces en una sola subida).
+// `verUid` es el uid del documento ya guardado cuando se conoce: el
+// aviso de repetido lo usa para abrirlo. En un repetido del mismo lote
+// no hay nada guardado que abrir, y el rechazo de la API no trae ese
+// uid, así que va en null y el aviso queda solo con el mensaje.
 export async function buscarDuplicados(records) {
   const candidatos = (records || []).filter(esFacturaComparable)
   if (!candidatos.length) return []
@@ -483,9 +487,15 @@ export async function buscarDuplicados(records) {
   const enLote = []
   const duplicados = []
   for (const doc of candidatos) {
-    const choque = duplicadoDe(doc, existentes) || duplicadoDe(doc, enLote)
+    const yaGuardado = duplicadoDe(doc, existentes)
+    const choque = yaGuardado || duplicadoDe(doc, enLote)
     if (choque) {
-      duplicados.push({ uid: doc.uid, mensaje: mensajeDuplicado(doc, choque), existente: choque })
+      duplicados.push({
+        uid: doc.uid,
+        mensaje: mensajeDuplicado(doc, choque),
+        existente: choque,
+        verUid: yaGuardado && choque.uid ? choque.uid : null
+      })
     } else {
       enLote.push(doc)
     }

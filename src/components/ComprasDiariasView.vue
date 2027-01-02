@@ -1089,6 +1089,10 @@ export default {
         const query = { ...this.$route.query }
         delete query.uid
         this.$router.replace({ query }).catch(() => {})
+      } else {
+        // Vino de un enlace (p. ej. el aviso de factura repetida) y el
+        // documento no está en la lista: avisar en vez de no hacer nada.
+        showToast('No se encontró el documento guardado en la lista.', { type: 'warning' })
       }
     },
     abrir(doc) {

@@ -103,6 +103,37 @@ test('buscarDuplicados detecta el repetido dentro del mismo lote', async () => {
   assert.match(duplicados[0].mensaje, /Ya está registrada la factura 0000001/)
 })
 
+// El aviso de repetido trae `verUid` para abrir el documento que ya
+// está guardado. En un repetido del mismo lote no hay nada guardado.
+test('un repetido del mismo lote no ofrece abrir nada', async () => {
+  const duplicados = await buscarDuplicados([
+    factura({ uid: 'a' }),
+    factura({ uid: 'b' })
+  ])
+  assert.equal(duplicados.length, 1)
+  assert.equal(duplicados[0].verUid, null)
+})
+
+// Cuando el choque es contra un documento que ya está en la base (la
+// API responde con la factura guardada), el aviso lleva su uid para
+// poder abrirlo desde "Ver el documento guardado".
+test('buscarDuplicados ofrece abrir el documento ya guardado', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ documentos: [factura({ uid: 'doc-vieja' })] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    })
+  try {
+    const duplicados = await buscarDuplicados([factura()])
+    assert.equal(duplicados.length, 1)
+    assert.equal(duplicados[0].existente.uid, 'doc-vieja')
+    assert.equal(duplicados[0].verUid, 'doc-vieja')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('buscarDuplicados no acusa nada cuando todo es distinto', async () => {
   const lote = [
     factura({ uid: 'a' }),
